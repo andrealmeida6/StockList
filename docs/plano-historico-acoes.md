@@ -158,6 +158,18 @@ Sem o critério dos 10 anos de histórico eram 80 ações e 103 combinações.
 
 Cuidados: são quase todas small caps muito voláteis, e testar ~5 600 ações × 260 combinações dá acertos por acaso. A semana 52 aparece muito (fim de ano com pouca liquidez). Antes de usar, confirmar com uma validação fora da amostra (por exemplo, escolher com 2010–2020 e ver 2021–2026).
 
+## Previsão: +5% em até 10 sessões com um modelo de Lévy (scripts/levy.py, scripts/previsao_5pct.py)
+
+Aplicação do artigo de J. Cruz e D. Ševčovič, "On solutions of a partial integro-differential equation in Bessel potential spaces with applications in option pricing models" (2022): os preços seguem um processo de Lévy (difusão com saltos) e as quantidades de interesse resolvem uma PIDE.
+
+- **Modelo:** Merton (eq. 5 do artigo: saltos normais com intensidade λ), calibrado por máxima verosimilhança nos últimos 250 retornos diários de cada ação.
+- **PIDE:** a do artigo, com o esquema de Cruz & Ševčovič (2018): difusão implícita, integral explícito. Com uma barreira em ln(1,05), a solução é a probabilidade de o máximo tocar fecho × 1,05 até cada sessão (1 a 10). Medida neutra ao risco, como no artigo.
+- **Validação do solver:** sem saltos difere da fórmula fechada em menos de 0,3 p.p.; a put europeia com os parâmetros da secção 6 do artigo bate com a fórmula de Merton (≈ 0,01 em 100); com saltos bate com Monte Carlo (≈ 1 p.p., a diferença esperada da monitorização discreta). Os valores da Tabela 1 do artigo não são reproduzíveis com os parâmetros indicados (o Black-Scholes da tabela corresponde a σ ≈ 0,12, não 0,23).
+- **Backtest (01/12/2026):** 25 608 previsões em datas passadas de 398 ações (2011–2026), cada uma só com dados até essa data. Taxa real 46,8%, prevista 45,5%. Brier: modelo do artigo 0,2163; frequência histórica da ação 0,2210; Black-Scholes sem saltos 0,2222; taxa média 0,2490. Calibração por decis entre 1 e 3 p.p. da diagonal.
+- **Previsão a 01/12/2026:** 5 037 ações com 250+ dias; 3 156 com p ≥ 50% e 47 com p ≥ 80% em 10 sessões. Quase todas as do topo são ações de poucos dólares e muito voláteis.
+- **Limite:** a probabilidade vem da volatilidade e dos saltos; não é uma previsão de direção. As mais prováveis de tocar +5% também são as mais prováveis de tocar −5%.
+- **Atualizar:** `python scripts/previsao_5pct.py backtest <pasta anos/> site/dados/backtest_previsao.json` (≈ 10 min em 4 núcleos) e `python scripts/previsao_5pct.py previsao <pasta anos/> site/dados/previsao.json site/dados/backtest_previsao.json` (≈ 2 min).
+
 ## Riscos
 
 - O Yahoo pode passar a limitar os IPs do GitHub Actions. Hoje aceita: 5 569 de 5 570 OK.

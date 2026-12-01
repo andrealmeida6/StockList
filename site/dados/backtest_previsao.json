@@ -1,0 +1,91 @@
+{
+ "amostras": 25608,
+ "acoes": 398,
+ "taxa_real": 0.46774445485785693,
+ "modelos": {
+  "rn": {
+   "nome": "Lévy-Merton (neutro ao risco, como no artigo)",
+   "brier": 0.2162656902293392,
+   "logloss": 0.6222297115515039,
+   "media": 0.45511010429556675
+  },
+  "mle": {
+   "nome": "Lévy-Merton (deriva estimada)",
+   "brier": 0.22390355055911312,
+   "logloss": 0.6459025396019574,
+   "media": 0.47438080887744455
+  },
+  "bs": {
+   "nome": "Black-Scholes sem saltos",
+   "brier": 0.22219654370597103,
+   "logloss": 0.6376041077218251,
+   "media": 0.5307555379773828
+  },
+  "emp": {
+   "nome": "Frequência histórica da ação",
+   "brier": 0.22103469499427544,
+   "logloss": 0.6336949162507572,
+   "media": 0.47257826586867957
+  },
+  "const": {
+   "nome": "Taxa média (sem modelo)",
+   "brier": 0.24895957980758324,
+   "logloss": 0.691064894468219,
+   "media": 0.46774445485785693
+  }
+ },
+ "calibracao": [
+  {
+   "previsto": 0.1387,
+   "real": 0.1605,
+   "n": 2561
+  },
+  {
+   "previsto": 0.2454,
+   "real": 0.2433,
+   "n": 2561
+  },
+  {
+   "previsto": 0.3178,
+   "real": 0.3264,
+   "n": 2561
+  },
+  {
+   "previsto": 0.3815,
+   "real": 0.3852,
+   "n": 2560
+  },
+  {
+   "previsto": 0.4421,
+   "real": 0.4365,
+   "n": 2561
+  },
+  {
+   "previsto": 0.4971,
+   "real": 0.5158,
+   "n": 2561
+  },
+  {
+   "previsto": 0.5503,
+   "real": 0.5738,
+   "n": 2560
+  },
+  {
+   "previsto": 0.6007,
+   "real": 0.6267,
+   "n": 2561
+  },
+  {
+   "previsto": 0.6543,
+   "real": 0.6833,
+   "n": 2561
+  },
+  {
+   "previsto": 0.7231,
+   "real": 0.7259,
+   "n": 2561
+  }
+ ],
+ "taxa_real_5": 0.33403623867541393,
+ "previsto_5": 0.317971401540662
+}
