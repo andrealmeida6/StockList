@@ -183,7 +183,7 @@
   };
 
   var barras = function (det) {
-    var W = 640, H = 190, pe = 34, pb = 22, pt = 18, n = det.length, bw = (W - pe - 8) / n;
+    var W = 640, H = 190, pe = 34, pb = 22, pt = 18, n = det.length, bw = (W - pe - 36) / n;
     var max = Math.min(Math.max.apply(null, det.map(function (x) { return x[2]; }).concat([0.1])), 0.6);
     var y = function (v) { return H - pb - Math.min(v, max) / max * (H - pb - pt); };
     var lim = D.criterios.ganho, s = '<svg class="ps-barras" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Ganho máximo em cada ano">';
@@ -194,7 +194,7 @@
       s += '<text x="' + (bx + w / 2).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle">' + String(x[0]).slice(2) + '</text>';
       if (n <= 20) s += '<text class="v" x="' + (bx + w / 2).toFixed(1) + '" y="' + (top - 4).toFixed(1) + '" text-anchor="middle">' + Math.round(x[2] * 100) + '</text>';
     });
-    s += '<line class="lim" x1="' + pe + '" x2="' + W + '" y1="' + y(lim) + '" y2="' + y(lim) + '"/><text class="lim-t" x="' + (pe + 2) + '" y="' + (y(lim) - 4) + '" text-anchor="start">+' + Math.round(lim * 100) + '%</text></svg>';
+    s += '<line class="lim" x1="' + pe + '" x2="' + (W - 32) + '" y1="' + y(lim) + '" y2="' + y(lim) + '"/><text class="lim-t" x="' + W + '" y="' + (y(lim) + 3) + '" text-anchor="end">+' + Math.round(lim * 100) + '%</text></svg>';
     return s;
   };
 
