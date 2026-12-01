@@ -61,7 +61,7 @@ button,input,select{font:inherit;color:inherit}
 .ps-filtros .ps-in{flex:1;min-width:180px}
 
 /* 3. CABEÇALHO ------------------------------------------------------------- */
-.ps-h{position:sticky;top:0;z-index:1030;background:rgba(255,255,255,.95);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+.ps-h{position:sticky;top:env(safe-area-inset-top,0px);z-index:1030;background:rgba(255,255,255,.95);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
   border-bottom:1px solid var(--line);box-shadow:0 4px 14px rgba(15,23,42,.04)}
 .ps-h-row{max-width:1400px;margin:0 auto;padding:0 24px;display:flex;align-items:center;gap:18px;min-height:68px;position:relative}
 .ps-marca{display:inline-flex;align-items:center;gap:11px;text-decoration:none;color:var(--primary);flex:none;min-width:0}
@@ -112,6 +112,26 @@ a.ps-gk:hover{transform:translateY(-2px);border-color:var(--secondary)}
 .ps-wrap{max-width:1400px;margin:0 auto;padding:0 24px 64px}
 .ps-ini{position:relative;z-index:2;margin-top:-84px;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
 .ps-ini-esq{display:flex;flex-direction:column;gap:20px;min-width:0}
+
+/* Entrada (login), adaptado do .ps-ent do ON */
+body.ps-sem-nav .ps-h,body.ps-sem-nav .ps-bnav{display:none !important}
+body.ps-sem-nav{padding-bottom:0 !important}
+.ps-ent{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+.ps-ent-esq{position:relative;overflow:hidden;padding:56px 56px 40px;display:flex;flex-direction:column;justify-content:space-between;gap:32px;border-right:1px solid var(--line)}
+.ps-ent-esq h1{font-size:38px;line-height:1.1;letter-spacing:-1.4px;font-weight:700;margin-top:48px;max-width:560px;color:var(--primary)}
+.ps-ent-esq p{margin-top:16px;max-width:520px;color:var(--muted);font-size:16px}
+.ps-ent-pontos{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.ps-ent-pontos li{padding:14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.8);font-size:13px;color:var(--muted)}
+.ps-ent-pontos b{display:block;margin-bottom:2px;color:var(--primary)}
+.ps-ent-dir{padding:40px;background:var(--surface);display:flex;align-items:center;justify-content:center}
+.ps-login{width:100%;max-width:380px;display:flex;flex-direction:column;gap:8px}
+.ps-login h2{font-size:26px;letter-spacing:-.5px;color:var(--primary)}
+.ps-login .ps-mut{margin-bottom:14px}
+.ps-lbl{font-size:12.5px;font-weight:700;color:var(--muted)}
+.ps-in.erro{border-color:var(--err);background:var(--err-50)}
+.ps-erro{color:var(--err);font-size:12.5px;font-weight:600}
+.ps-login-btn{margin-top:10px;min-height:44px;font-size:14px}
+.ps-av{width:40px;height:40px;border-radius:50%;border:0;padding:0;color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center;flex:none;background:linear-gradient(135deg,var(--secondary),var(--primary));box-shadow:0 0 0 2px #fff,0 0 0 3px color-mix(in srgb,var(--primary) 25%,transparent)}
 
 /* 5. CARTÕES E LISTAS ------------------------------------------------------ */
 .ps-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-sm);min-width:0}
@@ -237,6 +257,10 @@ a.ps-row:hover{background:var(--bg)}
 }
 @media(max-width:820px){
   body{padding-bottom:70px}
+  .ps-ent{grid-template-columns:1fr}
+  .ps-ent-esq{padding:28px 20px;border-right:0;border-bottom:1px solid var(--line)}
+  .ps-ent-esq h1{font-size:28px;margin-top:24px}
+  .ps-ent-dir{padding:28px 20px 40px}
   .ps-h-row{padding:0 16px;gap:10px;min-height:60px}
   .ps-pag{padding:18px 16px 40px}
   .ps-wrap{padding:0 16px 40px}

@@ -152,7 +152,9 @@ Sem o critério dos 10 anos de histórico eram 80 ações e 103 combinações.
 - **Ação (`#/acao/XXX`):** cada combinação com o ganho máximo e a sessão do +5% em cada ano.
 - **Método:** critérios e cuidados.
 - **Atualizar os dados:** `python scripts/semanas_5pct.py - semanas_5pct.csv --json site/dados/oportunidades.json` (descarrega os `anos/` do Storage público) e fazer commit do JSON.
-- **Publicar:** Settings → Pages → Deploy from a branch → `main` (ou o branch de trabalho), pasta `/ (root)`. O `.nojekyll` faz o GitHub servir os ficheiros tal como estão.
+- **Login (provisório, 02/12/2026):** página de entrada com o layout do `.ps-ent` do ON. Entra quem escrever `andreborges` (sem password); a sessão fica no `localStorage` e o botão "Sair" apaga-a. É só uma porta no browser: o `site/dados/oportunidades.json` continua acessível a quem souber o link.
+- **Próximo passo de segurança (combinado, por fazer):** Supabase Auth no CCP com o utilizador do André, tabela `stocklist.acessos`, oportunidades em tabelas do `stocklist` com RLS só para quem está em `acessos`, fim das políticas "leitura publica", bucket `stocklist` privado (parte o link público do Power BI aos `anos/`) e `precos.py`/`semanas_5pct.py` a ler o Storage com a chave secreta. No painel: criar o utilizador, desligar novos registos e expor o schema `stocklist` na API.
+- **Publicar:** o repositório é privado, por isso o GitHub Pages só funciona com um plano pago (Settings → Pages → Deploy from a branch, pasta `/ (root)`; o `.nojekyll` serve os ficheiros tal como estão). Entretanto está publicado como página privada no claude.ai.
 
 Cuidados: são quase todas small caps muito voláteis, e testar ~5 600 ações × 260 combinações dá acertos por acaso. A semana 52 aparece muito (fim de ano com pouca liquidez). Antes de usar, confirmar com uma validação fora da amostra (por exemplo, escolher com 2010–2020 e ver 2021–2026).
 

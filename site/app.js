@@ -1,7 +1,7 @@
 /* ============================================================================
    app.js - StockList (GitHub Pages)
 
-   Site estático com navegação por hash (#/inicio, #/oportunidades, #/acao/XXX, #/metodo).
+   Site estático com navegação por hash simples (#inicio, #oportunidades, #acao-XXX, #metodo), que também passa nos links do claude.ai.
    Lê site/dados/oportunidades.json, gerado por scripts/semanas_5pct.py --json.
    O calendário mapeia cada dia (semana ISO + dia da semana) para as oportunidades
    que acertaram +5% em todos os anos do histórico nessa semana e nesse dia de entrada.
@@ -54,7 +54,7 @@
   };
   var classe = function (op) { return op.anos >= 15 ? 'ok' : op.anos >= 12 ? 'rev' : ''; };
   var nome = function (s) { return (D.acoes[s] && D.acoes[s].nome) || s; };
-  var rota = function (r) { return '#/' + r; };
+  var rota = function (r) { return '#' + r.replace('/', '-'); };
 
   /* --- blocos ------------------------------------------------------------- */
   var tk = function (op, comDia) {
@@ -249,9 +249,9 @@
 
   /* --- navegação ---------------------------------------------------------- */
   var render = function () {
-    var r = (location.hash.replace(/^#\/?/, '') || 'inicio').split('/'), pag = r[0];
+    var h = decodeURIComponent(location.hash.replace(/^#\/?/, '')) || 'inicio', r = h.indexOf('acao') === 0 ? ['acao', h.slice(5)] : [h.split('/')[0]], pag = r[0];
     if (!Paginas[pag]) pag = 'inicio';
-    main.innerHTML = Paginas[pag](decodeURIComponent(r[1] || ''));
+    main.innerHTML = Paginas[pag](r[1] || '');
     document.querySelectorAll('[data-nav]').forEach(function (a) {
       var on = a.getAttribute('data-nav') === (pag === 'acao' ? 'oportunidades' : pag);
       a.classList.toggle('on', on);
@@ -269,7 +269,7 @@
     irDia: function (v) {
       var d = deStr(v);
       U.cal = { ano: d.getUTCFullYear(), mes: d.getUTCMonth(), dia: v };
-      if ((location.hash || '#/inicio') !== '#/inicio') { location.hash = '#/inicio'; return; }
+      if ((location.hash || '#inicio') !== '#inicio') { location.hash = '#inicio'; return; }
       renderCal();
       var b = main.querySelector('[data-bloco="calendario"]'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
@@ -280,7 +280,7 @@
     var b = ev.target.closest('[data-a]');
     if (b) { ev.preventDefault(); Acoes[b.getAttribute('data-a')](b.getAttribute('data-v')); return; }
     var tr = ev.target.closest('tr[data-ir]');
-    if (tr && !ev.target.closest('a')) location.hash = '#/' + tr.getAttribute('data-ir');
+    if (tr && !ev.target.closest('a')) location.hash = rota(tr.getAttribute('data-ir'));
   });
   document.addEventListener('input', function (ev) {
     var f = ev.target.getAttribute && ev.target.getAttribute('data-f');
@@ -288,19 +288,62 @@
     U[f] = ev.target.value;
     var c = main.querySelector('[data-corpo]'); if (c) c.innerHTML = linhasOps();
   });
-  window.addEventListener('hashchange', function () { render(); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', function () { if (!sessao || !D) return; render(); window.scrollTo(0, 0); });
 
-  fetch('site/dados/oportunidades.json', { cache: 'no-cache' }).then(function (r) {
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
-  }).then(function (d) {
-    D = d;
-    D.oportunidades.forEach(function (o) { (IDX[o.w + '-' + o.d] = IDX[o.w + '-' + o.d] || []).push(o); });
-    Object.keys(IDX).forEach(function (k) { IDX[k].sort(function (a, b) { return b.anos - a.anos || b.gmin - a.gmin; }); });
-    var pill = document.querySelector('[data-campo="dados"]');
-    if (pill) pill.innerHTML = 'Dados até <b>' + e(fmt(deStr(D.dados_ate))) + '</b>';
-    render();
-  }).catch(function (err) {
-    main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio">Não foi possível ler os dados (' + e(err.message) + ').</div></div>';
+  /* --- login (provisório) --------------------------------------------------
+     Para já basta o nome de utilizador: entra quem escrever um nome da lista.
+     É só uma porta no browser, não protege os dados (o JSON continua acessível pelo link).
+     O passo seguinte é o Supabase Auth com RLS, ver docs/plano-historico-acoes.md. */
+  var UTILIZADORES = ['andreborges'], INICIAIS = { andreborges: 'AB' }, CHAVE = 'stocklist.sessao';
+  var guardado = function () { try { return localStorage.getItem(CHAVE); } catch (x) { return null; } };
+  var guardar = function (v) { try { if (v) localStorage.setItem(CHAVE, v); else localStorage.removeItem(CHAVE); } catch (x) { /* sem armazenamento: a sessão dura até fechar a página */ } };
+  var sessao = guardado();
+  if (UTILIZADORES.indexOf(sessao) < 0) sessao = null;
+
+  var paginaLogin = function (erro) {
+    document.body.classList.add('ps-sem-nav');
+    document.title = 'Entrar · StockList';
+    main.innerHTML = '<section class="ps-ent"><div class="ps-ent-esq ps-fundo-marca"><div>' +
+      '<span class="ps-marca"><span class="ps-marca-mono">SL</span><span class="ps-marca-txt">StockList<small>Oportunidades sazonais</small></span></span>' +
+      '<h1>Ações que sobem 5% em menos de 5 dias, sempre na mesma semana do ano.</h1>' +
+      '<p>17 anos de preços diários de mais de 5 500 ações dos EUA, com um calendário que aponta cada dia para as oportunidades que acertaram em todos os anos.</p></div>' +
+      '<ul class="ps-ent-pontos"><li><b>Calendário</b>Cada dia com as ações dessa semana e dia de entrada.</li><li><b>Ano a ano</b>O ganho máximo e a sessão do +5% em cada ano.</li><li><b>Critérios claros</b>100% dos anos, 10+ anos de histórico.</li></ul></div>' +
+      '<div class="ps-ent-dir"><form class="ps-login" data-login novalidate><h2>Entrar</h2><p class="ps-mut">Escreva o seu nome de utilizador para continuar.</p>' +
+      '<label class="ps-lbl" for="ps-user">Utilizador</label><input class="ps-in' + (erro ? ' erro' : '') + '" id="ps-user" name="user" autocomplete="username" autocapitalize="none" spellcheck="false" required' + (erro ? ' aria-invalid="true" aria-describedby="ps-user-erro"' : '') + '>' +
+      (erro ? '<div class="ps-erro" id="ps-user-erro" role="alert">' + e(erro) + '</div>' : '') +
+      '<button class="ps-btn pri ps-login-btn" type="submit">Entrar</button></form></div></section>';
+    var i = main.querySelector('#ps-user'); if (i) i.focus();
+  };
+
+  var arrancar = function () {
+    document.body.classList.remove('ps-sem-nav');
+    var quem = document.querySelector('[data-campo="utilizador"]');
+    if (quem) { quem.textContent = INICIAIS[sessao] || sessao.slice(0, 2).toUpperCase(); quem.title = sessao; }
+    if (D) { render(); return; }
+    main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio">A carregar…</div></div>';
+    fetch('site/dados/oportunidades.json', { cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (d) {
+      D = d;
+      D.oportunidades.forEach(function (o) { (IDX[o.w + '-' + o.d] = IDX[o.w + '-' + o.d] || []).push(o); });
+      Object.keys(IDX).forEach(function (k) { IDX[k].sort(function (a, b) { return b.anos - a.anos || b.gmin - a.gmin; }); });
+      var pill = document.querySelector('[data-campo="dados"]');
+      if (pill) pill.innerHTML = 'Dados até <b>' + e(fmt(deStr(D.dados_ate))) + '</b>';
+      render();
+    }).catch(function (err) {
+      main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio">Não foi possível ler os dados (' + e(err.message) + ').</div></div>';
+    });
+  };
+
+  document.addEventListener('submit', function (ev) {
+    if (!ev.target.matches('[data-login]')) return;
+    ev.preventDefault();
+    var v = ev.target.user.value.trim().toLowerCase();
+    if (UTILIZADORES.indexOf(v) < 0) { paginaLogin(v ? 'Utilizador sem acesso.' : 'Escreva o nome de utilizador.'); return; }
+    sessao = v; guardar(v); arrancar();
   });
+  Acoes.sair = function () { sessao = null; guardar(null); location.hash = '#inicio'; paginaLogin(); };
+
+  if (sessao) arrancar(); else paginaLogin();
 })();

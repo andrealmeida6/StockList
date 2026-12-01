@@ -12,21 +12,23 @@
 <link rel="stylesheet" href="site/estilo.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2300338D'/%3E%3Cpath d='M7 22l6-7 5 4 7-9' fill='none' stroke='%2366C7F0' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
-<body>
+<body class="ps-sem-nav">
 <a class="ps-skip" href="#conteudo">Saltar para o conteúdo</a>
 <header class="ps-h" data-cabecalho>
   <div class="ps-h-row">
-    <a class="ps-marca" href="#/inicio" aria-label="Início">
+    <a class="ps-marca" href="#inicio" aria-label="Início">
       <span class="ps-marca-mono">SL</span>
       <span class="ps-marca-txt">StockList<small>Oportunidades sazonais</small></span>
     </a>
     <nav class="ps-h-nav" aria-label="Navegação principal">
-      <a class="ps-h-link" href="#/inicio" data-nav="inicio">Início</a>
-      <a class="ps-h-link" href="#/oportunidades" data-nav="oportunidades">Oportunidades</a>
-      <a class="ps-h-link" href="#/metodo" data-nav="metodo">Método</a>
+      <a class="ps-h-link" href="#inicio" data-nav="inicio">Início</a>
+      <a class="ps-h-link" href="#oportunidades" data-nav="oportunidades">Oportunidades</a>
+      <a class="ps-h-link" href="#metodo" data-nav="metodo">Método</a>
     </nav>
     <div class="ps-h-acts">
       <span class="ps-h-pill" data-campo="dados">A carregar…</span>
+      <span class="ps-av" data-campo="utilizador" title="andreborges" aria-hidden="true"></span>
+      <button type="button" class="ps-btn" data-a="sair">Sair</button>
       <button type="button" class="ps-h-ico ps-h-toggle" data-a="toggleNav" aria-label="Menu">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
@@ -37,9 +39,9 @@
 <main id="conteudo"></main>
 
 <nav class="ps-bnav" aria-label="Navegação no telemóvel">
-  <a href="#/inicio" data-nav="inicio"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Início</a>
-  <a href="#/oportunidades" data-nav="oportunidades"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Oportunidades</a>
-  <a href="#/metodo" data-nav="metodo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Método</a>
+  <a href="#inicio" data-nav="inicio"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Início</a>
+  <a href="#oportunidades" data-nav="oportunidades"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Oportunidades</a>
+  <a href="#metodo" data-nav="metodo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Método</a>
 </nav>
 
 <script src="site/app.js"></script>
