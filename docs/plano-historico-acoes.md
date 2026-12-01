@@ -130,17 +130,18 @@ Pergunta: que ações, numa dada semana do ano (segunda a sexta, semana ISO), so
 - Entrada: `open` de um dia da semana (segunda a sexta). A semana e o dia de entrada são os mesmos em todos os anos.
 - Acerto: o `high` desse dia e das 4 sessões seguintes chega a `open × 1,05`. A janela pode passar para a semana seguinte.
 - Fica a combinação ação/semana/dia com 100% de acertos nos anos com dados e pelo menos 10 anos. Num ano em que esse dia foi feriado, esse ano não conta.
+- A ação tem de ter pelo menos 10 anos de histórico, contados da primeira à última cotação (`MIN_HISTORICO`). Sem isto, uma ação cotada de dezembro de 2016 a 2026 contava 11 anos de calendário com menos de 10 anos reais.
 - Fonte: `anos/AAAA.parquet` do Storage (só leitura). Corre em ~10 s; `GANHO`, `SESSOES` e `MIN_ANOS` mudam-se por variável de ambiente.
 
-Resultado a 01/12/2026 (14,8 M linhas, 5 569 ações):
+Resultado a 01/12/2026 (14,8 M linhas, 5 569 ações, 2 976 com pelo menos 10 anos de histórico):
 
-| Mínimo de anos | Ações | Combinações semana/dia |
+| Mínimo de anos da combinação | Ações | Combinações semana/dia |
 | --- | --- | --- |
-| 3 | 1 682 | 22 077 |
-| 5 | 1 068 | 8 041 |
-| 10 | 80 | 103 |
+| 10 | 63 | 79 |
 | 12 | 29 | 32 |
 | 15 | 3 | 3 |
+
+Sem o critério dos 10 anos de histórico eram 80 ações e 103 combinações.
 
 Cuidados: são quase todas small caps muito voláteis, e testar ~5 600 ações × 260 combinações dá acertos por acaso. A semana 52 aparece muito (fim de ano com pouca liquidez). Antes de usar, confirmar com uma validação fora da amostra (por exemplo, escolher com 2010–2020 e ver 2021–2026).
 

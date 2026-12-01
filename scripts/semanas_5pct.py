@@ -4,7 +4,8 @@ Para cada ação, semana ISO (segunda a sexta) e dia da semana de entrada:
   - em cada ano, entra-se ao preço de abertura (open) desse dia;
   - há "acerto" se o máximo (high) desse dia e dos 4 dias de negociação seguintes
     (5 sessões, podendo passar para a semana seguinte) chegar a open × 1,05;
-  - a combinação fica se acertou em 100% dos anos com dados e tiver pelo menos MIN_ANOS anos.
+  - a combinação fica se acertou em 100% dos anos com dados e tiver pelo menos MIN_ANOS anos;
+  - a ação tem de ter pelo menos MIN_HISTORICO anos de histórico (da primeira à última cotação).
 
 Lê os Parquet anuais do bucket `stocklist` (anos/AAAA.parquet). Só lê: não escreve no Supabase.
 
@@ -23,6 +24,7 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://liaaiosykesmmfrvausv.supa
 GANHO = float(os.environ.get("GANHO", 0.05))
 SESSOES = int(os.environ.get("SESSOES", 5))
 MIN_ANOS = int(os.environ.get("MIN_ANOS", 10))
+MIN_HISTORICO = float(os.environ.get("MIN_HISTORICO", 10))
 ANOS = range(2010, 2027)
 DIAS = {1: "segunda", 2: "terça", 3: "quarta", 4: "quinta", 5: "sexta"}
 
@@ -46,6 +48,8 @@ def analisar(df):
     df = df[(df["open"] > 0) & (df["high"] > 0)].copy()
     df["data"] = pd.to_datetime(df["data"])
     df = df.sort_values(["symbol", "data"], ignore_index=True)
+    span = df.groupby("symbol")["data"].agg(["min", "max"])
+    historico = ((span["max"] - span["min"]).dt.days / 365.25).rename("anos_historico")
 
     # máximo do dia de entrada e das SESSOES-1 sessões seguintes da mesma ação
     g = df.groupby("symbol", sort=False)["high"]
@@ -69,7 +73,7 @@ def analisar(df):
                 primeiro_ano=("ano", "min"), ultimo_ano=("ano", "max"))
            .reset_index())
     r["taxa"] = r["acertos"] / r["anos"]
-    return r
+    return r.merge(historico, left_on="symbol", right_index=True)
 
 
 def main():
@@ -80,6 +84,9 @@ def main():
     r = analisar(df)
 
     print(f"\nCritério: open → high ≥ +{GANHO:.0%} em {SESSOES} sessões, 100% dos anos")
+    print(f"Ações com pelo menos {MIN_HISTORICO:g} anos de histórico: "
+          f"{r.loc[r['anos_historico'] >= MIN_HISTORICO, 'symbol'].nunique():,}")
+    r = r[r["anos_historico"] >= MIN_HISTORICO]
     for minimo in sorted({3, 5, MIN_ANOS, 12, 15}):
         f = r[(r["taxa"] == 1) & (r["anos"] >= minimo)]
         print(f"  mínimo {minimo:>2} anos: {f['symbol'].nunique():>5} ações, {len(f):>6} combinações semana/dia")
@@ -87,7 +94,8 @@ def main():
     sel = r[(r["taxa"] == 1) & (r["anos"] >= MIN_ANOS)].copy()
     sel["dia_entrada"] = sel["dia"].map(DIAS)
     sel = sel.sort_values(["anos", "ganho_max_minimo"], ascending=[False, False])
-    sel[["symbol", "semana", "dia_entrada", "anos", "primeiro_ano", "ultimo_ano",
+    sel["anos_historico"] = sel["anos_historico"].round(1)
+    sel[["symbol", "semana", "dia_entrada", "anos", "anos_historico", "primeiro_ano", "ultimo_ano",
          "ganho_max_minimo", "ganho_max_medio"]].to_csv(saida, index=False, float_format="%.4f")
     print(f"\nGravado {saida} ({len(sel)} linhas, mínimo {MIN_ANOS} anos)")
 
