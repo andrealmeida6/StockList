@@ -123,6 +123,27 @@ No Power BI, a consulta dos anos fechados fica com "Incluir na atualização do 
 - **Site:** histórico pela URL pública de `acoes/<TICKER>.parquet`, lido no browser com hyparquet + hyparquet-compressors. As listagens vêm de `precos_recentes`, quando o schema for exposto.
 - **Power BI:** `Parquet.Document(Web.Contents("https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/anos/2026.parquet"))`.
 
+## Análise: +5% em menos de 5 dias, sempre na mesma semana (scripts/semanas_5pct.py)
+
+Pergunta: que ações, numa dada semana do ano (segunda a sexta, semana ISO), sobem 5% sobre o preço de abertura em menos de 5 dias, e isso aconteceu em todos os anos do histórico?
+
+- Entrada: `open` de um dia da semana (segunda a sexta). A semana e o dia de entrada são os mesmos em todos os anos.
+- Acerto: o `high` desse dia e das 4 sessões seguintes chega a `open × 1,05`. A janela pode passar para a semana seguinte.
+- Fica a combinação ação/semana/dia com 100% de acertos nos anos com dados e pelo menos 10 anos. Num ano em que esse dia foi feriado, esse ano não conta.
+- Fonte: `anos/AAAA.parquet` do Storage (só leitura). Corre em ~10 s; `GANHO`, `SESSOES` e `MIN_ANOS` mudam-se por variável de ambiente.
+
+Resultado a 01/12/2026 (14,8 M linhas, 5 569 ações):
+
+| Mínimo de anos | Ações | Combinações semana/dia |
+| --- | --- | --- |
+| 3 | 1 682 | 22 077 |
+| 5 | 1 068 | 8 041 |
+| 10 | 80 | 103 |
+| 12 | 29 | 32 |
+| 15 | 3 | 3 |
+
+Cuidados: são quase todas small caps muito voláteis, e testar ~5 600 ações × 260 combinações dá acertos por acaso. A semana 52 aparece muito (fim de ano com pouca liquidez). Antes de usar, confirmar com uma validação fora da amostra (por exemplo, escolher com 2010–2020 e ver 2021–2026).
+
 ## Riscos
 
 - O Yahoo pode passar a limitar os IPs do GitHub Actions. Hoje aceita: 5 569 de 5 570 OK.
