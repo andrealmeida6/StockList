@@ -1,0 +1,22 @@
+# StockList
+
+Ações ativas dos EUA (`AllSTK.xlsx`) e o histórico diário dos preços desde 2010, no Supabase do projeto CCP. O plano e o estado estão em `docs/plano-historico-acoes.md`.
+
+## Regras de trabalho
+
+1. Começa todas as mensagens com "André,".
+2. Tudo o que é deste projeto fica neste repositório. Se precisares de algo de outro projeto (por exemplo, do repositório `andrealmeida6/ON`), copia e adapta para aqui, sem alterar nem comprometer o original.
+3. Para cada plano, atualiza o ficheiro de `docs/` relacionado com o tema. Cria um novo só se não existir nenhum.
+4. **O Supabase fica como está.** O projeto CCP (`liaaiosykesmmfrvausv`) é partilhado com o SABI e o Portal BASE. O StockList só lê e escreve dados no schema `stocklist` e no bucket `stocklist`. Não alteres estrutura, chaves, configuração nem exposição da API sem o André combinar antes.
+5. **A base de dados do CCP nunca passa dos 500 MB.** Mantém os travões do `scripts/precos.py` (450 MB no total, 50 MB no `stocklist`, 900 MB no Storage). O histórico vai para ficheiros Parquet no Storage, não para tabelas.
+6. **Trabalho pesado corre no GitHub Actions**, não no Codespace, que tem pouca RAM e é partilhado. Mexe neste repositório com `gh api` em vez de o clonar, ou com um clone pequeno no scratchpad.
+
+## Estrutura
+
+| Pasta | Conteúdo |
+| --- | --- |
+| `scripts/` | `precos.py` (Yahoo → Supabase), `atualizar_allstk.py`, `requirements.txt` |
+| `.github/workflows/` | `precos.yml`: dias úteis às 22:30 UTC e também a pedido |
+| `supabase/` | Cópia de referência do SQL do schema (não voltar a correr) |
+| `powerbi/` | `stk_v2.pbix` |
+| `docs/` | Planos e documentação |

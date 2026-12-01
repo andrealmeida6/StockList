@@ -1,0 +1,40 @@
+# StockList nos servidores do GitHub: lê o AllSTK.xlsx deste repositório, descarrega o histórico diário desde
+# 2010 do Yahoo Finance e grava no Supabase (projeto CCP, partilhado com outros projetos): ficheiros Parquet no
+# bucket stocklist e dados pequenos no schema stocklist. Não mexe em mais nada do Supabase.
+# Travões: não grava se a base de dados passar dos 450 MB ou o schema stocklist dos 50 MB (o limite do plano
+# gratuito é 500 MB), nem se o Storage passar dos 900 MB. Uma carga completa demora ~33 min (01/12/2026).
+name: StockList (preços diários)
+on:
+  schedule:
+    - cron: "30 22 * * 1-5"     # dias úteis, 22:30 UTC (depois do fecho de Nova Iorque)
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "teste (as N maiores) ou completo (todas)"
+        type: choice
+        options: [teste, completo]
+        default: teste
+      n:
+        description: "Número de ações no modo teste"
+        default: "20"
+permissions:
+  contents: read
+concurrency: stocklist
+jobs:
+  precos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      SUPABASE_URL: https://liaaiosykesmmfrvausv.supabase.co
+      MODO: ${{ inputs.modo || 'completo' }}
+      N: ${{ inputs.n || '20' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r scripts/requirements.txt
+      - name: Descarregar preços e gravar no Supabase
+        run: python scripts/precos.py --modo "$MODO" --n "$N"

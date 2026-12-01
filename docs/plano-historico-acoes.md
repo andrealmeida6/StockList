@@ -1,0 +1,137 @@
+# StockList: histórico diário de ações
+
+Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volume) desde 2010 das ações ativas dos EUA, atualizado sozinho. Serve o Power BI ([powerbi/stk_v2.pbix](../powerbi/stk_v2.pbix)) e um site.
+
+## Estado a 01/12/2026
+
+- **Carga completa feita** (01/12/2026, ~32 min no GitHub Actions):
+  - 5 569 de 5 570 ações OK; a única sem dados foi `GTER-A`, que dá 404 no Yahoo;
+  - 14,8 milhões de linhas, de 04/01/2010 a 01/12/2026.
+- **Espaço depois da carga:**
+
+  | Onde | Uso | Limite |
+  | --- | --- | --- |
+  | Base de dados do CCP (toda) | 144 MB | travão aos 450 MB; limite do plano 500 MB |
+  | Schema `stocklist` | 17,8 MB | 50 MB |
+  | Storage | 406 MB: `acoes/` 236 MB, `anos/` 170 MB, 5 586 ficheiros | travão aos 900 MB; quota 1 GB |
+
+- **Atualização:** o workflow [precos.yml](../.github/workflows/precos.yml) corre nos dias úteis às 22:30 UTC e também a pedido.
+- **Mudança de repositório (01/12/2026):** o script, o workflow e este plano estavam no repositório `andrealmeida6/ON` e passaram para aqui. Foram juntados os scripts de atualização do AllSTK, o `stk_v2.pbix` e uma cópia do SQL do schema.
+
+## Regras
+
+1. **O Supabase fica como está.** O projeto CCP é partilhado com outros projetos (SABI, Portal BASE). O StockList só usa o schema `stocklist` e o bucket `stocklist`. Não se muda a estrutura, as chaves nem a configuração sem combinar antes. O SQL em [supabase/schema_stocklist.sql](../supabase/schema_stocklist.sql) é só uma cópia de referência.
+2. **A base de dados do CCP nunca passa dos 500 MB.** O script tem travões, todos configuráveis por variável de ambiente:
+
+   | Travão | Valor | O que faz |
+   | --- | --- | --- |
+   | `LIMITE_DB_MB` | 450 | Não grava no Postgres se a base de dados toda ficar acima disto |
+   | `LIMITE_STOCKLIST_MB` | 50 | Não grava se o schema `stocklist` ficar acima disto |
+   | `LIMITE_STORAGE_MB` | 900 | Não envia ficheiros que façam o Storage passar disto (a quota é 1 GB, contada para a organização inteira) |
+
+   Se a base de dados passar dos 480 MB depois de uma carga, o script esvazia a `precos_recentes` e acaba com erro. Cada execução fica em `stocklist.execucoes`. Para ver o espaço a qualquer altura: `select * from stocklist.espaco()`.
+
+## Porquê ficheiros no Storage e não tabelas
+
+Medição de 01/12/2026: a AAPL tem 4 254 dias desde 2010.
+
+| Formato | Tamanho da AAPL |
+| --- | --- |
+| Postgres (estimativa) | ~400 KB |
+| CSV | 228 KB |
+| Parquet usado em `acoes/` | 80 KB |
+
+As 5 570 ações ocupariam cerca de 1,5 GB em Postgres, que não cabem nos 500 MB.
+
+**Limites do plano gratuito** (supabase.com/pricing, consultado a 01/12/2026):
+- 500 MB de base de dados por projeto;
+- 1 GB de ficheiros, 5 GB de egress e 5 GB de egress em cache por mês, contados para toda a organização;
+- máximo de 50 MB por ficheiro;
+- 2 projetos ativos;
+- pausa ao fim de 1 semana sem atividade, o que a atualização diária evita.
+
+**Alternativas analisadas e não escolhidas:**
+- **Cloudflare R2:** 10 GB grátis e sem custo de egress, mas obriga a uma conta nova e pode pedir método de pagamento. Fica como plano B.
+- **Turso:** só 10 milhões de linhas escritas por mês.
+- **Neon:** 0,5 GB por projeto.
+- **Supabase Pro:** 25 USD por mês.
+
+## Estrutura
+
+### Postgres, schema `stocklist`
+
+| Tabela | Conteúdo |
+| --- | --- |
+| `simbolos` | Ticker Yahoo, nome, indústria, market cap e bolsa (do AllSTK.xlsx). Leitura pública |
+| `precos_recentes` | Últimos 30 dias úteis de cada ação (OHLCV + adj_close), para listagens rápidas no site. Leitura pública |
+| `cargas` | Por ação: estado (OK, SEM_DADOS, ERRO), primeira e última data, linhas, mensagem |
+| `execucoes` | Uma linha por execução, com os MB usados |
+
+O schema ainda não está exposto na API REST. Isso só acontece quando o site existir, e expô-lo é uma mudança de configuração do Supabase, por isso tem de ser combinada antes.
+
+### Storage, bucket `stocklist` (leitura pública)
+
+| Caminho | Para quê | Colunas | Formato |
+| --- | --- | --- | --- |
+| `acoes/<TICKER>.parquet` | Site: um pedido traz o histórico completo | data, open, high, low, close, adj_close, volume | zstd-19 + `byte_stream_split` nos preços, ~19 B/linha |
+| `anos/<AAAA>.parquet` | Power BI e análise: todas as ações de um ano | symbol, data, open, high, low, close, volume (as colunas do `stk_v2.pbix`) | gzip-9 simples, o formato mais seguro para o Power BI, ~24 B/linha |
+
+**URL pública:** `https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/<caminho>`
+
+No Power BI, a consulta dos anos fechados fica com "Incluir na atualização do relatório" desligado. Assim, cada atualização só descarrega o ano corrente (~14 MB).
+
+## Atualização (scripts/precos.py)
+
+- **Fonte:** Yahoo, endpoint `v8/finance/chart`, com o User-Agent exatamente `Mozilla/5.0`. Testado a 01/12/2026: o User-Agent completo do Chrome, o do curl ou outro nome dão 429 logo à primeira.
+- **Stooq abandonado:** responde com uma página de verificação em JavaScript, com código 200.
+- **Cada execução refaz o histórico completo de cada ação.** Não é preciso ler nada do Storage, o que poupa egress, e os desdobramentos e o Adj Close ficam sempre certos.
+- **Ritmo:** 3 pedidos por segundo com 4 threads (`YAHOO_RPS`, `WORKERS`).
+- **Proteções:**
+  - em 429, 5xx ou falha de rede, repete até 6 vezes com espera crescente;
+  - com 100 erros 429 seguidos, para;
+  - com mais de 5 % de erros, não refaz `anos/` nem `precos_recentes`;
+  - as ações que falharem nesse dia entram nos anuais com o ficheiro do dia anterior.
+- **Envios:** só são enviados os ficheiros que mudaram (o MD5 é comparado com o eTag). Os ficheiros de ações que saem do AllSTK são apagados do Storage.
+- **Modo teste:** `--modo teste --n 20` trata as N maiores por market cap e escreve os anuais em `teste/anos/`, que a carga completa seguinte apaga.
+
+## Lista de ações (AllSTK.xlsx e scripts/atualizar_allstk.py)
+
+- **Fonte:** stockanalysis.com/stocks, a mesma da versão de agosto de 2023.
+- **Critério de ativo:** o símbolo tem de estar no diretório oficial do Nasdaq Trader do dia e não pode ser *test issue*.
+- **Atualização de 01/12/2026:**
+  - 5 570 ativas; face a 2023, mantêm-se 4 024, saíram 1 778 e entraram 1 546;
+  - ficaram de fora BHAI, HZO, KCAC e VAL, que já não estão no diretório oficial;
+  - ainda estão cotadas e incluídas 313 ações da Nasdaq marcadas como deficientes (por exemplo, abaixo de 1 USD) e 17 com relatórios em falta.
+- **Folhas:**
+  - `Sheet2`: Symbol, Company Name, Industry, Market Cap (número formatado B/M), Exchange;
+  - `Alterações`;
+  - `Sobre`.
+- **Erro corrigido:** em 2023, o ticker `TRUE` (TrueCar) estava gravado como booleano.
+- **Para atualizar:** `python scripts/atualizar_allstk.py`. A atualização seguinte dos preços apanha a lista nova.
+
+## Correções em relação ao `stk_v2.pbix`
+
+1. **URLs mortos.** O FinanceDatabase passou `equities.csv` e `etfs.csv` para pastas com um CSV por bolsa a 02/06/2026. Os dois URLs dão 404.
+2. **`fnRetry` devolvia sempre `null`.** O `List.Generate` descarta o passo em que `success = true`. Todos os símbolos ficavam "NOT FOUND".
+3. **ETFs e criptos perdidos.** O `All_Symbols` juntava colunas `Symbol` com `symbol`. Os ETFs e as criptos ficavam com `Symbol = null` e desapareciam no `Table.Distinct`.
+4. **Código que nunca corria.** `_chk`, `_val` e `waited` não eram usados, por isso a avaliação preguiçosa do M nunca os executava: não havia tratamento de 429/404 nem esperas.
+5. **Tickers fora da tabela de sufixos.** Ficavam com `.us`. `BTC-USD` e `BTC-EUR` davam o mesmo ticker.
+6. **Escala.** Um pedido por símbolo de todas as bolsas do mundo não termina no Power BI Service, que corta ao fim de 2 horas.
+
+## Acesso
+
+- **Site:** histórico pela URL pública de `acoes/<TICKER>.parquet`, lido no browser com hyparquet + hyparquet-compressors. As listagens vêm de `precos_recentes`, quando o schema for exposto.
+- **Power BI:** `Parquet.Document(Web.Contents("https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/anos/2026.parquet"))`.
+
+## Riscos
+
+- O Yahoo pode passar a limitar os IPs do GitHub Actions. Hoje aceita: 5 569 de 5 570 OK.
+- Os dados do Yahoo são para uso pessoal. Com o bucket público, quem tiver o link consegue descarregá-los.
+- **Secrets e colaboradores:** os secrets do Actions (`SUPABASE_DB_URL`, `SUPABASE_SECRET_KEY`) dão acesso total ao projeto CCP, incluindo o SABI e o BASE. Qualquer colaborador com escrita neste repositório consegue lê-los através de um workflow.
+- **Minutos do Actions:** com o repositório privado, o GitHub Free dá 2 000 minutos por mês. A atualização diária usa ~33 min × ~22 dias úteis ≈ 730 min.
+
+## Próximos passos
+
+1. Mudar as consultas do `stk_v2.pbix` para os ficheiros `anos/`.
+2. Site: expor o schema `stocklist` na API (combinar antes, porque é configuração do Supabase) e ler os `acoes/`.
+3. Opcional: agendar o `atualizar_allstk.py`, por exemplo uma vez por mês.
