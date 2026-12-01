@@ -9,10 +9,14 @@ Para cada ação, semana ISO (segunda a sexta) e dia da semana de entrada:
 
 Lê os Parquet anuais do bucket `stocklist` (anos/AAAA.parquet). Só lê: não escreve no Supabase.
 
-Uso: python scripts/semanas_5pct.py [pasta_com_parquets] [saida.csv]
-Sem pasta, descarrega os anos do Storage público para a memória.
+Uso: python scripts/semanas_5pct.py [pasta_com_parquets] [saida.csv] [--json site/dados/oportunidades.json]
+Sem pasta (ou com "-"), descarrega os anos do Storage público para a memória.
+Com --json, grava também os dados do site (index.html): oportunidades, resultado de cada ano e nomes do AllSTK.xlsx.
 """
+import datetime as dt
 import io
+import json
+import math
 import os
 import sys
 
@@ -53,15 +57,19 @@ def analisar(df):
 
     # máximo do dia de entrada e das SESSOES-1 sessões seguintes da mesma ação
     g = df.groupby("symbol", sort=False)["high"]
+    alvo = df["open"] * (1 + GANHO)
     maximo = df["high"].copy()
+    sessao = pd.Series(float("nan"), index=df.index).where(df["high"] < alvo, 1.0)
     completo = pd.Series(True, index=df.index)
     for k in range(1, SESSOES):
         h = g.shift(-k)
         completo &= h.notna()
         maximo = maximo.where(maximo >= h.fillna(-1), h)
+        sessao = sessao.where(sessao.notna() | ~(h >= alvo), float(k + 1))
     df = df[completo].copy()
     df["acerto"] = maximo[completo] >= df["open"] * (1 + GANHO)
     df["ganho_max"] = maximo[completo] / df["open"] - 1
+    df["sessao"] = sessao[completo]
 
     iso = df["data"].dt.isocalendar()
     df["ano"], df["semana"], df["dia"] = iso["year"], iso["week"], iso["day"]
@@ -73,19 +81,79 @@ def analisar(df):
                 primeiro_ano=("ano", "min"), ultimo_ano=("ano", "max"))
            .reset_index())
     r["taxa"] = r["acertos"] / r["anos"]
-    return r.merge(historico, left_on="symbol", right_index=True)
+    return r.merge(historico, left_on="symbol", right_index=True), df, span
+
+
+def nomes_allstk():
+    """Symbol -> (nome, indústria, market cap, bolsa), do AllSTK.xlsx da raiz do repositório."""
+    import openpyxl
+    caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "AllSTK.xlsx")
+    if not os.path.exists(caminho):
+        return {}
+    ws = openpyxl.load_workbook(caminho, read_only=True)["Sheet2"]
+    linhas = ws.iter_rows(values_only=True)
+    cab = [str(c) for c in next(linhas)]
+    i = {k: cab.index(k) for k in ("Symbol", "Company Name", "Industry", "Market Cap", "Exchange")}
+    out = {}
+    for row in linhas:
+        sym = row[i["Symbol"]]
+        if sym is None or str(sym).strip() == "":
+            continue
+        mc = row[i["Market Cap"]]
+        out[str(sym).strip().upper()] = (row[i["Company Name"]], row[i["Industry"]],
+                                         int(mc) if isinstance(mc, (int, float)) else None, row[i["Exchange"]])
+    return out
+
+
+def gravar_json(caminho, sel, df, span, resumo):
+    chaves = set(zip(sel["symbol"], sel["semana"], sel["dia"]))
+    det = df[[k in chaves for k in zip(df["symbol"], df["semana"], df["dia"])]]
+    anos = {}
+    for row in det.sort_values("data").itertuples(index=False):
+        anos.setdefault((row.symbol, row.semana, row.dia), []).append(
+            [int(row.ano), row.data.strftime("%Y-%m-%d"), round(float(row.ganho_max), 4),
+             None if math.isnan(row.sessao) else int(row.sessao)])
+    nomes = nomes_allstk()
+    acoes = {}
+    for s in sorted(set(sel["symbol"])):
+        nome, ind, mc, bolsa = nomes.get(s, (None, None, None, None))
+        acoes[s] = {"nome": nome or s, "industria": ind, "market_cap": mc, "bolsa": bolsa,
+                    "primeira_data": span.loc[s, "min"].strftime("%Y-%m-%d"),
+                    "ultima_data": span.loc[s, "max"].strftime("%Y-%m-%d")}
+    ops = []
+    for row in sel.itertuples(index=False):
+        a = anos[(row.symbol, row.semana, row.dia)]
+        sess = [x[3] for x in a if x[3]]
+        ops.append({"s": row.symbol, "w": int(row.semana), "d": int(row.dia), "anos": int(row.anos),
+                    "hist": round(float(row.anos_historico), 1),
+                    "gmin": round(float(row.ganho_max_minimo), 4), "gmed": round(float(row.ganho_max_medio), 4),
+                    "smed": round(sum(sess) / len(sess), 1) if sess else None, "det": a})
+    dados = {"gerado": dt.date.today().isoformat(), "dados_ate": span["max"].max().strftime("%Y-%m-%d"),
+             "criterios": {"ganho": GANHO, "sessoes": SESSOES, "min_anos": MIN_ANOS, "min_historico": MIN_HISTORICO},
+             "resumo": resumo, "acoes": acoes, "oportunidades": ops}
+    os.makedirs(os.path.dirname(os.path.abspath(caminho)), exist_ok=True)
+    with open(caminho, "w", encoding="utf-8") as f:
+        json.dump(dados, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"Gravado {caminho} ({os.path.getsize(caminho) / 1024:.0f} KB)")
 
 
 def main():
-    pasta = sys.argv[1] if len(sys.argv) > 1 else None
-    saida = sys.argv[2] if len(sys.argv) > 2 else "semanas_5pct.csv"
+    args = sys.argv[1:]
+    saida_json = None
+    if "--json" in args:
+        i = args.index("--json")
+        saida_json = args[i + 1]
+        del args[i:i + 2]
+    pasta = args[0] if args and args[0] != "-" else None
+    saida = args[1] if len(args) > 1 else "semanas_5pct.csv"
     df = ler(pasta)
-    print(f"Lidas {len(df):,} linhas de {df['symbol'].nunique():,} ações")
-    r = analisar(df)
+    total = df["symbol"].nunique()
+    print(f"Lidas {len(df):,} linhas de {total:,} ações")
+    r, det, span = analisar(df)
 
     print(f"\nCritério: open → high ≥ +{GANHO:.0%} em {SESSOES} sessões, 100% dos anos")
-    print(f"Ações com pelo menos {MIN_HISTORICO:g} anos de histórico: "
-          f"{r.loc[r['anos_historico'] >= MIN_HISTORICO, 'symbol'].nunique():,}")
+    com_historico = r.loc[r["anos_historico"] >= MIN_HISTORICO, "symbol"].nunique()
+    print(f"Ações com pelo menos {MIN_HISTORICO:g} anos de histórico: {com_historico:,}")
     r = r[r["anos_historico"] >= MIN_HISTORICO]
     for minimo in sorted({3, 5, MIN_ANOS, 12, 15}):
         f = r[(r["taxa"] == 1) & (r["anos"] >= minimo)]
@@ -98,6 +166,9 @@ def main():
     sel[["symbol", "semana", "dia_entrada", "anos", "anos_historico", "primeiro_ano", "ultimo_ano",
          "ganho_max_minimo", "ganho_max_medio"]].to_csv(saida, index=False, float_format="%.4f")
     print(f"\nGravado {saida} ({len(sel)} linhas, mínimo {MIN_ANOS} anos)")
+    if saida_json:
+        gravar_json(saida_json, sel, det, span, {"acoes_total": int(total), "acoes_historico": int(com_historico),
+                                                 "acoes": int(sel["symbol"].nunique()), "combinacoes": int(len(sel))})
 
 
 if __name__ == "__main__":

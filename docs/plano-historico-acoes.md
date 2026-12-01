@@ -143,6 +143,17 @@ Resultado a 01/12/2026 (14,8 M linhas, 5 569 ações, 2 976 com pelo menos 10 an
 
 Sem o critério dos 10 anos de histórico eram 80 ações e 103 combinações.
 
+### Site (GitHub Pages)
+
+`index.html` na raiz e `site/` (`estilo.css`, `app.js`, `dados/oportunidades.json`). O layout (cabeçalho, hero, cartões, calendário e navegação de telemóvel) foi copiado e adaptado do `global.css` do ON, com cores e marca próprias; o ON não foi alterado.
+
+- **Início:** indicadores, próximas oportunidades e calendário. Cada dia do calendário mostra as ações cuja semana ISO e dia de entrada coincidem com esse dia (pontos por número de anos: 10–11, 12–14, 15+).
+- **Oportunidades:** as 79 combinações, com pesquisa, filtro por dia de entrada e ordenação.
+- **Ação (`#/acao/XXX`):** cada combinação com o ganho máximo e a sessão do +5% em cada ano.
+- **Método:** critérios e cuidados.
+- **Atualizar os dados:** `python scripts/semanas_5pct.py - semanas_5pct.csv --json site/dados/oportunidades.json` (descarrega os `anos/` do Storage público) e fazer commit do JSON.
+- **Publicar:** Settings → Pages → Deploy from a branch → `main` (ou o branch de trabalho), pasta `/ (root)`. O `.nojekyll` faz o GitHub servir os ficheiros tal como estão.
+
 Cuidados: são quase todas small caps muito voláteis, e testar ~5 600 ações × 260 combinações dá acertos por acaso. A semana 52 aparece muito (fim de ano com pouca liquidez). Antes de usar, confirmar com uma validação fora da amostra (por exemplo, escolher com 2010–2020 e ver 2021–2026).
 
 ## Riscos

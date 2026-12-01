@@ -20,3 +20,4 @@ Ações ativas dos EUA (`AllSTK.xlsx`) e o histórico diário dos preços desde 
 | `supabase/` | Cópia de referência do SQL do schema (não voltar a correr) |
 | `powerbi/` | `stk_v2.pbix` |
 | `docs/` | Planos e documentação |
+| `index.html`, `site/` | Site do GitHub Pages (layout adaptado do ON). Dados em `site/dados/oportunidades.json`, gerados por `scripts/semanas_5pct.py --json` |
