@@ -1,6 +1,6 @@
 """Modelo de Lévy (Merton) e solver da PIDE, segundo Cruz & Ševčovič,
 "On solutions of a partial integro-differential equation in Bessel potential spaces
-with applications in option pricing models" (2022).
+with applications in option pricing models" (2020), Japan J. Indust. Appl. Math. 37, doi:10.1007/s13160-020-00414-2.
 
 O artigo escreve o preço de uma opção sobre um ativo com saltos como solução da PIDE
     u_τ = σ²/2 u_xx + ω u_x + ∫ [u(x+z) − u(x) − (e^z − 1) u_x] ν(dz),   x = ln(S/K),

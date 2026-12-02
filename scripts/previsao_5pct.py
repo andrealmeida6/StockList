@@ -2,7 +2,7 @@
 e o efeito da liquidez para quem compra e vende (ver scripts/levy.py).
 
 Artigos aplicados (J. Cruz, D. Ševčovič e coautores):
-  - "On solutions of a PIDE in Bessel potential spaces..." (2022): PIDE com saltos de Lévy (Merton);
+  - "On solutions of a PIDE in Bessel potential spaces..." (2020): PIDE com saltos de Lévy (Merton);
   - "Linear and Nonlinear PIDEs arising from Finance" (2022), secção 3.2: Variance Gamma;
   - "Option Pricing in Illiquid Markets with Jumps" (2018): um investidor grande mexe o preço (eq. 17),
     dS = ... + ρ S dα. Aqui o investidor grande é quem segue a previsão.

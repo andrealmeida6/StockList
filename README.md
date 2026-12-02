@@ -11,10 +11,13 @@ Lista das ações ativas nas bolsas dos EUA e histórico diário dos preços des
 | [scripts/atualizar_allstk.py](scripts/atualizar_allstk.py) | Atualiza o `AllSTK.xlsx` (stockanalysis.com + diretório oficial do Nasdaq) |
 | [ci/workflows/precos.yml](ci/workflows/precos.yml) | Workflow do `precos.py` (dias úteis às 22:30 UTC e a pedido). Só corre depois de passar para `.github/workflows/` |
 | [scripts/baixar_anos.py](scripts/baixar_anos.py) | Descarrega os Parquet anuais do Storage para as análises |
-| [scripts/semanas_5pct.py](scripts/semanas_5pct.py) | Oportunidades sazonais: +5% em menos de 5 dias, sempre na mesma semana do ano |
+| [scripts/semanas_5pct.py](scripts/semanas_5pct.py) | Oportunidades sazonais: +5% em menos de 5 dias na mesma semana do ano, em todos os anos do histórico, com os valores de entrada e de saída |
 | [scripts/previsao_5pct.py](scripts/previsao_5pct.py) | Probabilidade de +5% em até 10 sessões (modelos de Lévy), backtest e liquidez |
 | [scripts/levy.py](scripts/levy.py) | Modelos de Lévy (Merton, Variance Gamma), PIDE e Frey–Stremme com saltos (artigos de Cruz, Ševčovič e coautores) |
-| [index.html](index.html), [site/](site/) | Site (oportunidades, calendário, previsão, método), com os dados em `site/dados/` |
+| [index.html](index.html), [site/](site/) | Site: pesquisa de qualquer ação, oportunidades, calendário, previsão, previsão contra o real com os cálculos, método e referências. Os dados estão em `site/dados/` |
+| [site/levy.js](site/levy.js) | Os modelos do `levy.py` em JavaScript, usados no browser: calibração, distribuição, PIDE e Monte Carlo |
+| [scripts/simbolos_site.py](scripts/simbolos_site.py) | Gera `site/dados/simbolos.json`, a lista da pesquisa |
+| [scripts/validar_levy_ref.py](scripts/validar_levy_ref.py), [scripts/validar_levy.js](scripts/validar_levy.js) | Comparam o `site/levy.js` com o `levy.py` |
 | [scripts/publicar_artifact.py](scripts/publicar_artifact.py) | Gera a página do site para publicar no claude.ai |
 | [scripts/testar_site.js](scripts/testar_site.js) | Teste do site com Playwright |
 | [supabase/schema_stocklist.sql](supabase/schema_stocklist.sql) | Cópia de referência do schema (não voltar a correr) |

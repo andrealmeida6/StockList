@@ -4,8 +4,17 @@ Para cada ação, semana ISO (segunda a sexta) e dia da semana de entrada:
   - em cada ano, entra-se ao preço de abertura (open) desse dia;
   - há "acerto" se o máximo (high) desse dia e dos 4 dias de negociação seguintes
     (5 sessões, podendo passar para a semana seguinte) chegar a open × 1,05;
-  - a combinação fica se acertou em 100% dos anos com dados e tiver pelo menos MIN_ANOS anos;
-  - a ação tem de ter pelo menos MIN_HISTORICO anos de histórico (da primeira à última cotação).
+  - a combinação fica só se acertou em TODOS os anos do histórico da ação: cada ano em que esse
+    dia da semana ISO cai entre a primeira cotação e a última entrada possível (com 5 sessões
+    completas) tem de ter cotação nesse dia e acerto. Um ano em que a bolsa esteve fechada nesse
+    dia (Natal, Ano Novo, Sexta-feira Santa, 4 de Julho, ...) ou a ação não teve cotação conta
+    como falha. Até 02/12/2026 esses anos não contavam, e "14/14 anos" podia esconder 2 anos sem
+    cotação num histórico de 16;
+  - pelo menos MIN_ANOS anos e MIN_HISTORICO anos de histórico (da primeira à última cotação).
+
+Em cada ano grava-se também o valor de entrada (open do dia), o valor de saída, que é o máximo
+(high) das 5 sessões, a data desse máximo, o ganho máximo (saída ÷ entrada − 1) e a sessão em que
+o +5% foi atingido. Os preços são os do Yahoo, ajustados a desdobramentos (splits).
 
 Lê os Parquet anuais do bucket `stocklist` (anos/AAAA.parquet). Só lê: não escreve no Supabase.
 
@@ -57,19 +66,26 @@ def analisar(df):
 
     # máximo do dia de entrada e das SESSOES-1 sessões seguintes da mesma ação
     g = df.groupby("symbol", sort=False)["high"]
+    gd = df.groupby("symbol", sort=False)["data"]
     alvo = df["open"] * (1 + GANHO)
     maximo = df["high"].copy()
+    data_max = df["data"].copy()
     sessao = pd.Series(float("nan"), index=df.index).where(df["high"] < alvo, 1.0)
     completo = pd.Series(True, index=df.index)
     for k in range(1, SESSOES):
         h = g.shift(-k)
         completo &= h.notna()
-        maximo = maximo.where(maximo >= h.fillna(-1), h)
+        maior = h > maximo  # estritamente maior: fica a primeira sessão com o máximo
+        maximo = maximo.where(~maior, h)
+        data_max = data_max.where(~maior, gd.shift(-k))
         sessao = sessao.where(sessao.notna() | ~(h >= alvo), float(k + 1))
     df = df[completo].copy()
     df["acerto"] = maximo[completo] >= df["open"] * (1 + GANHO)
-    df["ganho_max"] = maximo[completo] / df["open"] - 1
+    df["saida"] = maximo[completo]
+    df["data_saida"] = data_max[completo]
+    df["ganho_max"] = df["saida"] / df["open"] - 1
     df["sessao"] = sessao[completo]
+    span["ultima_entrada"] = df.groupby("symbol")["data"].max()
 
     iso = df["data"].dt.isocalendar()
     df["ano"], df["semana"], df["dia"] = iso["year"], iso["week"], iso["day"]
@@ -82,6 +98,44 @@ def analisar(df):
            .reset_index())
     r["taxa"] = r["acertos"] / r["anos"]
     return r.merge(historico, left_on="symbol", right_index=True), df, span
+
+
+def anos_esperados(primeira, ultima_entrada, semana, dia):
+    """Anos em que o dia (semana ISO, dia da semana) cai no histórico da ação.
+
+    primeira: primeira cotação; ultima_entrada: último dia com SESSOES sessões completas à frente.
+    A semana 53 só existe em alguns anos ISO; nos outros o ano não conta.
+    """
+    out = []
+    for ano in ANOS:
+        try:
+            d = dt.date.fromisocalendar(ano, int(semana), int(dia))
+        except ValueError:
+            continue
+        if primeira <= d <= ultima_entrada:
+            out.append(ano)
+    return out
+
+
+def selecionar(r, span):
+    """Combinações com acerto em todos os anos do histórico e pelo menos MIN_ANOS anos.
+
+    Devolve (selecionadas, excluidas): as excluídas acertaram em todos os anos com cotação
+    nesse dia, mas houve anos sem cotação (bolsa fechada ou ação sem negociação).
+    """
+    cand = r[(r["taxa"] == 1) & (r["anos"] >= MIN_ANOS)].copy()
+    esp = []
+    for row in cand.itertuples(index=False):
+        anos = anos_esperados(span.loc[row.symbol, "min"].date(), span.loc[row.symbol, "ultima_entrada"].date(),
+                              row.semana, row.dia)
+        esp.append(len(anos))
+    cand["esperados"] = esp
+    return cand[cand["anos"] == cand["esperados"]].copy(), cand[cand["anos"] < cand["esperados"]].copy()
+
+
+def preco(x):
+    """Preço com 6 algarismos significativos (as ações de cêntimos ficam com as casas decimais todas)."""
+    return float(f"{float(x):.6g}")
 
 
 def nomes_allstk():
@@ -112,7 +166,8 @@ def gravar_json(caminho, sel, df, span, resumo):
     for row in det.sort_values("data").itertuples(index=False):
         anos.setdefault((row.symbol, row.semana, row.dia), []).append(
             [int(row.ano), row.data.strftime("%Y-%m-%d"), round(float(row.ganho_max), 4),
-             None if math.isnan(row.sessao) else int(row.sessao)])
+             None if math.isnan(row.sessao) else int(row.sessao),
+             preco(row.open), preco(row.saida), row.data_saida.strftime("%Y-%m-%d")])
     nomes = nomes_allstk()
     acoes = {}
     for s in sorted(set(sel["symbol"])):
@@ -125,11 +180,14 @@ def gravar_json(caminho, sel, df, span, resumo):
         a = anos[(row.symbol, row.semana, row.dia)]
         sess = [x[3] for x in a if x[3]]
         ops.append({"s": row.symbol, "w": int(row.semana), "d": int(row.dia), "anos": int(row.anos),
+                    "esp": int(row.esperados),
                     "hist": round(float(row.anos_historico), 1),
                     "gmin": round(float(row.ganho_max_minimo), 4), "gmed": round(float(row.ganho_max_medio), 4),
                     "smed": round(sum(sess) / len(sess), 1) if sess else None, "det": a})
     dados = {"gerado": dt.date.today().isoformat(), "dados_ate": span["max"].max().strftime("%Y-%m-%d"),
-             "criterios": {"ganho": GANHO, "sessoes": SESSOES, "min_anos": MIN_ANOS, "min_historico": MIN_HISTORICO},
+             "criterios": {"ganho": GANHO, "sessoes": SESSOES, "min_anos": MIN_ANOS, "min_historico": MIN_HISTORICO,
+                           "todos_os_anos": True},
+             "colunas_det": ["ano", "data_entrada", "ganho_max", "sessao_5pct", "entrada", "saida", "data_saida"],
              "resumo": resumo, "acoes": acoes, "oportunidades": ops}
     os.makedirs(os.path.dirname(os.path.abspath(caminho)), exist_ok=True)
     with open(caminho, "w", encoding="utf-8") as f:
@@ -152,6 +210,7 @@ def main():
     r, det, span = analisar(df)
 
     print(f"\nCritério: open → high ≥ +{GANHO:.0%} em {SESSOES} sessões, 100% dos anos")
+    print("  (as linhas \"mínimo N anos\" contam só os anos com cotação nesse dia)")
     com_historico = r.loc[r["anos_historico"] >= MIN_HISTORICO, "symbol"].nunique()
     print(f"Ações com pelo menos {MIN_HISTORICO:g} anos de histórico: {com_historico:,}")
     r = r[r["anos_historico"] >= MIN_HISTORICO]
@@ -159,16 +218,19 @@ def main():
         f = r[(r["taxa"] == 1) & (r["anos"] >= minimo)]
         print(f"  mínimo {minimo:>2} anos: {f['symbol'].nunique():>5} ações, {len(f):>6} combinações semana/dia")
 
-    sel = r[(r["taxa"] == 1) & (r["anos"] >= MIN_ANOS)].copy()
+    sel, excl = selecionar(r, span)
+    print(f"  acerto em todos os anos do histórico (mínimo {MIN_ANOS}): {sel['symbol'].nunique():>5} ações, "
+          f"{len(sel):>6} combinações; excluídas {len(excl)} com anos sem cotação nesse dia")
     sel["dia_entrada"] = sel["dia"].map(DIAS)
     sel = sel.sort_values(["anos", "ganho_max_minimo"], ascending=[False, False])
     sel["anos_historico"] = sel["anos_historico"].round(1)
-    sel[["symbol", "semana", "dia_entrada", "anos", "anos_historico", "primeiro_ano", "ultimo_ano",
+    sel[["symbol", "semana", "dia_entrada", "anos", "esperados", "anos_historico", "primeiro_ano", "ultimo_ano",
          "ganho_max_minimo", "ganho_max_medio"]].to_csv(saida, index=False, float_format="%.4f")
     print(f"\nGravado {saida} ({len(sel)} linhas, mínimo {MIN_ANOS} anos)")
     if saida_json:
         gravar_json(saida_json, sel, det, span, {"acoes_total": int(total), "acoes_historico": int(com_historico),
-                                                 "acoes": int(sel["symbol"].nunique()), "combinacoes": int(len(sel))})
+                                                 "acoes": int(sel["symbol"].nunique()), "combinacoes": int(len(sel)),
+                                                 "excluidas_dias_sem_cotacao": int(len(excl))})
 
 
 if __name__ == "__main__":

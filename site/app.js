@@ -1,7 +1,8 @@
 /* ============================================================================
    app.js - StockList (GitHub Pages)
 
-   Site estático com navegação por hash simples (#inicio, #oportunidades, #acao-XXX, #metodo), que também passa nos links do claude.ai.
+   Site estático com navegação por hash simples (#inicio, #pesquisa, #oportunidades, #previsao, #acao-XXX, #metodo, #referencias).
+   A página de cada ação lê a série do Parquet público do Supabase e refaz a previsão no browser (site/levy.js).
    Lê site/dados/oportunidades.json, gerado por scripts/semanas_5pct.py --json.
    O calendário mapeia cada dia (semana ISO + dia da semana) para as oportunidades
    que acertaram +5% em todos os anos do histórico nessa semana e nesse dia de entrada.
@@ -9,7 +10,7 @@
 (function () {
   'use strict';
 
-  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', dia: '0', ord: 'data', pq: '', pmin: '0', pord: 'p10', plim: 100, ppreco: '1', ppos: '10000' };
+  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', pq: '', pmin: '0', pord: 'p10', plim: 100, ppreco: '1', ppos: '10000' };
   var main = document.getElementById('conteudo');
   var DIAS = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'];
 
@@ -53,6 +54,7 @@
   var fmt = function (dt, op) {
     return new Intl.DateTimeFormat('pt-PT', Object.assign({ timeZone: 'UTC' }, op || { day: 'numeric', month: 'short', year: 'numeric' })).format(dt);
   };
+  var anosTxt = function (o) { return o.anos + '/' + (o.esp || o.anos); };
   var classe = function (op) { return op.anos >= 15 ? 'ok' : op.anos >= 12 ? 'rev' : ''; };
   var nome = function (s) { return (D.acoes[s] && D.acoes[s].nome) || s; };
   var rota = function (r) { return '#' + r.replace('/', '-'); };
@@ -83,7 +85,7 @@
     var sel = deStr(U.cal.dia), opsSel = opsDoDia(sel), sem = isoSemana(sel);
     var det = opsSel.length
       ? '<div class="ps-cal-sub">Entrada na abertura · alvo +' + Math.round(D.criterios.ganho * 100) + '% até ' + e(fmt(fimJanela(sel), { day: 'numeric', month: 'short' })) + '</div>' +
-        opsSel.map(function (o) { return '<a href="' + rota('acao/' + encodeURIComponent(o.s)) + '"><b>' + e(o.s) + ' <small class="ps-mut">' + e(nome(o.s)) + '</small></b><span>' + o.anos + '/' + o.anos + ' anos · mín ' + pct(o.gmin) + '</span></a>'; }).join('')
+        opsSel.map(function (o) { return '<a href="' + rota('acao/' + encodeURIComponent(o.s)) + '"><b>' + e(o.s) + ' <small class="ps-mut">' + e(nome(o.s)) + '</small></b><span>' + anosTxt(o) + ' anos · mín ' + pct(o.gmin) + '</span></a>'; }).join('')
       : '<div class="ps-mut">' + (isoDia(sel) > 5 ? 'Fim de semana.' : 'Sem oportunidades neste dia.') + '</div>';
     return '<aside class="ps-cal ps-fundo-marca" aria-label="Calendário"><div class="ps-cal-h"><h2>Calendário</h2><div class="ps-cal-nav">' +
       '<button type="button" data-a="calMes" data-v="-1" aria-label="Mês anterior">‹</button><button type="button" data-a="calHoje">Hoje</button>' +
@@ -114,7 +116,7 @@
       '<svg class="ps-hero-fx" aria-hidden="true"><defs><pattern id="ps-grelha" width="64" height="64" patternUnits="userSpaceOnUse"><rect x="6" y="6" width="52" height="52" rx="8"/></pattern></defs><rect width="100%" height="100%" fill="url(#ps-grelha)"/></svg>' +
       '<div class="ps-hero-in"><div>' +
         '<h1>Oportunidades sazonais</h1>' +
-        '<div class="ps-hero-ola">Ações que, numa dada semana do ano, subiram ' + Math.round(D.criterios.ganho * 100) + '% sobre o preço de abertura em menos de ' + D.criterios.sessoes + ' dias, em todos os anos do histórico.</div>' +
+        '<div class="ps-hero-ola">Ações que, numa dada semana do ano, subiram ' + Math.round(D.criterios.ganho * 100) + '% sobre o preço de abertura em menos de ' + D.criterios.sessoes + ' dias, em todos os anos do histórico, sem exceções.</div>' +
         '<span class="ps-hero-ciclo">Histórico 2010 – ' + e(fmt(deStr(D.dados_ate))) + ' · ' + num(D.resumo.acoes_total) + ' ações analisadas</span>' +
       '</div><div class="ps-glass">' +
         '<a class="ps-gk ps-gk-ok" href="' + rota('oportunidades') + '"><div class="ps-gk-l"><i></i>Ações</div><div class="ps-gk-v">' + D.resumo.acoes + '</div></a>' +
@@ -171,7 +173,7 @@
         '<td data-l="Ação"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(o.s)) + '">' + e(o.s) + '</a></td>' +
         '<td data-l="Empresa">' + e(a.nome || o.s) + '<div class="ps-mut ps-small">' + e(a.industria || '') + '</div></td>' +
         '<td data-l="Semana" class="dir">' + o.w + '</td><td data-l="Entrada">' + DIAS[o.d] + '</td>' +
-        '<td data-l="Anos" class="dir">' + o.anos + '/' + o.anos + '</td><td data-l="Pior ano" class="dir ps-pos">' + pct(o.gmin) + '</td>' +
+        '<td data-l="Anos" class="dir">' + anosTxt(o) + '</td><td data-l="Pior ano" class="dir ps-pos">' + pct(o.gmin) + '</td>' +
         '<td data-l="Média" class="dir">' + pct(o.gmed) + '</td><td data-l="Sessões até +5%" class="dir">' + (o.smed == null ? '—' : String(o.smed).replace('.', ',')) + '</td></tr>';
     }).join('');
   };
@@ -181,7 +183,7 @@
     var opOrd = [['data', 'Próxima entrada'], ['anos', 'Mais anos'], ['gmin', 'Melhor pior ano'], ['gmed', 'Maior média'], ['semana', 'Semana do ano']]
       .map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === U.ord ? ' selected' : '') + '>Ordenar: ' + x[1] + '</option>'; }).join('');
     return '<div class="ps-pag"><header class="ps-pag-head"><h1>Oportunidades</h1>' +
-      '<p>As ' + D.resumo.combinacoes + ' combinações de ação, semana e dia de entrada que chegaram a +' + Math.round(D.criterios.ganho * 100) + '% em ' + D.criterios.sessoes + ' sessões em todos os anos (mínimo ' + D.criterios.min_anos + ' anos e ' + D.criterios.min_historico + ' anos de histórico). Abra uma ação para ver cada ano.</p></header>' +
+      '<p>As ' + D.resumo.combinacoes + ' combinações de ação, semana e dia de entrada que chegaram a +' + Math.round(D.criterios.ganho * 100) + '% em ' + D.criterios.sessoes + ' sessões em todos os anos do histórico, sem exceções: um ano em que a bolsa esteve fechada nesse dia conta como falha (mínimo ' + D.criterios.min_anos + ' anos e ' + D.criterios.min_historico + ' anos de histórico). Abra uma ação para ver cada ano, com os valores de entrada e de saída.</p></header>' +
       '<section class="ps-card"><div class="ps-filtros"><input class="ps-in" type="search" placeholder="Pesquisar ação, empresa, indústria ou nº da semana" aria-label="Pesquisar" data-f="q" value="' + e(U.q) + '">' +
       '<select class="ps-sel" data-f="dia" aria-label="Dia de entrada">' + opDia + '</select><select class="ps-sel" data-f="ord" aria-label="Ordenar">' + opOrd + '</select></div>' +
       '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Próxima entrada</th><th>Ação</th><th>Empresa</th><th class="dir">Semana</th><th>Entrada</th><th class="dir">Anos</th><th class="dir">Pior ano</th><th class="dir">Média</th><th class="dir">Sessões até +5%</th></tr></thead>' +
@@ -291,29 +293,42 @@
   };
 
   Paginas.acao = function (sym) {
-    var a = D.acoes[sym], ops = D.oportunidades.filter(function (o) { return o.s === sym; }), pv = PVI[sym];
-    if (!ops.length && !pv) return '<div class="ps-pag"><a class="ps-voltar" href="' + rota('previsao') + '">‹ Previsão</a><div class="ps-card ps-vazio">Não há dados para a ação ' + e(sym) + '.</div></div>';
+    var a = D.acoes[sym], ops = D.oportunidades.filter(function (o) { return o.s === sym; }), pv = PVI[sym], si = SIMB_I[sym];
+    var nomes = { pesquisa: 'Pesquisa', oportunidades: 'Oportunidades', previsao: 'Previsão', inicio: 'Início', metodo: 'Método', referencias: 'Referências' };
+    var volta = nomes[ANTERIOR] ? ANTERIOR : 'pesquisa', voltar = '<a class="ps-voltar" href="' + rota(volta) + '">‹ ' + nomes[volta] + '</a>';
+    if (!si && !ops.length && !pv) return '<div class="ps-pag">' + voltar + '<div class="ps-card ps-vazio">Não há dados para a ação ' + e(sym) + '. <a href="#pesquisa">Pesquisar outra ação</a>.</div></div>';
     var h = hoje(), prox = ops.map(function (o) { return proxima(o, h); }).filter(Boolean).sort(function (x, y) { return x - y; })[0];
-    var nomeA = (a && a.nome) || (pv && pv.nome) || sym, ind = (a && a.industria) || (pv && pv.ind) || '', mc = (a && a.market_cap) || (pv && pv.mc);
-    var volta = ops.length ? 'oportunidades' : 'previsao';
-    return '<div class="ps-pag"><a class="ps-voltar" href="' + rota(volta) + '">‹ ' + (ops.length ? 'Oportunidades' : 'Previsão') + '</a>' +
-      '<section class="ps-ban ps-fundo-marca"><div class="ps-ban-top"><div><span class="ps-ban-tk">' + e(sym) + (a && a.bolsa ? ' · ' + e(a.bolsa) : '') + '</span><h1>' + e(nomeA) + '</h1><p>' + e(ind) + '</p></div>' +
+    var nomeA = (si && si.n) || (a && a.nome) || (pv && pv.nome) || sym, ind = (si && si.i) || (a && a.industria) || (pv && pv.ind) || '';
+    var mc = (si && si.mc) || (a && a.market_cap) || (pv && pv.mc), bolsa = (si && si.b) || (a && a.bolsa);
+    return '<div class="ps-pag">' + voltar +
+      '<section class="ps-ban ps-fundo-marca"><div class="ps-ban-top"><div><span class="ps-ban-tk">' + e(sym) + (bolsa ? ' · ' + e(bolsa) : '') + '</span><h1>' + e(nomeA) + '</h1><p>' + e(ind) + '</p></div>' +
       '<a class="ps-btn" href="https://finance.yahoo.com/quote/' + encodeURIComponent(sym) + '/" target="_blank" rel="noopener">Ver no Yahoo Finance ↗</a></div>' +
-      '<div class="ps-ban-stats"><div><span>Market cap</span><b>' + mcap(mc) + '</b></div>' +
-      (pv ? '<div><span>+' + Math.round(PV.alvo * 100) + '% em ' + PV.horizonte + ' sessões</span><b>' + pp(pv.p[PV.horizonte - 1]) + '</b></div>' : '<div><span>Histórico</span><b>' + e(a.primeira_data.slice(0, 4)) + ' – ' + e(a.ultima_data.slice(0, 4)) + '</b></div>') +
-      '<div><span>Combinações sazonais</span><b>' + ops.length + '</b></div><div><span>Próxima entrada sazonal</span><b>' + (prox ? e(fmt(prox, { day: 'numeric', month: 'short', year: 'numeric' })) : '—') + '</b></div></div></section>' +
-      (pv ? cartaoPrevisao(pv) + (pv.curva ? cartaoLiquidez(pv) : '') : '') +
+      '<div class="ps-ban-stats"><div><span>Último fecho</span><b data-campo="ultimo">…</b></div><div><span>Market cap</span><b>' + mcap(mc) + '</b></div>' +
+      (pv ? '<div><span>+' + Math.round(PV.alvo * 100) + '% em ' + PV.horizonte + ' sessões</span><b>' + pp(pv.p[PV.horizonte - 1]) + '</b></div>' : '<div><span>Histórico</span><b>' + e(si && si.ini ? si.ini.slice(0, 4) + ' – ' + si.fim.slice(0, 4) : a ? a.primeira_data.slice(0, 4) + ' – ' + a.ultima_data.slice(0, 4) : '—') + '</b></div>') +
+      (ops.length ? '<div><span>Próxima entrada sazonal</span><b>' + (prox ? e(fmt(prox, { day: 'numeric', month: 'short', year: 'numeric' })) : '—') + '</b></div>' : '<div><span>Sessões no histórico</span><b>' + (si && si.dias ? num(si.dias) : '—') + '</b></div>') + '</div></section>' +
+      '<section class="ps-card ps-mt" data-bloco="serie"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar a série de preços…</div></section>' +
+      (pv ? cartaoPrevisao(pv) : '') +
+      '<section class="ps-card ps-mt" data-bloco="prev-real"><div class="ps-card-body ps-vazio">A previsão contra o real aparece depois de a série carregar.</div></section>' +
+      '<section class="ps-card ps-mt" data-bloco="calculos"></section>' +
+      (pv && pv.curva ? cartaoLiquidez(pv) : '') +
       ops.map(function (o) {
         var p = proxima(o, h);
         return '<section class="ps-card ps-mt"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>Semana ' + o.w + ' · entrada à ' + DIAS[o.d] + '</h2>' +
-          '<div class="ps-sp"><span class="ps-chip ok">' + o.anos + '/' + o.anos + ' anos</span><span class="ps-chip info">pior ' + pct(o.gmin) + '</span><span class="ps-chip rev">média ' + pct(o.gmed) + '</span>' +
+          '<div class="ps-sp"><span class="ps-chip ok">' + anosTxt(o) + ' anos</span><span class="ps-chip info">pior ' + pct(o.gmin) + '</span><span class="ps-chip rev">média ' + pct(o.gmed) + '</span>' +
           (p ? '<a class="ps-btn" href="#" data-a="irDia" data-v="' + isoStr(p) + '">' + e(fmt(p)) + '</a>' : '') + '</div></div>' +
-          '<div class="ps-grid2"><div class="ps-card-body">' + barras(o.det) + '<p class="ps-mut ps-small">Ganho máximo (high ÷ open − 1) nas ' + D.criterios.sessoes + ' sessões a partir da entrada, em cada ano. A linha vermelha marca o alvo.</p></div>' +
-          '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Ano</th><th>Entrada</th><th class="dir">Ganho máximo</th><th class="dir">Sessão do +5%</th></tr></thead><tbody>' +
+          '<div class="ps-card-body ps-op-barras">' + barras(o.det) + '<p class="ps-mut ps-small">Ganho máximo (high ÷ open − 1) nas ' + D.criterios.sessoes + ' sessões a partir da entrada, em cada ano. A linha vermelha marca o alvo.</p></div>' +
+          '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Ano</th><th>Entrada</th><th class="dir">Valor de entrada ($)</th><th>Saída (dia do máximo)</th><th class="dir">Valor de saída ($)</th><th class="dir">Ganho máximo</th><th class="dir">Sessão do +' + Math.round(D.criterios.ganho * 100) + '%</th></tr></thead><tbody>' +
           o.det.slice().reverse().map(function (x) {
-            return '<tr><td data-l="Ano">' + x[0] + '</td><td data-l="Entrada">' + e(fmt(deStr(x[1]), { weekday: 'short', day: 'numeric', month: 'short' })) + '</td>' +
-              '<td data-l="Ganho máximo" class="dir ps-pos">' + pct(x[2]) + '</td><td data-l="Sessão do +5%" class="dir">' + (x[3] ? x[3] + 'ª' : '—') + '</td></tr>';
-          }).join('') + '</tbody></table></div></div></section>';
+            var dia = function (v) { return v ? e(fmt(deStr(v), { weekday: 'short', day: 'numeric', month: 'short' })) : '—'; };
+            return '<tr><td data-l="Ano">' + x[0] + '</td><td data-l="Entrada">' + dia(x[1]) + '</td>' +
+              '<td data-l="Valor de entrada ($)" class="dir">' + (x[4] != null ? '<span class="ps-mono">' + preco(x[4]) + '</span>' : '—') + '</td>' +
+              '<td data-l="Saída (dia do máximo)">' + dia(x[6]) + '</td>' +
+              '<td data-l="Valor de saída ($)" class="dir">' + (x[5] != null ? '<span class="ps-mono">' + preco(x[5]) + '</span>' : '—') + '</td>' +
+              '<td data-l="Ganho máximo" class="dir ps-pos">' + pct(x[2]) + '</td><td data-l="Sessão do +' + Math.round(D.criterios.ganho * 100) + '%" class="dir">' + (x[3] ? x[3] + 'ª' : '—') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' +
+          '<div class="ps-card-body"><p class="ps-mut ps-small">Entrada: preço de abertura (open) do dia. Saída: o máximo (high) das ' + D.criterios.sessoes + ' sessões, no dia em que foi atingido; ganho máximo = saída ÷ entrada − 1. ' +
+          'Uma ordem de venda a +' + Math.round(D.criterios.ganho * 100) + '% venderia a entrada × ' + (1 + D.criterios.ganho).toFixed(2).replace('.', ',') + ', na sessão indicada. ' +
+          'Valores em dólares do Yahoo Finance, ajustados a desdobramentos (incluindo os inversos): nos anos antigos podem ser diferentes do preço negociado na altura, mas a percentagem é a mesma.</p></div></section>';
       }).join('') + '</div>';
   };
 
@@ -404,7 +419,10 @@
       '<li><b>Semana:</b> semana ISO, de segunda a sexta (semana 1 é a que contém o primeiro dia 4 de janeiro).</li>' +
       '<li><b>Entrada:</b> preço de abertura (open) de um dia da semana. O dia é o mesmo em todos os anos: por exemplo, sempre a terça da semana 23.</li>' +
       '<li><b>Acerto:</b> o máximo (high) desse dia e das ' + (c.sessoes - 1) + ' sessões seguintes chega a open × ' + (1 + c.ganho).toFixed(2).replace('.', ',') + '. A janela pode passar para a semana seguinte.</li>' +
-      '<li><b>Consistência:</b> acertou em 100% dos anos com dados, com pelo menos ' + c.min_anos + ' anos. Num ano em que esse dia foi feriado, esse ano não conta.</li>' +
+      '<li><b>Consistência:</b> acertou em todos os anos do histórico da ação, sem exceções, com pelo menos ' + c.min_anos + ' anos. Conta cada ano em que esse dia caiu entre a primeira cotação e a última entrada possível. ' +
+        'Um ano em que a bolsa esteve fechada nesse dia (Natal, Ano Novo, Sexta-feira Santa, 4 de Julho…) ou a ação não negociou conta como falha' +
+        (D.resumo.excluidas_dias_sem_cotacao != null ? ': por isso ficaram de fora ' + D.resumo.excluidas_dias_sem_cotacao + ' combinações que acertavam em todos os anos com cotação' : '') + '.</li>' +
+      '<li><b>Valores:</b> em cada ano mostram-se o valor de entrada (open do dia), o valor de saída (o máximo das ' + c.sessoes + ' sessões e o dia em que foi atingido) e o ganho máximo, saída ÷ entrada − 1.</li>' +
       '<li><b>Histórico:</b> a ação tem pelo menos ' + c.min_historico + ' anos entre a primeira e a última cotação.</li></ul>' +
       '<h2>Dados</h2><p>Preços diários do Yahoo Finance desde 2010 para as ' + num(D.resumo.acoes_total) + ' ações ativas dos EUA do AllSTK.xlsx, guardados em Parquet no Supabase. ' +
       'Atualizado a ' + e(fmt(deStr(D.gerado))) + ' com cotações até ' + e(fmt(deStr(D.dados_ate))) + '. Os preços (open e high) estão ajustados a desdobramentos, não a dividendos.</p>' +
@@ -415,6 +433,7 @@
         '<li>o solver foi validado contra a fórmula fechada sem saltos, a fórmula de Merton para puts europeias e Monte Carlo com saltos (Merton) e por subordinação Gama (Variance Gamma);</li>' +
         '<li>a probabilidade mostrada é a média dos dois modelos, a melhor no backtest;</li>' +
         '<li>o backtest refaz a previsão em datas passadas, só com dados até essa data, e compara com o que aconteceu.</li></ul>' +
+        '<p>Na página de cada ação (separador Pesquisa) há um gráfico da previsão contra o que aconteceu, a partir de qualquer data, e todos os cálculos passo a passo para validar. As referências completas estão em <a href="#referencias">Referências</a>.</p>' +
         '<h2>Mercado ilíquido (Cruz e Ševčovič, 2018)</h2><p>O artigo "Option Pricing in Illiquid Markets with Jumps" junta ao modelo com saltos o efeito de um investidor grande, à maneira de Frey e Stremme: dS = μ S dt + σ S dW + ρ S dα + saltos. Quando o investidor faz cobertura de opções em delta, a volatilidade passa a v = σ / (1 − ρ S ∂<sub>S</sub>φ) e o preço resolve uma PIDE não linear.</p><ul>' +
         '<li><b>Implementação:</b> a PIDE (39) com o esquema semi-implícito da secção 4 (difusão implícita com v do passo anterior, integral explícito), para saltos de Merton e Variance Gamma. Perto da maturidade a cobertura limita ρ S Γ a 0,5 (Observação 4 do artigo).</li>' +
         '<li><b>Validação:</b> com ρ = 0 bate com as fórmulas exatas (Black–Scholes, Merton, Variance Gamma pela função característica) a menos de 0,01; o preço sobe com ρ e com os saltos, como no artigo.</li>' +
@@ -427,7 +446,7 @@
       '<h2>Cuidados</h2><div class="ps-aviso">Isto é uma análise estatística do passado, não uma recomendação de investimento.</div><ul>' +
       '<li>Quase todas são small caps muito voláteis, em que +5% numa semana é frequente; o máximo do dia pode não ser executável.</li>' +
       '<li>Testam-se cerca de ' + num(D.resumo.acoes_total) + ' ações × 260 combinações: algumas passam o filtro por acaso.</li>' +
-      '<li>A semana 52 aparece muito (fim de ano com pouca liquidez).</li>' +
+      '<li>Como um feriado no dia de entrada conta como falha, as semanas com feriados (Natal, Ano Novo, Páscoa) praticamente não aparecem; a semana 52, que dominava antes desta regra, saiu toda.</li>' +
       '<li>A análise sazonal não entra com custos nem com spread; na Previsão estimam-se o spread e o impacto da própria ordem.</li>' +
       '<li>Antes de usar, convém um teste fora da amostra: escolher com 2010–2020 e ver se continuam a acertar em 2021–2026.</li></ul>' +
       '</div></section></div>';
@@ -440,18 +459,629 @@
     estrela: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>'
   };
 
+  /* --- pesquisa, série de preços e previsão contra o real ------------------------
+     A série de cada ação lê-se no browser, do Parquet público do Supabase (acoes/<símbolo>.parquet,
+     zstd + byte_stream_split), com o hyparquet e o fzstd guardados em site/vendor/.
+     Os cálculos da previsão estão em site/levy.js e correm num Web Worker. */
+  var ARMAZEM = 'https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/';
+  var REPO = 'https://github.com/andrealmeida6/StockList/blob/main/';
+  var SIMB = null, SIMB_I = {}, SIMB_P = null, SERIES = {}, LIBS = null, GER = 0, EST = null, ANTERIOR = 'pesquisa';
+  var PROBS = [0.05, 0.25, 0.5, 0.75, 0.95], CONTEXTO = 40, HORIZONTES = [10, 20, 60];
+  var NIVEIS = []; for (var _i = 0; _i <= 20; _i++) NIVEIS.push(Math.log1p(_i / 100));
+
+  var semAcento = function (s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+  var carregarSimbolos = function () {
+    if (!SIMB_P) {
+      SIMB_P = fetch('site/dados/simbolos.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) {
+        SIMB = j.acoes.map(function (a) { return { s: a[0], n: a[1], i: a[2], b: a[3], mc: a[4], ini: a[5], fim: a[6], dias: a[7], nl: semAcento(a[1]) }; });
+        SIMB.forEach(function (x) { SIMB_I[x.s] = x; });
+        return SIMB;
+      });
+      SIMB_P.catch(function () { SIMB_P = null; });
+    }
+    return SIMB_P;
+  };
+  // ordem: símbolo exato, símbolo começa por, nome começa por, palavra do nome começa por, símbolo contém, nome contém; depois market cap
+  var procurar = function (q, lim) {
+    q = semAcento(q).trim();
+    if (!q) return SIMB.slice(0, lim);
+    var Q = q.toUpperCase(), r = [];
+    SIMB.forEach(function (x) {
+      var p = x.s === Q ? 0 : x.s.indexOf(Q) === 0 ? 1 : x.nl.indexOf(q) === 0 ? 2 : (' ' + x.nl).indexOf(' ' + q) >= 0 ? 3 : x.s.indexOf(Q) > 0 ? 4 : x.nl.indexOf(q) > 0 ? 5 : -1;
+      if (p >= 0) r.push([p, x]);
+    });
+    r.sort(function (a, b) { return a[0] - b[0] || (b[1].mc || 0) - (a[1].mc || 0); });
+    return r.slice(0, lim).map(function (v) { return v[1]; });
+  };
+  var listaBusca = function () {
+    var l = procurar(U.bq, 50), q = U.bq.trim();
+    if (!l.length) return '<div class="ps-vazio">Nenhuma ação encontrada para «' + e(q) + '».</div>';
+    return '<div class="ps-tw"><table class="ps-t"><caption class="ps-sr">Resultados da pesquisa</caption><thead><tr><th>Símbolo</th><th>Nome</th><th>Indústria</th><th>Bolsa</th><th class="dir">Market cap</th><th class="dir">Histórico</th></tr></thead><tbody>' +
+      l.map(function (x) {
+        return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Símbolo"><a href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a></td><td data-l="Nome">' + e(x.n) + '</td><td data-l="Indústria">' + e(x.i) + '</td>' +
+          '<td data-l="Bolsa">' + e(x.b) + '</td><td data-l="Market cap" class="dir">' + mcap(x.mc) + '</td><td data-l="Histórico" class="dir">' + e((x.ini || '').slice(0, 4)) + '–' + e((x.fim || '').slice(0, 4)) + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      (q ? (l.length === 50 ? '<p class="ps-small ps-mut ps-pad">Mostram-se os primeiros 50 resultados. Escreva mais letras para afinar.</p>' : '') : '<p class="ps-small ps-mut ps-pad">Sem pesquisa, mostram-se as 50 maiores por market cap.</p>');
+  };
+  Paginas.pesquisa = function () {
+    return '<div class="ps-pag"><header class="ps-pag-head"><h1>Pesquisa</h1><p>Procure qualquer uma das ' + num(SIMB.length) + ' ações pelo símbolo ou pelo nome. Cada ação abre com a série diária de preços, a previsão dos modelos de Lévy contra o que aconteceu e todos os cálculos.</p></header>' +
+      '<section class="ps-card"><div class="ps-filtros"><label class="ps-sr" for="ps-busca">Pesquisar ação</label><input class="ps-in" id="ps-busca" type="search" data-f="bq" value="' + e(U.bq) + '" placeholder="Símbolo ou nome, por exemplo AAPL ou Apple" autocomplete="off" spellcheck="false" enterkeyhint="go"></div>' +
+      '<div data-corpo-busca>' + listaBusca() + '</div></section></div>';
+  };
+
+  /* leitura da série (Parquet) */
+  var bibliotecas = function () {
+    if (!LIBS) {
+      var url = function (f) { return new URL('site/vendor/' + f, document.baseURI).href; };
+      LIBS = Promise.all([import(url('hyparquet-1.34.0.js')), import(url('fzstd-0.1.1.js'))]);
+      LIBS.catch(function () { LIBS = null; });
+    }
+    return LIBS;
+  };
+  var carregarSerie = function (sym) {
+    if (!SERIES[sym]) {
+      var ficheiro = fetch(ARMAZEM + 'acoes/' + encodeURIComponent(sym) + '.parquet').then(function (r) {
+        if (!r.ok) throw new Error(r.status === 400 || r.status === 404 ? 'não há ficheiro de preços para esta ação' : 'HTTP ' + r.status);
+        return r.arrayBuffer();
+      });
+      SERIES[sym] = Promise.all([bibliotecas(), ficheiro]).then(function (res) {
+        var hp = res[0][0], fz = res[0][1];
+        return hp.parquetReadObjects({ file: res[1], compressors: { ZSTD: function (input, n) { return fz.decompress(input, new Uint8Array(n)); } } });
+      }).then(function (linhas) {
+        // como ler() em previsao_5pct.py: só dias com open, high, low e close positivos
+        var ok = linhas.filter(function (x) { return x.open > 0 && x.high > 0 && x.low > 0 && x.close > 0; });
+        var n = ok.length, S = { n: n, d: new Array(n), o: new Float64Array(n), h: new Float64Array(n), l: new Float64Array(n), c: new Float64Array(n), a: new Float64Array(n), v: new Float64Array(n), ficheiro: 'acoes/' + sym + '.parquet', linhas: linhas.length };
+        ok.forEach(function (x, i) {
+          S.d[i] = x.data instanceof Date ? x.data.toISOString().slice(0, 10) : String(x.data).slice(0, 10);
+          S.o[i] = x.open; S.h[i] = x.high; S.l[i] = x.low; S.c[i] = x.close; S.a[i] = x.adj_close == null ? NaN : x.adj_close; S.v[i] = x.volume == null ? NaN : Number(x.volume);
+        });
+        return S;
+      });
+      SERIES[sym].catch(function () { delete SERIES[sym]; });
+    }
+    return SERIES[sym];
+  };
+
+  /* Web Worker com site/levy.js; sem Worker, as mesmas funções correm no próprio browser */
+  var TRAB = null, TRAB_ID = 0, TRAB_PEND = {};
+  var calcular = function (tipo, dados) {
+    var local = function () { return new Promise(function (ok, falha) { setTimeout(function () { try { ok(window.Levy.tarefa(tipo, dados)); } catch (x) { falha(x); } }, 30); }); };
+    if (TRAB === null) {
+      try {
+        TRAB = new Worker('site/levy.js');
+        TRAB.onmessage = function (ev) { var m = ev.data, p = TRAB_PEND[m.id]; if (!p) return; delete TRAB_PEND[m.id]; if (m.ok) p.ok(m.res); else p.falha(new Error(m.erro)); };
+        TRAB.onerror = function () {
+          var pend = TRAB_PEND; TRAB_PEND = {}; TRAB = false;
+          Object.keys(pend).forEach(function (k) { var p = pend[k]; calcular(p.tipo, p.dados).then(p.ok, p.falha); });
+        };
+      } catch (x) { TRAB = false; }
+    }
+    if (!TRAB) return local();
+    return new Promise(function (ok, falha) { var id = ++TRAB_ID; TRAB_PEND[id] = { ok: ok, falha: falha, tipo: tipo, dados: dados }; TRAB.postMessage({ id: id, tipo: tipo, dados: dados }); });
+  };
+
+  /* KaTeX (só para mostrar as fórmulas; sem ele fica o TeX em texto) */
+  var KATEX = null;
+  var carregarKatex = function () {
+    if (!KATEX) {
+      KATEX = new Promise(function (ok, falha) {
+        var v = 'https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/';
+        var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = v + 'katex.min.css'; document.head.appendChild(l);
+        var s = document.createElement('script'); s.src = v + 'katex.min.js'; s.onload = function () { ok(window.katex); }; s.onerror = function () { falha(new Error('KaTeX')); };
+        document.head.appendChild(s);
+      });
+      KATEX.catch(function () { KATEX = null; });
+    }
+    return KATEX;
+  };
+  var tex = function (t, bloco) { return '<span class="ps-tex' + (bloco ? ' bloco' : '') + '" data-tex="' + e(t) + '">' + e(t) + '</span>'; };
+  var desenharTex = function (raiz) {
+    if (!raiz || !raiz.querySelector('[data-tex]')) return;
+    carregarKatex().then(function (k) {
+      raiz.querySelectorAll('[data-tex]').forEach(function (el) {
+        try { k.render(el.getAttribute('data-tex'), el, { throwOnError: false, displayMode: el.classList.contains('bloco') }); el.removeAttribute('data-tex'); } catch (x) { /* fica o TeX */ }
+      });
+    }).catch(function () { /* sem KaTeX */ });
+  };
+
+  /* números */
+  var nf = function (x, sig) {
+    if (x == null || !isFinite(x)) return '—';
+    sig = sig || 6;
+    var a = Math.abs(x);
+    if (a !== 0 && (a < 1e-4 || a >= 1e7)) { var p = x.toExponential(sig - 1).split('e'); return p[0].replace('.', ',') + '×10<sup>' + (+p[1]) + '</sup>'; }
+    return x.toPrecision(sig).replace('.', ',');
+  };
+  var texNum = function (x, sig) {
+    sig = sig || 6;
+    if (x == null || !isFinite(x)) return '\\text{—}';
+    var a = Math.abs(x);
+    if (a !== 0 && (a < 1e-4 || a >= 1e7)) { var p = x.toExponential(sig - 1).split('e'); return p[0].replace('.', '{,}') + '\\times10^{' + (+p[1]) + '}'; }
+    return x.toPrecision(sig).replace('.', '{,}');
+  };
+  var massaTxt = function (m) { return m === 1 ? '= 1 em precisão dupla' : '= 1 ' + (m > 1 ? '+ ' : '− ') + nf(Math.abs(m - 1), 2); };
+  var pc = function (x, c) { return x == null || !isFinite(x) ? '—' : (x * 100).toFixed(c == null ? 1 : c).replace('.', ',') + '%'; };
+  var dataPT = function (iso, curta) { return iso ? fmt(deStr(iso), curta ? { day: 'numeric', month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; };
+  var diasUteis = function (iso, k) { var d = deStr(iso), out = []; while (out.length < k) { d = soma(d, 1); if (isoDia(d) <= 5) out.push(isoStr(d)); } return out; };
+  var bloco = function (nome) { return main.querySelector('[data-bloco="' + nome + '"]'); };
+  var larguraGraf = function (nome) { var b = bloco(nome); return b ? b.clientWidth - 36 : 760; };
+  var LARG = window.innerWidth, T_LARG = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(T_LARG);
+    T_LARG = setTimeout(function () {
+      if (Math.abs(window.innerWidth - LARG) < 40 || !EST) return;
+      LARG = window.innerWidth;
+      if (main.querySelector('[data-graf="serie"]')) desenharSerie();
+      if (main.querySelector('[data-graf="prev"]')) desenharPrevisao();
+    }, 200);
+  });
+  var descarregar = function (nome, tipo, conteudo) {
+    var url = URL.createObjectURL(new Blob([conteudo], { type: tipo })), a = document.createElement('a');
+    a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  };
+
+  /* gráfico de linhas em SVG, com cursor (rato, toque e teclado) */
+  var GRAF = {};
+  var ticksNum = function (lo, hi, n) {
+    var passo = Math.pow(10, Math.floor(Math.log10((hi - lo) / n))), r = (hi - lo) / n / passo, t = [], v;
+    passo *= r > 5 ? 10 : r > 2 ? 5 : r > 1 ? 2 : 1;
+    for (v = Math.ceil(lo / passo) * passo; v <= hi + passo * 1e-9; v += passo) t.push(+v.toPrecision(12));
+    return t;
+  };
+  var ticksLog = function (lo, hi) {
+    var t = [], e0 = Math.floor(Math.log10(lo)), e1 = Math.ceil(Math.log10(hi));
+    for (var k = e0; k <= e1; k++) [1, 2, 5].forEach(function (m) { var v = m * Math.pow(10, k); if (v >= lo && v <= hi) t.push(v); });
+    return t.length >= 3 ? t : ticksNum(lo, hi, 4);
+  };
+  var grafico = function (id, o) {
+    var W = Math.max(300, Math.round(o.largura || 760)), estreito = W < 560, H = o.alto ? (estreito ? Math.round(o.alto * 0.82) : o.alto) : (estreito ? 240 : 300);
+    var pe = estreito ? 48 : 60, pd = o.rotulos ? (estreito ? 64 : 124) : 14, pt = 14, pb = 30, n = o.n, todos = [];
+    o.series.forEach(function (s) { [s.y, s.y2].forEach(function (a) { if (a) for (var i = 0; i < a.length; i++) if (a[i] != null && isFinite(a[i])) todos.push(a[i]); }); });
+    (o.hlinhas || []).forEach(function (h) { todos.push(h.y); });
+    var lo = Math.min.apply(null, todos), hi = Math.max.apply(null, todos), f = o.log ? Math.log : function (v) { return v; };
+    var flo = f(lo), fhi = f(hi), pad = (fhi - flo) * 0.06 || Math.abs(fhi) * 0.05 || 1; flo -= pad; fhi += pad;
+    if (!o.log && lo >= 0 && flo < 0) flo = 0;
+    var X = function (i) { return pe + (n > 1 ? i / (n - 1) : 0.5) * (W - pe - pd); };
+    var Y = function (v) { return pt + (fhi - f(v)) / (fhi - flo) * (H - pt - pb); };
+    var s = '<svg class="ps-gsvg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + e(o.aria) + '" tabindex="0">';
+    var yt = o.log ? ticksLog(Math.exp(flo), Math.exp(fhi)) : ticksNum(flo, fhi, 5);
+    yt.forEach(function (v) { var y = Y(v).toFixed(1); s += '<line class="gr-grelha" x1="' + pe + '" x2="' + (W - pd) + '" y1="' + y + '" y2="' + y + '"/><text x="' + (pe - 8) + '" y="' + (+y + 4) + '" text-anchor="end">' + preco(v) + '</text>'; });
+    var nx = Math.min(estreito ? 4 : 6, n), usados = {};
+    for (var k = 0; k < nx; k++) {
+      var i = Math.round(k * (n - 1) / Math.max(1, nx - 1));
+      if (usados[i]) continue; usados[i] = 1;
+      s += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="' + (k === 0 ? 'start' : k === nx - 1 ? 'end' : 'middle') + '">' + e(o.xRotulo(i)) + '</text>';
+    }
+    s += '<line class="gr-eixo" x1="' + pe + '" x2="' + (W - pd) + '" y1="' + (H - pb) + '" y2="' + (H - pb) + '"/>';
+    (o.vlinhas || []).forEach(function (v) { var x = X(v.i).toFixed(1); s += '<line class="gr-orig" x1="' + x + '" x2="' + x + '" y1="' + pt + '" y2="' + (H - pb) + '"/><text x="' + (+x + 5) + '" y="' + (pt + 10) + '">' + e(v.rotulo) + '</text>'; });
+    var caminho = function (ys) {
+      var d = '', dentro = false;
+      for (var i = 0; i < ys.length; i++) {
+        if (ys[i] == null || !isFinite(ys[i])) { dentro = false; continue; }
+        d += (dentro ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(ys[i]).toFixed(1); dentro = true;
+      }
+      return d;
+    };
+    o.series.forEach(function (sr) {
+      if (sr.tipo !== 'banda') return;
+      var idx = []; for (var i = 0; i < n; i++) if (sr.y[i] != null && sr.y2[i] != null) idx.push(i);
+      if (!idx.length) return;
+      var d = idx.map(function (i, j) { return (j ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(sr.y2[i]).toFixed(1); }).join('') +
+        idx.slice().reverse().map(function (i) { return 'L' + X(i).toFixed(1) + ' ' + Y(sr.y[i]).toFixed(1); }).join('') + 'Z';
+      s += '<path class="' + sr.cls + '" d="' + d + '"/>';
+    });
+    var linhas = [], rot = [];
+    (o.hlinhas || []).forEach(function (h) { var y = Y(h.y); s += '<line class="' + h.cls + '" x1="' + pe + '" x2="' + (W - pd) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>'; rot.push({ x: W - pd - 1, y: y, t: estreito && h.curto ? h.curto : h.rotulo, cls: 'gr-rot2' }); });
+    o.series.forEach(function (sr, j) {
+      if (sr.tipo === 'banda') return;
+      linhas.push(j);
+      s += '<path class="gr-linha ' + sr.cls + '" d="' + caminho(sr.y) + '"/>';
+      if (o.rotulos && sr.rotulo) { for (var i = n - 1; i >= 0; i--) if (sr.y[i] != null && isFinite(sr.y[i])) { rot.push({ x: X(i), y: Y(sr.y[i]), t: estreito && sr.curto ? sr.curto : sr.rotulo, cls: 'gr-rot' }); break; } }
+    });
+    // rótulos diretos à direita (séries e linhas horizontais), afastados pelo menos 14 px, dentro da área do gráfico
+    rot.sort(function (a, b) { return a.y - b.y; });
+    for (var r1 = 1; r1 < rot.length; r1++) if (rot[r1].y - rot[r1 - 1].y < 14) rot[r1].y = rot[r1 - 1].y + 14;
+    var exc = rot.length ? rot[rot.length - 1].y - (H - pb - 4) : 0;
+    if (exc > 0) rot.forEach(function (r) { r.y -= exc; });
+    rot.forEach(function (r) { s += '<text class="' + r.cls + '" x="' + (r.x + 7).toFixed(1) + '" y="' + (r.y + 4).toFixed(1) + '">' + e(r.t) + '</text>'; });
+    s += '<line class="gr-cruz" x1="-10" x2="-10" y1="' + pt + '" y2="' + (H - pb) + '"/>';
+    linhas.forEach(function (j) { s += '<circle class="gr-pt ' + o.series[j].cls + '" r="4.5" cx="-10" cy="-10"/>'; });
+    s += '<rect class="gr-cap" x="' + pe + '" y="' + pt + '" width="' + (W - pe - pd) + '" height="' + (H - pt - pb) + '"/></svg>';
+    GRAF[id] = { o: o, X: X, Y: Y, W: W, pe: pe, pd: pd, n: n, linhas: linhas, i: null };
+    return '<div class="ps-graf" data-graf="' + id + '">' + s + '<div class="ps-tip" hidden></div></div>';
+  };
+  var mostrarPonto = function (w, i) {
+    var g = GRAF[w.getAttribute('data-graf')];
+    if (!g) return;
+    i = Math.max(0, Math.min(g.n - 1, i)); g.i = i;
+    var x = g.X(i), cruz = w.querySelector('.gr-cruz');
+    cruz.setAttribute('x1', x); cruz.setAttribute('x2', x); cruz.style.visibility = 'visible';
+    w.querySelectorAll('.gr-pt').forEach(function (c, k) {
+      var v = g.o.series[g.linhas[k]].y[i];
+      if (v == null || !isFinite(v)) { c.style.visibility = 'hidden'; return; }
+      c.setAttribute('cx', x); c.setAttribute('cy', g.Y(v)); c.style.visibility = 'visible';
+    });
+    var tip = w.querySelector('.ps-tip');
+    tip.innerHTML = g.o.tooltip(i); tip.hidden = false;
+    var bw = w.clientWidth, px = x / g.W * bw;
+    tip.style.left = Math.max(0, px > bw * 0.55 ? px - tip.offsetWidth - 14 : px + 14) + 'px';
+  };
+  var esconderPonto = function (w) {
+    var c = w.querySelector('.gr-cruz'); if (c) c.style.visibility = 'hidden';
+    w.querySelectorAll('.gr-pt').forEach(function (p) { p.style.visibility = 'hidden'; });
+    var t = w.querySelector('.ps-tip'); if (t) t.hidden = true;
+  };
+  document.addEventListener('pointermove', function (ev) {
+    var w = ev.target.closest && ev.target.closest('[data-graf]'), g = w && GRAF[w.getAttribute('data-graf')], svg = w && w.querySelector('svg');
+    if (!g || !svg) return;
+    var r = svg.getBoundingClientRect(), xv = (ev.clientX - r.left) / r.width * g.W;
+    mostrarPonto(w, Math.round((xv - g.pe) / (g.W - g.pe - g.pd) * (g.n - 1)));
+  });
+  document.addEventListener('pointerout', function (ev) { var w = ev.target.closest && ev.target.closest('[data-graf]'); if (w && !w.contains(ev.relatedTarget)) esconderPonto(w); });
+  document.addEventListener('focusout', function (ev) { var w = ev.target.closest && ev.target.closest('[data-graf]'); if (w) esconderPonto(w); });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.target.id === 'ps-busca' && ev.key === 'Enter') { var l = procurar(U.bq, 1); if (l.length) location.hash = rota('acao/' + l[0].s); return; }
+    var w = ev.target.closest && ev.target.closest('[data-graf]'), g = w && GRAF[w.getAttribute('data-graf')];
+    if (!g || ['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(ev.key) < 0) return;
+    ev.preventDefault();
+    var i = g.i == null ? g.n - 1 : g.i;
+    i = ev.key === 'Home' ? 0 : ev.key === 'End' ? g.n - 1 : i + (ev.key === 'ArrowLeft' ? -1 : 1) * (ev.shiftKey ? 10 : 1);
+    mostrarPonto(w, i);
+  });
+  var linhaTip = function (cls, rotulo, valor) { return '<div class="ps-tip-l"><i class="k ' + cls + '"></i><b>' + valor + '</b> <span>' + rotulo + '</span></div>'; };
+
+  /* página da ação: série */
+  var INTERVALOS = [['1M', 21], ['3M', 63], ['6M', 126], ['1A', 252], ['5A', 1260], ['Máx', 0]];
+  var desenharSerie = function () {
+    var E = EST, S = E.S, n = S.n, lim = E.intervalo ? Math.min(E.intervalo + 1, n) : n, i0 = n - lim, ys = Array.prototype.slice.call(S.c, i0);
+    var vr = S.c[n - 1] / S.c[i0] - 1;
+    var seg = function (lista, atual, acao) { return '<div class="ps-seg" role="group">' + lista.map(function (x) { return '<button type="button" data-a="' + acao + '" data-v="' + x[1] + '" aria-pressed="' + (String(x[1]) === String(atual)) + '">' + x[0] + '</button>'; }).join('') + '</div>'; };
+    bloco('serie').innerHTML = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>Preço de fecho diário</h2><div class="ps-sp">' +
+      seg(INTERVALOS, E.intervalo, 'serieIntervalo') + seg([['Linear', 0], ['Log', 1]], E.log ? 1 : 0, 'serieEscala') + '</div></div>' +
+      '<div class="ps-card-body"><p class="ps-small ps-mut">' + e(dataPT(S.d[i0])) + ' a ' + e(dataPT(S.d[n - 1])) + ': <b class="' + (vr >= 0 ? 'ps-pos' : 'ps-neg') + '">' + pct(vr) + '</b> · ' + num(lim) + ' sessões</p>' +
+      grafico('serie', {
+        n: lim, log: E.log, largura: larguraGraf('serie'), aria: 'Preço de fecho diário de ' + E.sym + ' de ' + S.d[i0] + ' a ' + S.d[n - 1],
+        series: [{ cls: 'gr-real', y: ys }], xRotulo: function (i) { return dataPT(S.d[i0 + i], true); },
+        tooltip: function (i) {
+          var j = i0 + i;
+          return '<div class="ps-tip-d">' + e(dataPT(S.d[j])) + '</div>' + linhaTip('gr-real', 'fecho', preco(S.c[j]) + ' $') +
+            '<div class="ps-tip-x">Abertura ' + preco(S.o[j]) + ' · máx. ' + preco(S.h[j]) + ' · mín. ' + preco(S.l[j]) + '<br>Ajustado a dividendos ' + preco(S.a[j]) + ' · volume ' + (isFinite(S.v[j]) ? num(S.v[j]) : '—') + '</div>';
+        }
+      }) +
+      '<p class="ps-small ps-mut">Fecho ajustado a desdobramentos (não a dividendos), o mesmo que os modelos usam. Fonte: Yahoo Finance, ficheiro <code>' + e(S.ficheiro) + '</code> no Supabase (' + num(n) + ' sessões desde ' + e(dataPT(S.d[0])) + ').</p>' +
+      '<div class="ps-acoes-l"><button type="button" class="ps-btn" data-a="serieCSV">Descarregar a série (CSV)</button></div>' +
+      '<details class="ps-det"><summary>Ver as últimas 30 sessões em tabela</summary><div class="ps-tw"><table class="ps-t"><thead><tr><th>Data</th><th class="dir">Abertura</th><th class="dir">Máximo</th><th class="dir">Mínimo</th><th class="dir">Fecho</th><th class="dir">Ajustado</th><th class="dir">Volume</th></tr></thead><tbody>' +
+      (function () { var h = ''; for (var j = n - 1; j >= Math.max(0, n - 30); j--) h += '<tr><td data-l="Data">' + e(S.d[j]) + '</td><td data-l="Abertura" class="dir">' + preco(S.o[j]) + '</td><td data-l="Máximo" class="dir">' + preco(S.h[j]) + '</td><td data-l="Mínimo" class="dir">' + preco(S.l[j]) + '</td><td data-l="Fecho" class="dir"><b>' + preco(S.c[j]) + '</b></td><td data-l="Ajustado" class="dir">' + preco(S.a[j]) + '</td><td data-l="Volume" class="dir">' + (isFinite(S.v[j]) ? num(S.v[j]) : '—') + '</td></tr>'; return h; })() +
+      '</tbody></table></div></details></div>';
+  };
+
+  /* página da ação: previsão contra o real */
+  var montarAcao = function (sym, ger) {
+    carregarSerie(sym).then(function (S) {
+      if (ger !== GER) return;
+      var orig = S.n - 1 - 10 >= 250 ? S.n - 1 - 10 : S.n - 1;
+      EST = { sym: sym, S: S, ger: ger, intervalo: 252, log: false, P: { origem: orig, H: 10, modelo: 'media', modo: 'rn' }, cache: {}, tok: 0, mc: {} };
+      var ult = main.querySelector('[data-campo="ultimo"]');
+      if (ult) ult.innerHTML = preco(S.c[S.n - 1]) + ' $<small>' + e(dataPT(S.d[S.n - 1])) + '</small>';
+      desenharSerie();
+      if (S.n < 251) { bloco('prev-real').innerHTML = '<div class="ps-card-body ps-vazio">A previsão precisa de pelo menos 251 sessões (250 retornos); esta ação tem ' + S.n + '.</div>'; bloco('calculos').remove(); return; }
+      desenharControlos(); prever();
+    }).catch(function (err) {
+      if (ger !== GER) return;
+      var b = bloco('serie'); if (b) b.innerHTML = '<div class="ps-card-body ps-vazio">Não foi possível ler a série de preços (' + e(err.message) + ').</div>';
+      ['prev-real', 'calculos'].forEach(function (k) { var x = bloco(k); if (x) x.remove(); });
+    });
+  };
+  var desenharControlos = function () {
+    var E = EST, S = E.S, P = E.P;
+    var opc = function (lista, atual) { return lista.map(function (x) { return '<option value="' + x[0] + '"' + (String(x[0]) === String(atual) ? ' selected' : '') + '>' + x[1] + '</option>'; }).join(''); };
+    bloco('prev-real').innerHTML = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Previsão contra o real</h2><span class="ps-small ps-mut">Modelos de Lévy calibrados só com os dados até à origem</span></div>' +
+      '<div class="ps-filtros ps-ctl-l">' +
+      '<label class="ps-ctl">Origem<input class="ps-in" type="date" data-f="po" min="' + S.d[250] + '" max="' + S.d[S.n - 1] + '" value="' + S.d[P.origem] + '"></label>' +
+      '<div class="ps-ctl"><span>Atalhos</span><div class="ps-seg" role="group"><button type="button" data-a="origem" data-v="-10">Há 10 sessões</button><button type="button" data-a="origem" data-v="-60">Há 60</button><button type="button" data-a="origem" data-v="0">Último dia</button></div></div>' +
+      '<label class="ps-ctl">Horizonte<select class="ps-sel" data-f="ph">' + opc(HORIZONTES.map(function (h) { return [h, h + ' sessões']; }), P.H) + '</select></label>' +
+      '<label class="ps-ctl">Modelo<select class="ps-sel" data-f="pm">' + opc([['media', 'Média de Merton e VG (como no site)'], ['merton', 'Merton'], ['vg', 'Variance Gamma']], P.modelo) + '</select></label>' +
+      '<label class="ps-ctl">Medida<select class="ps-sel" data-f="pmed">' + opc([['rn', 'Neutra ao risco, r = 0 (como no site)'], ['mle', 'Histórica (deriva estimada)']], P.modo) + '</select></label></div>' +
+      '<div class="ps-card-body"><div class="ps-estado" data-campo="estado-prev" role="status"></div><div data-campo="graf-prev"></div><div class="ps-kpis" data-campo="kpis"></div></div>';
+    bloco('calculos').innerHTML = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.gota + '</span>Cálculos, passo a passo</h2><span class="ps-small ps-mut">Para validar cada número</span></div><div class="ps-card-body ps-calc" data-campo="calc"><div class="ps-vazio">À espera da calibração…</div></div>';
+  };
+  var estadoPrev = function (t) { var x = main.querySelector('[data-campo="estado-prev"]'); if (x) x.innerHTML = t ? '<span class="ps-spin" aria-hidden="true"></span>' + t : ''; };
+  var chaveCal = function () { return 'c' + EST.P.origem; };
+  var prever = function () {
+    var E = EST, P = E.P, S = E.S, tok = ++E.tok, ger = E.ger, vivo = function () { return EST === E && E.tok === tok && GER === ger; };
+    var kc = chaveCal(), kp = kc + '|' + P.modo + '|' + P.H, kd = kc + '|' + P.modo;
+    var cal = E.cache[kc];
+    var gp = main.querySelector('[data-campo="graf-prev"]'); if (gp) gp.style.opacity = gp.innerHTML ? 0.45 : 1;
+    if (!cal) estadoPrev('A calibrar Merton e Variance Gamma nos 250 retornos até ' + e(dataPT(S.d[P.origem])) + ' (máxima verosimilhança, cerca de 2 s)…');
+    (cal ? Promise.resolve(cal) : calcular('calibrar', { fechos: Array.prototype.slice.call(S.c, P.origem - 250, P.origem + 1) })).then(function (c) {
+      E.cache[kc] = c;
+      if (!vivo()) return null;
+      var xreal = []; for (var k = 1; k <= P.H; k++) xreal.push(P.origem + k < S.n ? Math.log(S.c[P.origem + k] / S.c[P.origem]) : null);
+      if (!E.cache[kp]) estadoPrev('A calcular a distribuição prevista para ' + P.H + ' sessões…');
+      return (E.cache[kp] ? Promise.resolve(E.cache[kp]) : calcular('prever', { merton: c.merton, vg: c.vg, modo: P.modo, H: P.H, xreal: xreal, probs: PROBS })).then(function (d) {
+        E.cache[kp] = d;
+        if (!vivo()) return null;
+        desenharPrevisao(); desenharCalculos();
+        if (!E.cache[kd]) estadoPrev('A resolver a PIDE da probabilidade de tocar +' + Math.round(alvoSite() * 100) + '% (Merton e Variance Gamma)…');
+        return (E.cache[kd] ? Promise.resolve(E.cache[kd]) : calcular('pide', { merton: c.merton, vg: c.vg, modo: P.modo, dias: horizonteSite(), niveis: NIVEIS, iAlvo: Math.round(alvoSite() * 100) })).then(function (pd) {
+          E.cache[kd] = pd;
+          if (!vivo()) return;
+          estadoPrev(''); desenharPrevisao(); desenharCalculos();
+        });
+      });
+    }).catch(function (err) { if (vivo()) estadoPrev('Erro no cálculo: ' + e(err.message)); });
+  };
+  var alvoSite = function () { return PV ? PV.alvo : 0.05; };
+  var horizonteSite = function () { return PV ? PV.horizonte : 10; };
+  var resultados = function () {
+    var E = EST, P = E.P, kc = chaveCal();
+    return { cal: E.cache[kc], dist: E.cache[kc + '|' + P.modo + '|' + P.H], pide: E.cache[kc + '|' + P.modo], mc: E.mc[kc + '|' + P.modo] };
+  };
+  var toqueReal = function (S, o, dias, alvo) {   // primeira sessão em que o máximo (high) chega a fecho × (1 + alvo)
+    var nivel = S.c[o] * (1 + alvo);
+    for (var k = 1; k <= dias; k++) { if (o + k >= S.n) return { dados: k - 1, sessao: 0 }; if (S.h[o + k] >= nivel) return { dados: dias, sessao: k }; }
+    return { dados: dias, sessao: 0 };
+  };
+  var desenharPrevisao = function () {
+    var E = EST, S = E.S, P = E.P, R = resultados(), d = R.dist;
+    if (!d) return;
+    var o = P.origem, i0 = Math.max(0, o - CONTEXTO), n = o + P.H - i0 + 1, S0 = S.c[o], mod = P.modelo;
+    var fut = o + P.H >= S.n ? diasUteis(S.d[S.n - 1], o + P.H - S.n + 1) : [];
+    var data = function (j) { var i = i0 + j; return i < S.n ? S.d[i] : fut[i - S.n]; };
+    var real = [], med = [], q05 = [], q25 = [], q75 = [], q95 = [];
+    for (var j = 0; j < n; j++) {
+      var i = i0 + j, k = i - o;
+      real.push(i < S.n ? S.c[i] : null);
+      if (k < 0) { med.push(null); q05.push(null); q25.push(null); q75.push(null); q95.push(null); continue; }
+      var q = k === 0 ? [0, 0, 0, 0, 0] : d.dias[k - 1][mod].q;
+      q05.push(S0 * Math.exp(q[0])); q25.push(S0 * Math.exp(q[1])); med.push(S0 * Math.exp(q[2])); q75.push(S0 * Math.exp(q[3])); q95.push(S0 * Math.exp(q[4]));
+    }
+    var nomeMod = { media: 'média de Merton e VG', merton: 'Merton', vg: 'Variance Gamma' }[mod], alvo = alvoSite();
+    var gp = main.querySelector('[data-campo="graf-prev"]');
+    gp.style.opacity = 1;
+    gp.innerHTML = '<div class="ps-leg" aria-hidden="true"><span><i class="gr-real"></i>Real (fecho)</span><span><i class="gr-prev"></i>Previsão: mediana</span><span><i class="r gr-b50"></i>Intervalo de 50%</span><span><i class="r gr-b90"></i>Intervalo de 90%</span><span><i class="gr-alvo"></i>Alvo +' + Math.round(alvo * 100) + '%</span></div>' +
+      grafico('prev', {
+        n: n, alto: 320, rotulos: true, largura: larguraGraf('prev-real'), aria: 'Preço real e previsão (' + nomeMod + ') de ' + E.sym + ' a partir de ' + S.d[o] + ', ' + P.H + ' sessões',
+        series: [{ tipo: 'banda', cls: 'gr-b90', y: q05, y2: q95 }, { tipo: 'banda', cls: 'gr-b50', y: q25, y2: q75 }, { cls: 'gr-real', y: real, rotulo: 'Real' }, { cls: 'gr-prev', y: med, rotulo: 'Mediana prevista', curto: 'Mediana' }],
+        hlinhas: [{ y: S0 * (1 + alvo), cls: 'gr-alvo', rotulo: 'Alvo +' + Math.round(alvo * 100) + '%', curto: '+' + Math.round(alvo * 100) + '%' }], vlinhas: [{ i: o - i0, rotulo: 'Origem' }],
+        xRotulo: function (j) { return dataPT(data(j), true); },
+        tooltip: function (j) {
+          var k = i0 + j - o, h = '<div class="ps-tip-d">' + e(dataPT(data(j))) + (k > 0 ? ' · sessão ' + k : k === 0 ? ' · origem' : '') + (i0 + j >= S.n ? ' (futuro)' : '') + '</div>';
+          if (real[j] != null) h += linhaTip('gr-real', 'real', preco(real[j]) + ' $');
+          if (med[j] != null) {
+            h += linhaTip('gr-prev', 'mediana', preco(med[j]) + ' $');
+            if (k > 0) {
+              h += '<div class="ps-tip-x">50%: ' + preco(q25[j]) + ' a ' + preco(q75[j]) + '<br>90%: ' + preco(q05[j]) + ' a ' + preco(q95[j]);
+              var u = d.dias[k - 1][mod].pit; if (u != null) h += '<br>Quantil do real: u = ' + nf(u, 3);
+              h += '</div>';
+            }
+          }
+          return h;
+        }
+      }) +
+      '<p class="ps-small ps-mut">Calibração com os 250 retornos até ' + e(dataPT(S.d[o])) + ' (inclusive): nada depois da origem entra no modelo. ' +
+      (P.modo === 'rn' ? 'Em medida neutra ao risco com r = 0 a média prevista é o próprio preço da origem (E[S<sub>t+k</sub>] = S<sub>t</sub>); a mediana fica ligeiramente abaixo e as bandas mostram a incerteza.' : 'Medida histórica: a deriva é a estimada nos 250 retornos (μ no Merton, c no Variance Gamma).') + '</p>';
+    // indicadores
+    var K = Math.min(P.H, S.n - 1 - o), dentro50 = 0, dentro90 = 0;
+    for (var k2 = 1; k2 <= K; k2++) { var x = d.dias[k2 - 1][mod], xr = Math.log(S.c[o + k2] / S0); if (xr >= x.q[1] && xr <= x.q[3]) dentro50++; if (xr >= x.q[0] && xr <= x.q[4]) dentro90++; }
+    var kp = '';
+    if (K > 0) {
+      var ul = d.dias[K - 1][mod];
+      kp += '<div class="ps-kpi"><span>Real na sessão ' + K + ' (' + e(dataPT(S.d[o + K], true)) + ')</span><b>' + preco(S.c[o + K]) + ' $</b>mediana prevista ' + preco(S0 * Math.exp(ul.q[2])) + ' $ · quantil u = ' + nf(ul.pit, 3) + '</div>' +
+        '<div class="ps-kpi"><span>Dias dentro dos intervalos</span><b>' + dentro50 + '/' + K + ' e ' + dentro90 + '/' + K + '</b>no de 50% e no de 90%</div>';
+    } else kp += '<div class="ps-kpi"><span>Real</span><b>Ainda sem dados</b>a origem é o último dia com cotação</div>';
+    var hs = horizonteSite(), tr = toqueReal(S, o, hs, alvo), pide = R.pide;
+    var pm = pide ? { media: (pide.pm[hs - 1] + pide.pv[hs - 1]) / 2, merton: pide.pm[hs - 1], vg: pide.pv[hs - 1] }[mod] : null;
+    kp += '<div class="ps-kpi"><span>+' + Math.round(alvo * 100) + '% em até ' + hs + ' sessões (o número do site)</span><b>' + (pm == null ? '…' : pc(pm)) + '</b>' +
+      (tr.sessao ? 'aconteceu: sim, na sessão ' + tr.sessao : tr.dados >= hs ? 'aconteceu: não' : 'ainda sem as ' + hs + ' sessões (' + tr.dados + ' com dados, sem toque)') + '</div>';
+    main.querySelector('[data-campo="kpis"]').innerHTML = kp;
+  };
+
+  /* página da ação: cálculos */
+  var desenharCalculos = function () {
+    var E = EST, S = E.S, P = E.P, R = resultados(), c = R.cal, d = R.dist, pide = R.pide, mc = R.mc;
+    var alvo = alvoSite(), hs = horizonteSite(), o = P.origem, S0 = S.c[o], pm = c.merton, q = c.vg, rs = c.resumo, pv = PVI[E.sym];
+    var naData = PV && S.d[o] === PV.data && pv, w = d.wM, cv = d.wV, mle = P.modo === 'mle';
+    var nl = function (x) { return nf(-x, 7); };   // ln L = −nll
+    var tab = function (cab, linhas, cls) { return '<div class="ps-tw"><table class="ps-t ps-t-num' + (cls ? ' ' + cls : '') + '"><thead><tr>' + cab.map(function (h, i) { return '<th' + (i ? ' class="dir"' : '') + '>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' + linhas.map(function (l) { return '<tr>' + l.map(function (v, i) { return '<td data-l="' + e(cab[i].replace(/<[^>]+>/g, '')) + '"' + (i ? ' class="dir"' : '') + '>' + v + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>'; };
+    var sec = function (n, titulo, corpo, aberta) { return '<details class="ps-det ps-sec"' + (aberta ? ' open' : '') + '><summary><span class="ps-sec-n">' + n + '</span>' + titulo + '</summary><div class="ps-texto">' + corpo + '</div></details>'; };
+    var k1 = d.dias[0], kH = d.dias[d.dias.length - 1];
+    var h = '<p class="ps-small ps-mut">Tudo o que está nesta página foi recalculado agora no seu browser, com <a href="' + REPO + 'site/levy.js" target="_blank" rel="noopener">site/levy.js</a> (uma tradução linha a linha de <a href="' + REPO + 'scripts/levy.py" target="_blank" rel="noopener">scripts/levy.py</a> e <a href="' + REPO + 'scripts/previsao_5pct.py" target="_blank" rel="noopener">scripts/previsao_5pct.py</a>, que geram o site). Os números têm 6 a 7 algarismos significativos; o ficheiro JSON no fim tem a precisão total.</p>';
+
+    // 1. dados
+    var lim = c.r.filter(function (v) { return Math.abs(v) >= 1; }).length;
+    h += sec(1, 'Dados usados',
+      '<p>Origem <b>t = ' + e(dataPT(S.d[o])) + '</b> (sessão ' + num(o + 1) + ' de ' + num(S.n) + '), com fecho <b>S<sub>t</sub> = ' + nf(S0, 7) + ' $</b>. A janela são os 251 fechos de ' + e(dataPT(S.d[o - 250])) + ' a ' + e(dataPT(S.d[o])) + ', isto é, 250 retornos logarítmicos diários:</p>' +
+      tex('r_i=\\max\\{-1,\\ \\min\\{1,\\ \\ln(C_i/C_{i-1})\\}\\},\\qquad i=1,\\dots,250', true) +
+      tab(['Estatística', 'Valor'], [['n', rs.n], ['Média', nf(rs.media)], ['Mediana', nf(rs.mediana)], ['Desvio-padrão (populacional)', nf(rs.dp)], ['Assimetria', nf(rs.assimetria, 4)], ['Curtose (normal = 3)', nf(rs.curtose, 4)], ['Mínimo', nf(rs.min)], ['Máximo', nf(rs.max)], ['Retornos limitados a ±1', lim]]) +
+      '<details class="ps-det"><summary>Ver os 250 retornos</summary>' + tab(['i', 'Data', 'Fecho C<sub>i</sub>', 'r<sub>i</sub>'], c.r.map(function (r, i) { return [i + 1, e(S.d[o - 249 + i]), nf(S.c[o - 249 + i], 7), nf(r, 7)]; })) + '</details>', true);
+
+    // 2. Merton
+    var anM = [['μ (deriva da difusão)', nf(pm.mu), nf(pm.mu * 252) + ' /ano', '—'], ['σ', nf(pm.sigma), nf(pm.sigma * Math.sqrt(252)) + ' /√ano', naData ? nf(pv.vol, 4) : '—'], ['λ (saltos por sessão)', nf(pm.lam), nf(pm.lam * 252) + ' saltos/ano', naData ? nf(pv.saltos_ano, 4) : '—'], ['m (média do salto)', nf(pm.m), '', naData ? nf(pv.salto_medio, 4) : '—'], ['δ (desvio do salto)', nf(pm.delta), '', naData ? nf(pv.salto_sd, 4) : '—'], ['κ<sub>J</sub> = e<sup>m+δ²/2</sup> − 1', nf(Math.exp(pm.m + pm.delta * pm.delta / 2) - 1), '', '—']];
+    h += sec(2, 'Calibração de Merton (máxima verosimilhança)',
+      '<p>Modelo (Merton, 1976): difusão com saltos de Poisson, com saltos normais.</p>' +
+      tex('X_t=\\mu t+\\sigma W_t+\\sum_{j=1}^{N_t}Y_j,\\qquad N_t\\sim\\mathrm{Poisson}(\\lambda t),\\quad Y_j\\sim N(m,\\delta^2)', true) +
+      '<p>Densidade de um retorno diário (mistura de Poisson truncada em k = 6, como no Python) e log-verosimilhança:</p>' +
+      tex('f(r)=\\sum_{k=0}^{6}\\frac{e^{-\\lambda}\\lambda^{k}}{k!}\\,\\frac{1}{\\sqrt{2\\pi(\\sigma^2+k\\delta^2)}}\\exp\\!\\Big(-\\frac{(r-\\mu-km)^2}{2(\\sigma^2+k\\delta^2)}\\Big),\\qquad \\ln L=\\sum_{i=1}^{250}\\ln f(r_i)', true) +
+      '<p>Maximiza-se ln L em parâmetros transformados, com caixa de limites:</p>' +
+      tex('\\mu=t_0,\\quad \\sigma=e^{t_1},\\quad \\lambda=\\frac{0{,}5}{1+e^{-t_2}},\\quad m=t_3,\\quad \\delta=0{,}005+e^{t_4}', true) +
+      tex('t_0\\in[-0{,}05;\\,0{,}05],\\ t_1\\in[\\ln 10^{-4};\\,\\ln 0{,}5],\\ t_2\\in[-12;\\,8],\\ t_3\\in[-0{,}5;\\,0{,}5],\\ t_4\\in[-8;\\,0{,}5]', true) +
+      '<p>Arranques: os 3 do Python (com s<sub>0</sub> = 1,4826 · mediana|r − mediana(r)| = ' + nf(pm.s0) + ' e δ<sub>0</sub> = 0,005 + 3s<sub>0</sub>) e 4 extra para saltos raros e grandes (δ<sub>0</sub> = s<sub>0</sub>), porque esta verosimilhança tem muitas vezes dois modos. Otimizador: Nelder–Mead adaptativo com reinícios (o Python usa L-BFGS-B); fica o melhor.</p>' +
+      tab(['Arranque', 'λ<sub>0</sub>', 'm<sub>0</sub>', 'ln L final', 'Avaliações'], pm.arranques.map(function (a, i) { return [(i + 1) + (a.python ? ' (Python)' : ' (extra)'), nf(a.lam0, 3), nf(a.m0, 4), nl(a.nll) + (a.nll === pm.nll ? ' ✓' : ''), num(a.aval)]; })) +
+      tab(['Parâmetro', 'Por sessão', 'Anualizado', naData ? 'Python, previsao.json' : 'Python'], anM) +
+      '<p><b>ln L = ' + nl(pm.nll) + '</b>, AIC = 2·5 − 2 ln L = ' + nf(2 * 5 + 2 * pm.nll, 7) + '.' + (naData ? ' A coluna do Python vem do site (anualizada e arredondada); quando o Nelder–Mead encontra uma verosimilhança maior do que o L-BFGS-B, os valores diferem.' : ' A coluna do Python só existe para a origem ' + (PV ? e(dataPT(PV.data)) : '—') + ', a data da previsão publicada.') + '</p>', true);
+
+    // 3. Variance Gamma
+    var g = Math.sqrt(q.theta * q.theta + 2 * q.sigma * q.sigma / q.kappa), A = q.theta / (q.sigma * q.sigma), B = g / (q.sigma * q.sigma);
+    h += sec(3, 'Calibração do Variance Gamma (máxima verosimilhança)',
+      '<p>Modelo (Madan, Carr e Chang, 1998; secção 3.2 de Cruz, Grossinho, Ševčovič e Udeani, 2022): browniano com deriva, num tempo Gama.</p>' +
+      tex('X_t=c\\,t+\\theta G_t+\\sigma W(G_t),\\qquad G_t\\sim\\Gamma\\big(\\text{forma } t/\\kappa,\\ \\text{escala } \\kappa\\big)', true) +
+      tex('f(r)=\\frac{2\\,e^{\\theta x/\\sigma^2}}{\\kappa^{1/\\kappa}\\sqrt{2\\pi}\\,\\sigma\\,\\Gamma(1/\\kappa)}\\Big(\\frac{|x|}{g}\\Big)^{\\frac1\\kappa-\\frac12}K_{\\frac1\\kappa-\\frac12}\\Big(\\frac{|x|\\,g}{\\sigma^2}\\Big),\\qquad x=r-c,\\quad g=\\sqrt{\\theta^2+2\\sigma^2/\\kappa}', true) +
+      '<p>K<sub>ν</sub> calcula-se pela representação integral (DLMF 10.32.9) com a regra dos trapézios, de convergência exponencial (erro relativo < 10<sup>−14</sup> contra scipy.special.kve):</p>' +
+      tex('K_\\nu(z)=\\int_0^\\infty e^{-z\\cosh u}\\cosh(\\nu u)\\,du', true) +
+      tex('c=t_0,\\quad \\sigma=e^{t_1},\\quad \\theta=t_2,\\quad \\kappa=0{,}02+\\frac{1{,}48}{1+e^{-t_3}};\\qquad t_0\\in[-0{,}05;\\,0{,}05],\\ t_1\\in[\\ln 10^{-4};\\,\\ln 0{,}5],\\ t_2\\in[-0{,}3;\\,0{,}3],\\ t_3\\in[-8;\\,8]', true) +
+      '<p>κ fica em [0,02; 1,5]: acima de 2 a densidade é infinita na origem e os retornos nulos das ações pouco líquidas tornariam ln L ilimitada. Arranques do Python: κ<sub>0</sub> = 0,2 e 0,8, com s<sub>0</sub> = desvio-padrão = ' + nf(q.s0) + '.</p>' +
+      tab(['Arranque', 'κ<sub>0</sub>', 'ln L final', 'Avaliações'], q.arranques.map(function (a, i) { return [i + 1, nf(a.kappa0, 2), nl(a.nll) + (a.nll === q.nll ? ' ✓' : ''), num(a.aval)]; })) +
+      tab(['Parâmetro', 'Por sessão', 'Anualizado', naData ? 'Python, previsao.json' : 'Python'], [['c (deriva)', nf(q.c), nf(q.c * 252) + ' /ano', '—'], ['σ', nf(q.sigma), nf(q.sigma * Math.sqrt(252)) + ' /√ano', naData ? nf(pv.vg.sigma, 4) : '—'], ['θ', nf(q.theta), '', naData ? nf(pv.vg.theta, 4) : '—'], ['κ', nf(q.kappa), '', naData ? nf(pv.vg.kappa, 3) : '—'], ['ν = 1/κ − 1/2', nf(1 / q.kappa - 0.5), '', '—']]) +
+      '<p><b>ln L = ' + nl(q.nll) + '</b>, AIC = 2·4 − 2 ln L = ' + nf(2 * 4 + 2 * q.nll, 7) + ' (Merton: ' + nf(2 * 5 + 2 * pm.nll, 7) + '; o menor AIC é ' + (2 * 4 + 2 * q.nll < 2 * 5 + 2 * pm.nll ? 'o do Variance Gamma' : 'o de Merton') + '). Medida de Lévy do VG, admissível com α = 1 e D<sub>±</sub> = A ± B:</p>' +
+      tex('\\nu(dz)=\\frac{e^{Az-B|z|}}{\\kappa|z|}\\,dz,\\qquad A=\\frac{\\theta}{\\sigma^2}=' + texNum(A) + ',\\quad B=\\frac{g}{\\sigma^2}=' + texNum(B), true), true);
+
+    // 4. medida e deriva
+    h += sec(4, 'Medida e deriva',
+      (mle ? '<p>Medida histórica: usa-se a deriva estimada, ω = μ = ' + nf(w) + ' no Merton e c = ' + nf(cv) + ' no Variance Gamma. O site usa a medida neutra ao risco (escolha "Medida").</p>' :
+        '<p>Como nos artigos (preçário de opções) e no site: medida neutra ao risco com r = 0, em que e<sup>X<sub>t</sub></sup> é martingala. A deriva estimada (μ, c) é substituída por:</p>' +
+        tex('\\omega=-\\frac{\\sigma^2}{2}-\\lambda\\big(e^{m+\\delta^2/2}-1\\big)=' + texNum(w), true) +
+        tex('c^{*}=\\frac{1}{\\kappa}\\ln\\Big(1-\\theta\\kappa-\\frac{\\sigma^2\\kappa}{2}\\Big)=' + texNum(cv), true) +
+        '<p>Por isso E[S<sub>t+k</sub>] = S<sub>t</sub>: a média prevista é o preço da origem; o modelo acrescenta a forma da distribuição (caudas, assimetria e saltos).</p>') +
+      tab(['Verificação', 'k = 1', 'k = ' + P.H], [['Merton: E[e<sup>X<sub>k</sub></sup>] (fórmula fechada)', nf(k1.merton.eExp, 10), nf(kH.merton.eExp, 10)], ['VG: E[e<sup>X<sub>k</sub></sup>] (fórmula fechada)', nf(k1.vg.eExpFechada, 10), nf(kH.vg.eExpFechada, 10)], ['VG: E[e<sup>X<sub>k</sub></sup>] (quadratura da secção 5)', nf(k1.vg.eExp, 10), nf(kH.vg.eExp, 10)]]), true);
+
+    // 5. distribuição prevista
+    var nomeMod = { media: 'média de Merton e VG', merton: 'Merton', vg: 'Variance Gamma' }[P.modelo];
+    var linhasDia = d.dias.map(function (x) {
+      var k = x.k, i = o + k, z = x[P.modelo], temReal = i < S.n, xr = temReal ? Math.log(S.c[i] / S0) : null;
+      var dentro = function (a, b) { return xr == null ? '—' : xr >= z.q[a] && xr <= z.q[b] ? 'sim' : 'não'; };
+      return [k, e(temReal ? S.d[i] : '(futuro)'), temReal ? nf(S.c[i], 6) : '—', xr == null ? '—' : nf(xr, 5), nf(S0 * Math.exp(z.q[0]), 6), nf(S0 * Math.exp(z.q[1]), 6), '<b>' + nf(S0 * Math.exp(z.q[2]), 6) + '</b>', nf(S0 * Math.exp(z.q[3]), 6), nf(S0 * Math.exp(z.q[4]), 6), nf(S0 * z.eExp, 6), z.pit == null ? '—' : nf(z.pit, 4), dentro(1, 3), dentro(0, 4)];
+    });
+    h += sec(5, 'Distribuição prevista do preço (as bandas do gráfico)',
+      '<p>Para cada sessão k = 1, …, ' + P.H + ' calcula-se a função de distribuição de X<sub>k</sub> = ln(S<sub>t+k</sub>/S<sub>t</sub>). No Merton é uma mistura de Poisson de normais, em fórmula fechada:</p>' +
+      tex('F^{M}_k(x)=\\sum_{n\\ge0}\\frac{e^{-\\lambda k}(\\lambda k)^n}{n!}\\,\\Phi\\Big(\\frac{x-\\omega k-n m}{\\sqrt{\\sigma^2k+n\\delta^2}}\\Big)', true) +
+      '<p>(soma truncada quando o termo de Poisson cai abaixo de 10<sup>−18</sup>: ' + k1.merton.termos + ' termos para k = 1 e ' + kH.merton.termos + ' para k = ' + P.H + '). No Variance Gamma condiciona-se no tempo Gama:</p>' +
+      tex('F^{VG}_k(x)=\\int_0^\\infty\\Phi\\Big(\\frac{x-c^{*}k-\\theta g}{\\sigma\\sqrt g}\\Big)\\,\\frac{g^{a-1}e^{-g/\\kappa}}{\\Gamma(a)\\,\\kappa^{a}}\\,dg,\\qquad a=\\frac{k}{\\kappa}', true) +
+      '<p>calculado com a mudança y = ln(g/κ) (densidade log-Gama e<sup>ay − e<sup>y</sup></sup>/Γ(a)) e a regra dos trapézios com passo h = min(0,05; 0,25/√a), do modo ln a até a densidade cair abaixo de e<sup>−40</sup> do máximo: ' + k1.vg.nos + ' nós para k = 1 (massa da quadratura Σw<sub>j</sub> ' + massaTxt(k1.vg.massa) + ') e ' + kH.vg.nos + ' para k = ' + P.H + ' (' + massaTxt(kH.vg.massa) + '). Contra a integração adaptativa do scipy (quad), o erro é inferior a 10<sup>−12</sup>. O modelo do site é a mistura das duas, porque a probabilidade publicada é a média das duas:</p>' +
+      tex('F_k(x)=\\tfrac12\\big(F^{M}_k(x)+F^{VG}_k(x)\\big),\\qquad q_p(k)=F_k^{-1}(p),\\qquad \\text{preço}_p(k)=S_t\\,e^{q_p(k)}', true) +
+      '<p>Os quantis obtêm-se por bisseção (até |intervalo| < 10<sup>−12</sup>). A coluna u = F<sub>k</sub>(x real) é o quantil em que o preço real caiu; com o modelo bem calibrado, ao longo de muitas origens u é uniforme em (0, 1). Tabela para o modelo escolhido (' + e(nomeMod) + '), em dólares:</p>' +
+      tab(['k', 'Data', 'Real', 'x real', '5%', '25%', 'Mediana', '75%', '95%', 'E[S]', 'u', '50%', '90%'], linhasDia, 'ps-t-larga'), true);
+
+    // 6. PIDE
+    var corpo6;
+    if (!pide) corpo6 = '<div class="ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A resolver a PIDE…</div>';
+    else {
+      var b = pide.b, y5 = Math.log(1 + alvo), tr = toqueReal(S, o, hs, alvo);
+      var linhas6 = pide.pm.map(function (vm, k) {
+        var vv = pide.pv[k], i = o + k + 1, l = [k + 1, e(i < S.n ? S.d[i] : '(futuro)'), nf(vm, 5), nf(vv, 5), '<b>' + nf((vm + vv) / 2, 5) + '</b>'];
+        if (naData && !mle) l.push(nf(pv.p[k], 4));
+        l.push(i >= S.n ? '—' : tr.sessao && tr.sessao <= k + 1 ? 'sim' : 'não');
+        if (mc) l.push(nf(mc.merton[k], 4) + ' ± ' + nf(Math.sqrt(mc.merton[k] * (1 - mc.merton[k]) / mc.N), 2), '[' + nf(mc.vg.inferior[k], 4) + '; ' + nf(mc.vg.superior[k], 4) + '] ± ' + nf(Math.sqrt(mc.vg.inferior[k] * (1 - mc.vg.inferior[k]) / mc.Nvg), 2));
+        return l;
+      });
+      var cab6 = ['k', 'Data', 'Merton', 'VG', 'Média (site)'].concat(naData && !mle ? ['Site (Python)'] : []).concat(['Tocou?']).concat(mc ? ['Monte Carlo Merton', 'Monte Carlo VG [discreto; majorante]'] : []);
+      corpo6 = '<p>O número publicado no site é P(o máximo do preço chegar a S<sub>t</sub>(1 + ' + nf(alvo, 2) + ') em até ' + hs + ' sessões). Com X<sub>s</sub> = ln(S<sub>t+s</sub>/S<sub>t</sub>) e u(τ, x) = P(max<sub>s≤τ</sub> X<sub>s</sub> ≥ b − x), u resolve a PIDE do primeiro artigo (Cruz e Ševčovič) com uma barreira absorvente:</p>' +
+        tex('\\partial_\\tau u=\\frac{\\sigma^2}{2}\\,\\partial_{xx}u+\\omega\\,\\partial_x u+\\int_{\\mathbb R}\\big[u(x+z)-u(x)\\big]\\,\\nu(dz),\\quad x<b;\\qquad u=1\\ \\ (x\\ge b),\\qquad u(0,x)=0', true) +
+        tex('P\\Big(\\max_{s\\le k}X_s\\ge y\\Big)=u(k,\\ b-y),\\qquad b=\\ln 1{,}2=' + texNum(b) + ',\\quad y=\\ln(1+' + texNum(alvo, 2) + ')=' + texNum(y5), true) +
+        '<p>Como em levy.curva_toque, resolve-se uma só vez com a barreira em b = ln 1,2 (o alvo mais alto da curva de 0% a 20%) e lê-se cada alvo em x = b − y, por interpolação linear (u = 1 no nó da barreira). No Merton, ν(dz) = λ φ(z; m, δ²) dz e a deriva é ω; no VG, ν é a da secção 3 e a deriva c<sup>*</sup>.</p>' +
+        '<ul><li><b>Merton (IMEX, Cruz e Ševčovič 2018):</b> grelha h = b/' + pide.gM.nb + ' = ' + nf(pide.gM.h, 6) + ', de −' + pide.gM.baixo + 'h = ' + nf(-pide.gM.baixo * pide.gM.h, 5) + ' (max(0,6; 8 desvios-padrão a ' + hs + ' sessões)) até b: ' + pide.gM.n + ' nós; dt = ' + nf(pide.dt, 2) + ' sessões (' + Math.round(1 / pide.dt) + ' passos por sessão). Difusão implícita (diferenças centradas) e integral explícito, com W<sub>ij</sub> = λ[Φ((x<sub>j</sub> − x<sub>i</sub> − m + h/2)/δ) − Φ((x<sub>j</sub> − x<sub>i</sub> − m − h/2)/δ)] e os saltos que passam a barreira a contar como toque:</li></ul>' +
+        tex('\\Big(I-\\Delta t\\big(\\tfrac{\\sigma^2}{2}D_2+\\omega D_1\\big)\\Big)u^{j+1}=u^{j}+\\Delta t\\big(Wu^{j}+a-\\lambda u^{j}\\big)', true) +
+        '<ul><li><b>Variance Gamma (totalmente implícito):</b> ' + pide.gV.n + ' nós (h = ' + nf(pide.gV.h, 6) + '). Os saltos pequenos (|z| < h/2) entram como difusão com variância ∫z²ν(dz) = ' + nf(pide.varPeq, 4) + '; os restantes, célula a célula até ' + pide.kmax + 'h, com pesos que preservam o 2.º momento de cada célula (a diferença no 1.º momento, ' + nf(pide.medPeq, 4) + ', vai para a deriva). Intensidade total dos saltos na grelha: ' + nf(pide.total, 5) + ' por sessão, por isso o integral também é implícito (fatorização LU uma vez, ' + Math.round(hs / pide.dt) + ' resoluções).</li></ul>' +
+        tab(cab6, linhas6, 'ps-t-larga') +
+        (naData && !mle ? '<p class="ps-small">A coluna "Site (Python)" é a probabilidade publicada (previsao.json, 4 casas). As diferenças vêm só dos parâmetros: com os mesmos parâmetros, esta PIDE e a do Python coincidem até 10<sup>−13</sup> (testado em 40 ações).</p>' : '') +
+        '<p><b>Verificação independente por Monte Carlo.</b> No Merton a simulação do máximo contínuo é exata: em cada sessão sorteia-se o número de saltos e os instantes; entre saltos o preço é browniano e a probabilidade de tocar a barreira nesse troço, dados os extremos x<sub>0</sub>, x<sub>1</sub> < b, é exp(−2(b − x<sub>0</sub>)(b − x<sub>1</sub>)/(σ²L)) (ponte browniana). O VG simula-se como diferença de dois processos Gama (Madan, Carr e Chang, 1998), com ' + (mc ? mc.M : 100) + ' subpassos por sessão: o valor no fim de cada subpasso dá um limite inferior (monitorização discreta) e o valor no início mais o salto positivo do subpasso dá um majorante. Nos testes, a PIDE do Merton bate com o Monte Carlo; a do VG, com esta grelha (h ≈ 0,004), fica até cerca de 1 ponto percentual acima e aproxima-se do Monte Carlo quando se refina a grelha (h = 0,002 e 0,001).</p>' +
+        (mc ? '<p class="ps-small ps-mut">Monte Carlo com semente ' + mc.seed + ': ' + num(mc.N) + ' trajetórias no Merton e ' + num(mc.Nvg) + ' no VG; ± é o erro-padrão.</p>' : '<p><button type="button" class="ps-btn" data-a="correrMC">Correr o Monte Carlo (cerca de 10 s)</button></p>');
+    }
+    h += sec(6, 'Probabilidade de tocar +' + Math.round(alvo * 100) + '% (a PIDE do site)', corpo6, true);
+
+    // 7. reproduzir
+    h += sec(7, 'Reproduzir fora do site',
+      '<p>O ficheiro JSON tem os 251 fechos, os 250 retornos, os parâmetros com precisão total, todos os quantis e as probabilidades. Para refazer com o código original:</p>' +
+      '<pre class="ps-pre">python -c "import json, sys; sys.path.insert(0, \'scripts\'); import levy, numpy as np\nd = json.load(open(\'' + e(E.sym) + '_' + e(S.d[o]) + '.json\'))\nr = np.array(d[\'retornos\'])\nprint(levy.calibrar_merton(r)); print(levy.calibrar_vg(r))"</pre>' +
+      '<p><button type="button" class="ps-btn" data-a="calcJSON">Descarregar os cálculos (JSON)</button></p>');
+    var raiz = main.querySelector('[data-campo="calc"]');
+    if (!raiz) return;
+    var abertas = Array.prototype.map.call(raiz.querySelectorAll('details.ps-sec'), function (x) { return x.open; });
+    raiz.innerHTML = h;
+    if (abertas.length) raiz.querySelectorAll('details.ps-sec').forEach(function (x, i) { if (i < abertas.length) x.open = abertas[i]; });
+    desenharTex(raiz);
+  };
+  var correrMC = function () {
+    var E = EST, P = E.P, R = resultados(), k = chaveCal() + '|' + P.modo, tok = E.tok;
+    if (!R.cal) return;
+    var bt = main.querySelector('[data-a="correrMC"]'); if (bt) { bt.disabled = true; bt.textContent = 'A simular…'; }
+    calcular('mc', { merton: R.cal.merton, vg: R.cal.vg, modo: P.modo, dias: horizonteSite(), alvo: alvoSite(), N: 50000, Nvg: 20000, M: 100, seed: 2026 }).then(function (m) {
+      E.mc[k] = m;
+      if (EST === E && E.tok === tok) desenharCalculos();
+    }).catch(function (err) { if (bt) { bt.disabled = false; bt.textContent = 'Erro: ' + err.message; } });
+  };
+  var calcJSON = function () {
+    var E = EST, S = E.S, P = E.P, R = resultados(), o = P.origem;
+    var j = { acao: E.sym, origem: S.d[o], fecho_origem: S.c[o], ficheiro: ARMAZEM + S.ficheiro, gerado: new Date().toISOString(), medida: P.modo === 'rn' ? 'neutra ao risco, r = 0' : 'historica (deriva estimada)',
+      datas: S.d.slice(o - 250, o + 1), fechos: Array.prototype.slice.call(S.c, o - 250, o + 1), retornos: R.cal.r, resumo: R.cal.resumo,
+      merton: R.cal.merton, vg: R.cal.vg, deriva: { merton: R.dist.wM, vg: R.dist.wV }, quantis_p: PROBS,
+      distribuicao: R.dist.dias.map(function (x) { var i = o + x.k; return { k: x.k, data: i < S.n ? S.d[i] : null, real: i < S.n ? S.c[i] : null, merton: x.merton, vg: x.vg, media: x.media }; }),
+      pide: R.pide || null, monte_carlo: R.mc || null, site: PVI[E.sym] && PV && S.d[o] === PV.data ? PVI[E.sym] : null };
+    descarregar(E.sym + '_' + S.d[o] + '.json', 'application/json', JSON.stringify(j, null, 1));
+  };
+  var serieCSV = function () {
+    var S = EST.S, l = ['data,open,high,low,close,adj_close,volume'];
+    for (var i = 0; i < S.n; i++) l.push([S.d[i], S.o[i], S.h[i], S.l[i], S.c[i], isFinite(S.a[i]) ? S.a[i] : '', isFinite(S.v[i]) ? S.v[i] : ''].join(','));
+    descarregar(EST.sym + '.csv', 'text/csv', l.join('\n'));
+  };
+  var mudarOrigem = function (i) {
+    var E = EST; if (!E) return;
+    E.P.origem = Math.max(250, Math.min(E.S.n - 1, i));
+    var inp = main.querySelector('[data-f="po"]'); if (inp) inp.value = E.S.d[E.P.origem];
+    prever();
+  };
+
+  /* referências */
+  Paginas.referencias = function () {
+    var ref = function (txt, doi, extra, uso) {
+      return '<li><p>' + txt + (doi ? ' <a href="https://doi.org/' + doi + '" target="_blank" rel="noopener">doi:' + e(doi) + '</a>' : '') + (extra || '') + '</p>' + (uso ? '<p class="ps-small ps-mut"><b>No StockList:</b> ' + uso + '</p>' : '') + '</li>';
+    };
+    var arx = function (id) { return ' · <a href="https://arxiv.org/abs/' + id + '" target="_blank" rel="noopener">arXiv:' + id + '</a>'; };
+    return '<div class="ps-pag"><header class="ps-pag-head"><h1>Referências</h1><p>Os artigos em que assentam os modelos do site e as fontes de cada método numérico. Em cada referência diz-se onde é usada.</p></header>' +
+      '<section class="ps-card"><div class="ps-card-body ps-texto ps-ref">' +
+      '<h2>Artigos de base</h2><ol>' +
+      ref('J. M. T. S. Cruz e D. Ševčovič (2020). <i>On solutions of a partial integro-differential equation in Bessel potential spaces with applications in option pricing models</i>. Japan Journal of Industrial and Applied Mathematics, 37, 697–721.', '10.1007/s13160-020-00414-2', arx('2003.03851'),
+        'PIDE linear para ativos com saltos de Lévy, em x = ln(S/K), com medidas de Lévy admissíveis (a de Merton é uma delas). É a equação que dá a probabilidade de tocar o alvo (levy.prob_toque) e a put europeia usada para validar o solver contra a fórmula de Merton.') +
+      ref('J. M. T. S. Cruz, M. R. Grossinho, D. Ševčovič e C. I. Udeani (2022). <i>Linear and Nonlinear Partial Integro-Differential Equations arising from Finance</i>. Pré-publicação, q-fin.MF.', null, arx('2207.11568'),
+        'Secção 3.2: o processo Variance Gamma, a sua medida de Lévy ν(z) = e<sup>Az−B|z|</sup>/(κ|z|), a admissibilidade e a deriva neutra ao risco (levy.calibrar_vg, levy.prob_toque_vg, levy.deriva_vg).') +
+      ref('J. M. T. S. Cruz e D. Ševčovič (2018). <i>Option Pricing in Illiquid Markets with Jumps</i>. Applied Mathematical Finance, 25(4), 395–415.', '10.1080/1350486X.2019.1585267', arx('1901.06467'),
+        'Modelo de Frey–Stremme com saltos (um investidor grande mexe o preço), a PIDE não linear e o esquema semi-implícito (levy.put_fs_pide). No site, dá o efeito da liquidez na execução: a entrada sobe o preço ρ·D e a venda no alvo exige +ρ·D/2.') + '</ol>' +
+      '<p class="ps-small ps-mut">Os números de secções e equações citados no código e nesta página vêm dos PDFs dos artigos, usados quando os modelos foram escritos. A data de publicação do primeiro artigo é 2020 (o código dizia 2022).</p>' +
+      '<h2>Modelos clássicos</h2><ol start="4">' +
+      ref('R. C. Merton (1976). <i>Option pricing when underlying stock returns are discontinuous</i>. Journal of Financial Economics, 3(1–2), 125–144.', '10.1016/0304-405X(76)90022-2', '', 'Modelo de difusão com saltos normais e fórmula fechada da put (levy.put_merton_fechada), usada na validação.') +
+      ref('D. B. Madan, P. P. Carr e E. C. Chang (1998). <i>The Variance Gamma Process and Option Pricing</i>. European Finance Review, 2(1), 79–105.', '10.1023/A:1009703431535', '', 'Densidade do VG com K<sub>ν</sub> (calibração) e representação como diferença de dois processos Gama (Monte Carlo da página de cada ação).') +
+      ref('R. Frey e A. Stremme (1997). <i>Market Volatility and Feedback Effects from Dynamic Hedging</i>. Mathematical Finance, 7(4), 351–374.', '10.1111/1467-9965.00036', '', 'O modelo de mercado ilíquido que o artigo de 2018 generaliza.') +
+      ref('A. L. Lewis (2001). <i>A Simple Option Formula for General Jump-Diffusion and Other Exponential Lévy Processes</i>.', null, ' · <a href="https://doi.org/10.2139/ssrn.282110" target="_blank" rel="noopener">SSRN 282110</a>', 'Put com VG pela função característica (levy.put_vg_fechada), usada para validar a PIDE.') + '</ol>' +
+      '<h2>Liquidez</h2><ol start="8">' +
+      ref('Y. Amihud (2002). <i>Illiquidity and stock returns: cross-section and time-series effects</i>. Journal of Financial Markets, 5(1), 31–56.', '10.1016/S1386-4181(01)00024-6', '', 'ρ de cada ação: mediana de |retorno| / volume em dólares nos últimos 60 dias.') +
+      ref('S. A. Corwin e P. Schultz (2012). <i>A Simple Way to Estimate Bid-Ask Spreads from Daily High and Low Prices</i>. Journal of Finance, 67(2), 719–760.', '10.1111/j.1540-6261.2012.01729.x', '', 'Spread estimado a partir dos máximos e mínimos diários.') + '</ol>' +
+      '<h2>Avaliação, otimização e métodos numéricos</h2><ol start="10">' +
+      ref('G. W. Brier (1950). <i>Verification of forecasts expressed in terms of probability</i>. Monthly Weather Review, 78(1), 1–3.', '10.1175/1520-0493(1950)078<0001:VOFEIT>2.0.CO;2', '', 'Score de Brier do backtest.') +
+      ref('H. Akaike (1974). <i>A new look at the statistical model identification</i>. IEEE Transactions on Automatic Control, 19(6), 716–723.', '10.1109/TAC.1974.1100705', '', 'AIC para comparar Merton e Variance Gamma.') +
+      ref('R. H. Byrd, P. Lu, J. Nocedal e C. Zhu (1995). <i>A Limited Memory Algorithm for Bound Constrained Optimization</i>. SIAM Journal on Scientific Computing, 16(5), 1190–1208.', '10.1137/0916069', '', 'L-BFGS-B, o otimizador da calibração em Python (scipy).') +
+      ref('J. A. Nelder e R. Mead (1965). <i>A Simplex Method for Function Minimization</i>. The Computer Journal, 7(4), 308–313.', '10.1093/comjnl/7.4.308', '', 'Otimizador da calibração no browser.') +
+      ref('F. Gao e L. Han (2012). <i>Implementing the Nelder-Mead simplex algorithm with adaptive parameters</i>. Computational Optimization and Applications, 51(1), 259–277.', '10.1007/s10589-010-9329-3', '', 'Coeficientes do Nelder–Mead dependentes da dimensão.') +
+      ref('L. N. Trefethen e J. A. C. Weideman (2014). <i>The Exponentially Convergent Trapezoidal Rule</i>. SIAM Review, 56(3), 385–458.', '10.1137/130932132', '', 'Justifica a regra dos trapézios em K<sub>ν</sub> e na mistura Gama.') +
+      ref('NIST Digital Library of Mathematical Functions, §10.32 (representações integrais de K<sub>ν</sub>) e §7.9 (frações contínuas de erfc).', null, ' · <a href="https://dlmf.nist.gov/10.32" target="_blank" rel="noopener">dlmf.nist.gov/10.32</a>', 'K<sub>ν</sub>(z) = ∫<sub>0</sub><sup>∞</sup> e<sup>−z cosh u</sup> cosh(νu) du e a função de distribuição normal.') +
+      ref('C. Lanczos (1964). <i>A Precision Approximation of the Gamma Function</i>. SIAM Journal on Numerical Analysis, Series B, 1, 86–96.', '10.1137/0701008', '', 'ln Γ no browser.') +
+      ref('G. Marsaglia e W. W. Tsang (2000). <i>A Simple Method for Generating Gamma Variables</i>. ACM Transactions on Mathematical Software, 26(3), 363–372.', '10.1145/358407.358414', '', 'Gerador Gama do Monte Carlo do VG.') +
+      ref('P. Glasserman (2004). <i>Monte Carlo Methods in Financial Engineering</i>. Springer.', '10.1007/978-0-387-21617-1', '', 'Ponte browniana para o máximo contínuo no Monte Carlo de Merton.') + '</ol>' +
+      '<h2>Dados e software</h2><ul><li>Preços diários: Yahoo Finance, guardados em Parquet no Supabase (ver Método).</li>' +
+      '<li><a href="https://github.com/hyparam/hyparquet" target="_blank" rel="noopener">hyparquet</a> e <a href="https://github.com/101arrowz/fzstd" target="_blank" rel="noopener">fzstd</a> (licença MIT) para ler o Parquet no browser; <a href="https://katex.org" target="_blank" rel="noopener">KaTeX</a> (MIT) para as fórmulas.</li></ul>' +
+      '</div></section></div>';
+  };
+
   /* --- navegação ---------------------------------------------------------- */
   var render = function () {
     var h = decodeURIComponent(location.hash.replace(/^#\/?/, '')) || 'inicio', r = h.indexOf('acao') === 0 ? ['acao', h.slice(5)] : [h.split('/')[0]], pag = r[0];
     if (!Paginas[pag]) pag = 'inicio';
-    main.innerHTML = Paginas[pag](r[1] || '');
+    if ((pag === 'pesquisa' || pag === 'acao') && !SIMB) {
+      main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar a lista de ações…</div></div>';
+      carregarSimbolos().then(render, function (err) { main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio">Não foi possível ler a lista de ações (' + e(err.message) + ').</div></div>'; });
+      return;
+    }
+    GER++; EST = null; GRAF = {};
+    var sym = pag === 'acao' ? String(r[1] || '').toUpperCase() : '';
+    main.innerHTML = Paginas[pag](pag === 'acao' ? sym : (r[1] || ''));
+    var ativo = pag === 'acao' ? ({ oportunidades: 1, previsao: 1, inicio: 1, pesquisa: 1 }[ANTERIOR] ? ANTERIOR : 'pesquisa') : pag;
     document.querySelectorAll('[data-nav]').forEach(function (a) {
-      var on = a.getAttribute('data-nav') === (pag === 'acao' ? (D.oportunidades.some(function (o) { return o.s === r[1]; }) ? 'oportunidades' : 'previsao') : pag);
+      var on = a.getAttribute('data-nav') === ativo;
       a.classList.toggle('on', on);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     document.querySelector('[data-cabecalho]').classList.remove('open');
-    document.title = { inicio: 'StockList', oportunidades: 'Oportunidades · StockList', previsao: 'Previsão · StockList', acao: (r[1] || '') + ' · StockList', metodo: 'Método · StockList' }[pag];
+    document.title = { inicio: 'StockList', pesquisa: 'Pesquisa · StockList', oportunidades: 'Oportunidades · StockList', previsao: 'Previsão · StockList', acao: sym + ' · StockList', metodo: 'Método · StockList', referencias: 'Referências · StockList' }[pag];
+    if (pag === 'acao') { if (SIMB_I[sym] || D.acoes[sym] || PVI[sym]) montarAcao(sym, GER); } else ANTERIOR = pag;
   };
   var renderCal = function () { var b = main.querySelector('[data-bloco="calendario"]'); if (b) b.innerHTML = calendario(); };
 
@@ -467,7 +1097,13 @@
       var b = main.querySelector('[data-bloco="calendario"]'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
     maisPrev: function () { U.plim += 200; var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); },
-    toggleNav: function () { document.querySelector('[data-cabecalho]').classList.toggle('open'); }
+    toggleNav: function () { document.querySelector('[data-cabecalho]').classList.toggle('open'); },
+    serieIntervalo: function (v) { if (EST) { EST.intervalo = +v; desenharSerie(); } },
+    serieEscala: function (v) { if (EST) { EST.log = v === '1'; desenharSerie(); } },
+    serieCSV: function () { if (EST) serieCSV(); },
+    origem: function (v) { if (EST) mudarOrigem(EST.S.n - 1 + (+v)); },
+    correrMC: function () { if (EST) correrMC(); },
+    calcJSON: function () { if (EST) calcJSON(); }
   };
 
   document.addEventListener('click', function (ev) {
@@ -479,7 +1115,17 @@
   document.addEventListener('input', function (ev) {
     var f = ev.target.getAttribute && ev.target.getAttribute('data-f');
     if (!f) return;
-    U[f] = ev.target.value;
+    var v = ev.target.value;
+    if (f === 'bq') { U.bq = v; var cb = main.querySelector('[data-corpo-busca]'); if (cb) cb.innerHTML = listaBusca(); return; }
+    if (f === 'po' || f === 'ph' || f === 'pm' || f === 'pmed') {
+      if (!EST) return;
+      if (f === 'po') { if (!v) return; var lo = 0, hi = EST.S.n - 1; if (v < EST.S.d[0]) return; while (lo < hi) { var md = (lo + hi + 1) >> 1; if (EST.S.d[md] <= v) lo = md; else hi = md - 1; } mudarOrigem(lo); }
+      else if (f === 'ph') { EST.P.H = +v; prever(); }
+      else if (f === 'pmed') { EST.P.modo = v; prever(); }
+      else { EST.P.modelo = v; desenharPrevisao(); desenharCalculos(); }
+      return;
+    }
+    U[f] = v;
     if (f === 'pq' || f === 'pmin' || f === 'pord' || f === 'ppreco' || f === 'ppos') { U.plim = 100; var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); return; }
     var c = main.querySelector('[data-corpo]'); if (c) c.innerHTML = linhasOps();
   });
@@ -489,7 +1135,7 @@
      Para já basta o nome de utilizador: entra quem escrever um nome da lista.
      É só uma porta no browser, não protege os dados (o JSON continua acessível pelo link).
      O passo seguinte é o Supabase Auth com RLS, ver docs/plano-historico-acoes.md. */
-  var UTILIZADORES = ['andreborges'], INICIAIS = { andreborges: 'AB' }, CHAVE = 'stocklist.sessao';
+  var UTILIZADORES = ['andreborges', 'jose.cruz', 'joao.martins'], INICIAIS = { andreborges: 'AB', 'jose.cruz': 'JC', 'joao.martins': 'JM' }, CHAVE = 'stocklist.sessao';
   var guardado = function () { try { return localStorage.getItem(CHAVE); } catch (x) { return null; } };
   var guardar = function (v) { try { if (v) localStorage.setItem(CHAVE, v); else localStorage.removeItem(CHAVE); } catch (x) { /* sem armazenamento: a sessão dura até fechar a página */ } };
   var sessao = guardado();
@@ -499,10 +1145,8 @@
     document.body.classList.add('ps-sem-nav');
     document.title = 'Entrar · StockList';
     main.innerHTML = '<section class="ps-ent"><div class="ps-ent-esq ps-fundo-marca"><div>' +
-      '<span class="ps-marca"><span class="ps-marca-mono">SL</span><span class="ps-marca-txt">StockList<small>Oportunidades sazonais</small></span></span>' +
-      '<h1>Ações que sobem 5% em menos de 5 dias, sempre na mesma semana do ano.</h1>' +
-      '<p>17 anos de preços diários de mais de 5 500 ações dos EUA, com um calendário que aponta cada dia para as oportunidades que acertaram em todos os anos.</p></div>' +
-      '<ul class="ps-ent-pontos"><li><b>Calendário</b>Cada dia com as ações dessa semana e dia de entrada.</li><li><b>Ano a ano</b>O ganho máximo e a sessão do +5% em cada ano.</li><li><b>Critérios claros</b>100% dos anos, 10+ anos de histórico.</li></ul></div>' +
+      '<span class="ps-marca"><span class="ps-marca-mono">SL</span><span class="ps-marca-txt">StockList<small>Análise de ações</small></span></span></div>' +
+      '<ul class="ps-ent-pontos"><li><b>Pesquisa</b>A série diária de cada uma das mais de 5 500 ações dos EUA.</li><li><b>Previsão</b>Modelos de Lévy, com o gráfico contra o real e os cálculos à vista.</li><li><b>Oportunidades</b>Padrões sazonais que se repetiram em todos os anos.</li></ul></div>' +
       '<div class="ps-ent-dir"><form class="ps-login" data-login novalidate><h2>Entrar</h2><p class="ps-mut">Escreva o seu nome de utilizador para continuar.</p>' +
       '<label class="ps-lbl" for="ps-user">Utilizador</label><input class="ps-in' + (erro ? ' erro' : '') + '" id="ps-user" name="user" autocomplete="username" autocapitalize="none" spellcheck="false" required' + (erro ? ' aria-invalid="true" aria-describedby="ps-user-erro"' : '') + '>' +
       (erro ? '<div class="ps-erro" id="ps-user-erro" role="alert">' + e(erro) + '</div>' : '') +

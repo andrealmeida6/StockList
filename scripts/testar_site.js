@@ -8,7 +8,8 @@ const { chromium, devices } = require('playwright');
 (async () => {
   const base = process.argv[2] || 'http://127.0.0.1:8765';
   const pasta = process.argv[3];
-  const browser = await chromium.launch();
+  // as opções reduzem a memória (o Codespace é partilhado; o /dev/shm só tem 64 MB)
+  const browser = await chromium.launch({ args: ['--disable-gpu', '--js-flags=--max-old-space-size=384', '--disable-dev-shm-usage'] });
   const erros = [];
   const falhas = [];
   const verificar = (cond, msg) => { if (!cond) falhas.push(msg); };
@@ -27,7 +28,7 @@ const { chromium, devices } = require('playwright');
   await p.waitForTimeout(1500);
 
   const paginas = [['#inicio', 'Oportunidades sazonais'], ['#oportunidades', 'Oportunidades'], ['#previsao', 'Previsão'],
-                   ['#metodo', 'Método'], ['#acao-CAPR', 'Capricor']];
+                   ['#metodo', 'Método'], ['#acao-CAPR', 'Capricor'], ['#pesquisa', 'Pesquisa'], ['#referencias', 'Referências']];
   for (const [hash, texto] of paginas) {
     await p.goto(base + '/' + hash);
     await p.waitForTimeout(500);
@@ -35,6 +36,21 @@ const { chromium, devices } = require('playwright');
     verificar(h1.includes(texto), `${hash}: título "${h1}" sem "${texto}"`);
     if (pasta) await p.screenshot({ path: `${pasta}/${hash.slice(1)}.png` });
   }
+
+  // oportunidade sazonal: valores de entrada e de saída em cada ano
+  await p.goto(base + '/#acao-CAPR');
+  await p.waitForTimeout(800);
+  const cab = await p.locator('section.ps-card table thead').allInnerTexts();
+  verificar(cab.some(t => /valor de entrada/i.test(t) && /valor de saída/i.test(t)), 'CAPR: a tabela da oportunidade não tem os valores de entrada e de saída');
+
+  // pesquisa: escrever um símbolo e abrir a primeira ação; a previsão contra o real tem de desenhar o gráfico
+  await p.goto(base + '/#pesquisa');
+  await p.waitForSelector('#ps-busca');
+  await p.fill('#ps-busca', 'AAPL');
+  await p.press('#ps-busca', 'Enter');
+  await p.waitForFunction(() => location.hash === '#acao-AAPL', null, { timeout: 10000 }).catch(() => verificar(false, 'pesquisa: Enter não abriu a AAPL'));
+  await p.waitForSelector('[data-graf="prev"] svg', { timeout: 90000 }).catch(() => verificar(false, 'AAPL: o gráfico da previsão contra o real não apareceu'));
+  verificar(await p.locator('[data-bloco="calculos"] .ps-sec').count() >= 6, 'AAPL: faltam secções nos cálculos');
 
   await p.goto(base + '/#previsao');
   await p.waitForTimeout(500);
@@ -48,7 +64,7 @@ const { chromium, devices } = require('playwright');
   const m = await browser.newPage({ ...devices['iPhone 13'] });
   m.on('pageerror', e => erros.push('telemóvel: ' + e.message));
   await m.goto(base + '/#previsao');
-  await m.fill('#ps-user', 'andreborges');
+  await m.fill('#ps-user', 'jose.cruz');
   await m.click('.ps-login-btn');
   await m.waitForTimeout(1500);
   const [larg, ecra] = await m.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
@@ -60,5 +76,5 @@ const { chromium, devices } = require('playwright');
     console.log('FALHOU:\n- ' + falhas.join('\n- '));
     process.exit(1);
   }
-  console.log('OK: login, ' + paginas.length + ' páginas, tabela da previsão e telemóvel sem erros');
+  console.log('OK: login, ' + paginas.length + ' páginas, entrada e saída da CAPR, pesquisa e gráfico da AAPL, tabela da previsão e telemóvel sem erros');
 })();

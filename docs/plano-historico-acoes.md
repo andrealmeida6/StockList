@@ -11,15 +11,20 @@ Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volum
 - **Regenerar os dados do site:**
   - `python scripts/semanas_5pct.py <pasta> semanas.csv --json site/dados/oportunidades.json` (≈ 10 s);
   - `N_BT=400 AMOSTRAS=amostras.parquet python scripts/previsao_5pct.py backtest <pasta> site/dados/backtest_previsao.json` (≈ 30 min em 4 núcleos; as amostras não estão no repositório);
-  - `python scripts/previsao_5pct.py previsao <pasta> site/dados/previsao.json site/dados/backtest_previsao.json` (≈ 4,5 min).
-- **Testar o site:** `python3 -m http.server 8765 --bind 127.0.0.1 &` e depois `NODE_PATH=$(npm root -g) node scripts/testar_site.js`.
-- **Site publicado:** página privada no claude.ai, https://claude.ai/artifact/9Qc4AepVH5sj6R24hyvNR3 (login `andreborges`). Para atualizar: `python scripts/publicar_artifact.py <saida.html>` e publicar com a ferramenta Artifact nesse URL, com os ficheiros de `site/` (o cabeçalho do script tem a lista). Numa sessão nova, ler primeiro o artifact.
+  - `python scripts/previsao_5pct.py previsao <pasta> site/dados/previsao.json site/dados/backtest_previsao.json` (≈ 4,5 min);
+  - `python scripts/simbolos_site.py` grava `site/dados/simbolos.json`, a lista da Pesquisa. Lê `stocklist.cargas` com `SUPABASE_DB_URL` (só leitura) ou um JSON passado como argumento.
+- **Validar o `site/levy.js` contra o `levy.py`:** `python scripts/validar_levy_ref.py - ref.json AAPL KO TSLA` e depois `node scripts/validar_levy.js ref.json`.
+- **Utilizadores do login:** `andreborges`, `jose.cruz` e `joao.martins`, sem password (lista `UTILIZADORES` no `site/app.js`).
+- **Testar o site:** `python3 -m http.server 8765 --bind 127.0.0.1 &` e depois `NODE_PATH=$(npm root -g) node scripts/testar_site.js`. O teste cobre o login, as 7 páginas, os valores de entrada e saída da CAPR, a pesquisa, o gráfico da previsão da AAPL e o telemóvel.
+- **Site publicado:** página privada no claude.ai, https://claude.ai/artifact/9Qc4AepVH5sj6R24hyvNR3 (login `andreborges`). Para atualizar: `python scripts/publicar_artifact.py <saida.html>` e publicar com a ferramenta Artifact nesse URL, com os ficheiros de `site/` (o cabeçalho do script tem a lista). Numa sessão nova, ler primeiro o artifact. Ficou na versão anterior a 02/12/2026 à tarde: não tem a Pesquisa, as Referências, a previsão contra o real nem a regra de todos os anos. O site de referência é o GitHub Pages.
 - **GitHub Pages:** ativo desde 02/12/2026 em https://andrealmeida6.github.io/StockList/ (publica a pasta raiz do `main`; cada commit no `main` volta a publicar). Para isso, o repositório passou a público por decisão do André, porque no plano gratuito o Pages não funciona em repositórios privados.
 - **Pendentes:**
-  1. Teste fora da amostra das oportunidades sazonais (escolher com 2010–2020 e ver se acertam em 2021–2026).
+  1. Teste fora da amostra das oportunidades sazonais, já com a regra de todos os anos (escolher com 2010–2020 e ver se acertam em 2021–2026).
   2. O workflow diário está em `ci/workflows/precos.yml`, mas o GitHub só corre o que está em `.github/workflows/`. Mover pela interface web do GitHub ou com um token com permissão de workflows.
   3. Atualizar a previsão todos os dias (juntar ao workflow).
-  4. Segurança: Supabase Auth com RLS (plano combinado, por fazer; mexe no Supabase, por isso confirmar com o André antes). O login atual é só uma porta no browser. Com o site público, o nome `andreborges` vê-se no `site/app.js` e os JSON de `site/dados/` abrem-se diretamente.
+  4. Segurança: Supabase Auth com RLS (plano combinado, por fazer; mexe no Supabase, por isso confirmar com o André antes). O login atual é só uma porta no browser. Com o site público, os nomes dos utilizadores veem-se no `site/app.js` e os JSON de `site/dados/` abrem-se diretamente.
+  5. Python: levar para o `levy.py` os 4 pontos de partida extra do Merton que o `levy.js` usa, e uma grelha mais fina ou extrapolação na PIDE do Variance Gamma (ver "Site: pesquisa, previsão contra o real e cálculos").
+  6. Os PDFs dos artigos foram partilhados numa sessão da cloud e não estão no repositório. Para confirmar os números exatos das equações citados no código e na página Referências, juntá-los em `docs/artigos/`.
 
 ## Estado a 01/12/2026
 
@@ -148,7 +153,8 @@ Pergunta: que ações, numa dada semana do ano (segunda a sexta, semana ISO), so
 
 - Entrada: `open` de um dia da semana (segunda a sexta). A semana e o dia de entrada são os mesmos em todos os anos.
 - Acerto: o `high` desse dia e das 4 sessões seguintes chega a `open × 1,05`. A janela pode passar para a semana seguinte.
-- Fica a combinação ação/semana/dia com 100% de acertos nos anos com dados e pelo menos 10 anos. Num ano em que esse dia foi feriado, esse ano não conta.
+- Fica a combinação ação/semana/dia que acertou em **todos os anos do histórico da ação, sem exceções**, com pelo menos 10 anos. Conta cada ano em que esse dia da semana ISO cai entre a primeira cotação e a última entrada com 5 sessões completas. Um ano em que a bolsa esteve fechada nesse dia (Natal, Ano Novo, Sexta-feira Santa, 4 de Julho, Juneteenth, o luto por Carter a 9/1/2025) ou a ação não teve cotação conta como falha. Até 02/12/2026 esses anos não contavam: a AEHL aparecia com "14/14 anos" num histórico de 16,9 anos, com o Natal em 2015 e 2020 a cair na sexta de entrada.
+- Em cada ano o JSON do site guarda também o valor de entrada (`open`), o valor de saída (o `high` máximo das 5 sessões), o dia da saída, o ganho máximo (saída ÷ entrada − 1) e a sessão em que o +5% foi atingido (`colunas_det` no JSON). Os preços são os do Yahoo, ajustados a desdobramentos: nos anos antigos podem ser diferentes do preço negociado na altura (a CAPR aparece a 575 $ em 2010 por causa dos desdobramentos inversos), mas as percentagens não mudam.
 - A ação tem de ter pelo menos 10 anos de histórico, contados da primeira à última cotação (`MIN_HISTORICO`). Sem isto, uma ação cotada de dezembro de 2016 a 2026 contava 11 anos de calendário com menos de 10 anos reais.
 - Fonte: `anos/AAAA.parquet` do Storage (só leitura). Corre em ~10 s; `GANHO`, `SESSOES` e `MIN_ANOS` mudam-se por variável de ambiente.
 
@@ -162,16 +168,28 @@ Resultado a 01/12/2026 (14,8 M linhas, 5 569 ações, 2 976 com pelo menos 10 an
 
 Sem o critério dos 10 anos de histórico eram 80 ações e 103 combinações.
 
+**Com a regra de todos os anos (02/12/2026):** ficam 53 combinações de 41 ações. Saíram 26 combinações que acertavam em todos os anos com cotação, mas tinham anos sem cotação nesse dia; a semana 52 (Natal) saiu toda.
+
+| Mínimo de anos da combinação | Ações | Combinações semana/dia |
+| --- | --- | --- |
+| 10 | 41 | 53 |
+| 12 | 20 | 22 |
+| 15 | 2 | 2 |
+
+Só a CAPR (semana 3, sexta) acertou nos 17 anos de 2010 a 2026; a LIQT (semana 44, quinta) acertou nos 16 anos desde que tem cotação. O JSON foi regenerado com o `semanas_5pct.py` novo só nas 63 ações que já estavam selecionadas, porque a regra nova é mais restrita do que a antiga e a análise é feita ação a ação. Antes disso, com a regra antiga, o script novo reproduziu as 79 combinações e o detalhe de cada ano sem nenhuma diferença.
+
 ### Site (GitHub Pages)
 
 `index.html` na raiz e `site/` (`estilo.css`, `app.js`, `dados/oportunidades.json`). O layout (cabeçalho, hero, cartões, calendário e navegação de telemóvel) foi copiado e adaptado do `global.css` do ON, com cores e marca próprias; o ON não foi alterado.
 
 - **Início:** indicadores, próximas oportunidades e calendário. Cada dia do calendário mostra as ações cuja semana ISO e dia de entrada coincidem com esse dia (pontos por número de anos: 10–11, 12–14, 15+).
-- **Oportunidades:** as 79 combinações, com pesquisa, filtro por dia de entrada e ordenação.
-- **Ação (`#/acao/XXX`):** cada combinação com o ganho máximo e a sessão do +5% em cada ano.
+- **Pesquisa:** as 5 569 ações com histórico, por símbolo, nome ou indústria (ver a secção "Site: pesquisa, previsão contra o real e cálculos").
+- **Oportunidades:** as 53 combinações (antes 79), com pesquisa, filtro por dia de entrada e ordenação. A coluna "Anos" mostra anos com acerto / anos do histórico.
+- **Ação (`#acao-XXX`):** qualquer ação da Pesquisa. Mostra a série de preços, a previsão contra o real e os cálculos, e cada combinação sazonal com o valor de entrada, o valor de saída, o dia da saída, o ganho máximo e a sessão do +5% em cada ano.
+- **Referências:** os artigos e livros usados, com DOI e onde entram no StockList.
 - **Método:** critérios e cuidados.
 - **Atualizar os dados:** `python scripts/semanas_5pct.py - semanas_5pct.csv --json site/dados/oportunidades.json` (descarrega os `anos/` do Storage público) e fazer commit do JSON.
-- **Login (provisório, 02/12/2026):** página de entrada com o layout do `.ps-ent` do ON. Entra quem escrever `andreborges` (sem password); a sessão fica no `localStorage` e o botão "Sair" apaga-a. É só uma porta no browser: o `site/dados/oportunidades.json` continua acessível a quem souber o link. Com o repositório público, o nome também se vê no `site/app.js`.
+- **Login (provisório, 02/12/2026):** página de entrada com o layout do `.ps-ent` do ON. Entra quem escrever `andreborges`, `jose.cruz` ou `joao.martins` (sem password); a sessão fica no `localStorage` e o botão "Sair" apaga-a. A página de entrada já não descreve só as oportunidades sazonais, porque o portal vai ser mais do que isso. É só uma porta no browser: o `site/dados/oportunidades.json` continua acessível a quem souber o link. Com o repositório público, os nomes também se veem no `site/app.js`.
 - **Próximo passo de segurança (combinado, por fazer):** Supabase Auth no CCP com o utilizador do André, tabela `stocklist.acessos`, oportunidades em tabelas do `stocklist` com RLS só para quem está em `acessos`, fim das políticas "leitura publica", bucket `stocklist` privado (parte o link público do Power BI aos `anos/`) e `precos.py`/`semanas_5pct.py` a ler o Storage com a chave secreta. No painel: criar o utilizador, desligar novos registos e expor o schema `stocklist` na API.
 - **Publicar:** GitHub Pages ativo desde 02/12/2026 em https://andrealmeida6.github.io/StockList/ (Settings → Pages → Deploy from a branch, `main`, pasta `/ (root)`; o `.nojekyll` serve os ficheiros tal como estão). Testado nesse dia com Chromium headless: entrada, início, oportunidades, previsão e método, sem erros na consola. Continua também a página privada no claude.ai.
 
@@ -179,7 +197,7 @@ Cuidados: são quase todas small caps muito voláteis, e testar ~5 600 ações �
 
 ## Previsão: +5% em até 10 sessões com um modelo de Lévy (scripts/levy.py, scripts/previsao_5pct.py)
 
-Aplicação do artigo de J. Cruz e D. Ševčovič, "On solutions of a partial integro-differential equation in Bessel potential spaces with applications in option pricing models" (2022): os preços seguem um processo de Lévy (difusão com saltos) e as quantidades de interesse resolvem uma PIDE.
+Aplicação do artigo de J. Cruz e D. Ševčovič, "On solutions of a partial integro-differential equation in Bessel potential spaces with applications in option pricing models" (Japan J. Indust. Appl. Math. 37, 697–721, 2020, doi:10.1007/s13160-020-00414-2; os comentários diziam 2022 por engano, corrigido a 02/12/2026): os preços seguem um processo de Lévy (difusão com saltos) e as quantidades de interesse resolvem uma PIDE.
 
 - **Modelo:** Merton (eq. 5 do artigo: saltos normais com intensidade λ), calibrado por máxima verosimilhança nos últimos 250 retornos diários de cada ação.
 - **PIDE:** a do artigo, com o esquema de Cruz & Ševčovič (2018): difusão implícita, integral explícito. Com uma barreira em ln(1,05), a solução é a probabilidade de o máximo tocar fecho × 1,05 até cada sessão (1 a 10). Medida neutra ao risco, como no artigo.
@@ -225,6 +243,45 @@ O artigo junta ao modelo com saltos o efeito de um investidor grande cujas orden
   - a probabilidade mostrada continua calibrada (Brier 0,2158 da média de Merton e VG).
 - **Previsão a 01/12/2026:** das 17 ações com p ≥ 80% em 10 sessões, 15 negoceiam menos de 1 M$ por dia.
 - **Limites:** o impacto do modelo é permanente e linear; na prática parte é temporária e cresce menos do que proporcionalmente, por isso para ordens pequenas em ações pouco líquidas o impacto real pode ser maior do que o estimado. O Corwin–Schultz tende a sobrestimar o spread nas ações muito voláteis.
+
+## Site: pesquisa, previsão contra o real e cálculos (site/levy.js)
+
+Pedido do André (02/12/2026): pesquisar rapidamente a série de qualquer ação, uma página de referências, um gráfico da previsão contra o real e os cálculos explícitos para os validar.
+
+- **Pesquisa:** `site/dados/simbolos.json` (5 569 ações, 155 KB comprimido), gerado pelo `scripts/simbolos_site.py` a partir do AllSTK e das cargas com estado OK. Ordena por símbolo exato, prefixo, nome e market cap; Enter abre a primeira.
+- **Série:** o browser lê `acoes/<T>.parquet` do Storage público (o bucket tem CORS aberto) com hyparquet 1.34.0 e fzstd 0.1.1, guardados em `site/vendor/` com as licenças MIT. Tem intervalos de 1M a Máx, escala linear ou log, CSV e os últimos 30 dias em tabela.
+- **Previsão contra o real:** escolhe-se a data de origem (por omissão, 10 sessões antes do fim). O `site/levy.js` calibra Merton e Variance Gamma nos 250 retornos até essa data e desenha a mediana e as bandas de 50% e 90% de S(t+k), para k até 10, 20 ou 60 sessões, contra o fecho real. O modelo pode ser a média dos dois (mistura das CDF) ou cada um sozinho. A medida pode ser neutra ao risco (r = 0, como no artigo, com E[S] = S0 e por isso a mediana quase plana) ou a deriva histórica (MLE). Tudo corre num Web Worker; sem Worker, corre na página.
+- **Cálculos:** 7 secções com as fórmulas (KaTeX) e os números de cada passo:
+  1. dados e retornos;
+  2. estatística descritiva;
+  3. verosimilhança e parâmetros;
+  4. deriva neutra ao risco;
+  5. distribuição a k sessões e PIT do real;
+  6. PIDE da barreira +5% com os mesmos parâmetros do `levy.py`;
+  7. Monte Carlo, com o Merton exato e uma ponte browniana, e o VG por diferença de Gamas, com limites inferior e superior.
+
+  Há JSON e CSV para validar fora do site.
+- **Referências:** 21 entradas com DOI e, em cada uma, onde é usada no StockList. Os PDFs partilhados com a sessão da cloud não estão no repositório: as referências vêm dos comentários do código e foram confirmadas online, com os DOI todos verificados.
+- **`site/levy.js`:** tradução do `levy.py` em JavaScript.
+  - Verosimilhança do Merton: mistura de Poisson truncada em k = 6.
+  - Verosimilhança do VG: densidade com K_ν por trapézios na representação integral (DLMF 10.32.9).
+  - Otimização: Nelder–Mead com reinícios e com as mesmas transformações e limites do Python, e mais 4 pontos de partida no Merton para saltos grandes e raros.
+  - CDF do VG por quadratura em ln G.
+  - PIDE: IMEX no Merton e totalmente implícita no VG, com h ≈ 0,004 e Δt = 0,05, como no Python.
+  - Monte Carlo com xoshiro128** e Gamas de Marsaglia–Tsang.
+- **Validação (02/12/2026, 40 ações, `scripts/validar_levy_ref.py` + `scripts/validar_levy.js`):**
+  - a função objetivo coincide (|Δ ln L| < 1e−9);
+  - com os mesmos parâmetros, a PIDE coincide até 1e−13 e a CDF do VG até 3e−13 (contra `scipy.quad`);
+  - na calibração, o JS chega a uma verosimilhança igual ou maior em todas as ações. O L-BFGS-B do Python às vezes para antes do máximo: MTRI no VG (5,28 em ln L), BEN e ATLC no Merton (≈ 1,1);
+  - no site, com a origem no último dia, a média da PIDE bate com o `previsao.json` a 4 casas (AAPL, sessões 1 a 10).
+- **Achado: a PIDE do Variance Gamma sobrestima a probabilidade em ≈ 1 a 1,6 p.p. com a grelha h = 0,004.** Converge ao refinar a grelha:
+
+  | Ação | h | h/2 | h/4 | Monte Carlo |
+  | --- | --- | --- | --- | --- |
+  | KO | 0,1813 | 0,1780 | 0,1759 | ≈ 0,173 a 0,177 |
+  | AAPL | 0,2713 | 0,2662 | 0,2631 | ≈ 0,258 |
+
+  A PIDE do Merton está certa. O backtest do Brier foi feito com estes valores, por isso a calibração medida já inclui o viés. Melhorar no Python com uma grelha mais fina ou com extrapolação (pendente 5).
 
 ## Riscos
 
