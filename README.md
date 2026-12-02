@@ -2,6 +2,8 @@
 
 Lista das ações ativas nas bolsas dos EUA e histórico diário dos preços desde 2010, atualizado sozinho todos os dias úteis.
 
+**Site:** https://andrealmeida6.github.io/StockList/ (GitHub Pages, a partir do `main`)
+
 | Ficheiro | O que é |
 | --- | --- |
 | [AllSTK.xlsx](AllSTK.xlsx) | 5 570 ações ativas (Symbol, Company Name, Industry, Market Cap, Exchange), atualizado a 01/12/2026 |

@@ -4,7 +4,7 @@ Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volum
 
 ## Continuar noutra sessão (estado a 02/12/2026)
 
-- **Código:** tudo no GitHub, no branch `claude/gifted-dirac-ywo6kd`. O `main` ainda não tem as análises nem o site.
+- **Código:** tudo no `main`. O branch `claude/gifted-dirac-ywo6kd` foi juntado a 02/12/2026.
 - **Instalar:** `pip install -r scripts/requirements.txt` (numpy, pandas, pyarrow, scipy, requests, openpyxl, psycopg).
 - **Rede:** as análises leem o Storage público em `liaaiosykesmmfrvausv.supabase.co`. Na cloud do Claude Code, usar o ambiente "StockList e GAMES", que permite esse host.
 - **Dados para as análises:** `python scripts/baixar_anos.py <pasta>` descarrega `anos/2010.parquet` a `anos/2026.parquet` (≈ 170 MB).
@@ -14,13 +14,12 @@ Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volum
   - `python scripts/previsao_5pct.py previsao <pasta> site/dados/previsao.json site/dados/backtest_previsao.json` (≈ 4,5 min).
 - **Testar o site:** `python3 -m http.server 8765 --bind 127.0.0.1 &` e depois `NODE_PATH=$(npm root -g) node scripts/testar_site.js`.
 - **Site publicado:** página privada no claude.ai, https://claude.ai/artifact/9Qc4AepVH5sj6R24hyvNR3 (login `andreborges`). Para atualizar: `python scripts/publicar_artifact.py <saida.html>` e publicar com a ferramenta Artifact nesse URL, com os ficheiros de `site/` (o cabeçalho do script tem a lista). Numa sessão nova, ler primeiro o artifact.
-- **GitHub Pages:** não está ativo. O repositório é privado e o Pages exige um plano pago.
+- **GitHub Pages:** ativo desde 02/12/2026 em https://andrealmeida6.github.io/StockList/ (publica a pasta raiz do `main`; cada commit no `main` volta a publicar). Para isso, o repositório passou a público por decisão do André, porque no plano gratuito o Pages não funciona em repositórios privados.
 - **Pendentes:**
   1. Teste fora da amostra das oportunidades sazonais (escolher com 2010–2020 e ver se acertam em 2021–2026).
   2. O workflow diário está em `ci/workflows/precos.yml`, mas o GitHub só corre o que está em `.github/workflows/`. Mover pela interface web do GitHub ou com um token com permissão de workflows.
   3. Atualizar a previsão todos os dias (juntar ao workflow).
-  4. Segurança: Supabase Auth com RLS (plano combinado, por fazer). O login atual é só uma porta no browser.
-  5. Juntar o branch ao `main`.
+  4. Segurança: Supabase Auth com RLS (plano combinado, por fazer; mexe no Supabase, por isso confirmar com o André antes). O login atual é só uma porta no browser. Com o site público, o nome `andreborges` vê-se no `site/app.js` e os JSON de `site/dados/` abrem-se diretamente.
 
 ## Estado a 01/12/2026
 
@@ -172,9 +171,9 @@ Sem o critério dos 10 anos de histórico eram 80 ações e 103 combinações.
 - **Ação (`#/acao/XXX`):** cada combinação com o ganho máximo e a sessão do +5% em cada ano.
 - **Método:** critérios e cuidados.
 - **Atualizar os dados:** `python scripts/semanas_5pct.py - semanas_5pct.csv --json site/dados/oportunidades.json` (descarrega os `anos/` do Storage público) e fazer commit do JSON.
-- **Login (provisório, 02/12/2026):** página de entrada com o layout do `.ps-ent` do ON. Entra quem escrever `andreborges` (sem password); a sessão fica no `localStorage` e o botão "Sair" apaga-a. É só uma porta no browser: o `site/dados/oportunidades.json` continua acessível a quem souber o link.
+- **Login (provisório, 02/12/2026):** página de entrada com o layout do `.ps-ent` do ON. Entra quem escrever `andreborges` (sem password); a sessão fica no `localStorage` e o botão "Sair" apaga-a. É só uma porta no browser: o `site/dados/oportunidades.json` continua acessível a quem souber o link. Com o repositório público, o nome também se vê no `site/app.js`.
 - **Próximo passo de segurança (combinado, por fazer):** Supabase Auth no CCP com o utilizador do André, tabela `stocklist.acessos`, oportunidades em tabelas do `stocklist` com RLS só para quem está em `acessos`, fim das políticas "leitura publica", bucket `stocklist` privado (parte o link público do Power BI aos `anos/`) e `precos.py`/`semanas_5pct.py` a ler o Storage com a chave secreta. No painel: criar o utilizador, desligar novos registos e expor o schema `stocklist` na API.
-- **Publicar:** o repositório é privado, por isso o GitHub Pages só funciona com um plano pago (Settings → Pages → Deploy from a branch, pasta `/ (root)`; o `.nojekyll` serve os ficheiros tal como estão). Entretanto está publicado como página privada no claude.ai.
+- **Publicar:** GitHub Pages ativo desde 02/12/2026 em https://andrealmeida6.github.io/StockList/ (Settings → Pages → Deploy from a branch, `main`, pasta `/ (root)`; o `.nojekyll` serve os ficheiros tal como estão). Testado nesse dia com Chromium headless: entrada, início, oportunidades, previsão e método, sem erros na consola. Continua também a página privada no claude.ai.
 
 Cuidados: são quase todas small caps muito voláteis, e testar ~5 600 ações × 260 combinações dá acertos por acaso. A semana 52 aparece muito (fim de ano com pouca liquidez). Antes de usar, confirmar com uma validação fora da amostra (por exemplo, escolher com 2010–2020 e ver 2021–2026).
 
@@ -232,7 +231,8 @@ O artigo junta ao modelo com saltos o efeito de um investidor grande cujas orden
 - O Yahoo pode passar a limitar os IPs do GitHub Actions. Hoje aceita: 5 569 de 5 570 OK.
 - Os dados do Yahoo são para uso pessoal. Com o bucket público, quem tiver o link consegue descarregá-los.
 - **Secrets e colaboradores:** os secrets do Actions (`SUPABASE_DB_URL`, `SUPABASE_SECRET_KEY`) dão acesso total ao projeto CCP, incluindo o SABI e o BASE. Qualquer colaborador com escrita neste repositório consegue lê-los através de um workflow.
-- **Minutos do Actions:** com o repositório privado, o GitHub Free dá 2 000 minutos por mês. A atualização diária usa ~33 min × ~22 dias úteis ≈ 730 min.
+- **Repositório público (desde 02/12/2026, para o GitHub Pages):** o código, o `AllSTK.xlsx`, o `powerbi/stk_v2.pbix` e os docs ficam visíveis para qualquer pessoa. Os secrets do Actions não ficam expostos, e os forks não os recebem.
+- **Minutos do Actions:** com o repositório público, são ilimitados. A atualização diária usa ~33 min por dia útil.
 
 ## Próximos passos
 
