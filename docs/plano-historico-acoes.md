@@ -168,7 +168,18 @@ Aplicação do artigo de J. Cruz e D. Ševčovič, "On solutions of a partial in
 - **Backtest (01/12/2026):** 25 608 previsões em datas passadas de 398 ações (2011–2026), cada uma só com dados até essa data. Taxa real 46,8%, prevista 45,5%. Brier: modelo do artigo 0,2163; frequência histórica da ação 0,2210; Black-Scholes sem saltos 0,2222; taxa média 0,2490. Calibração por decis entre 1 e 3 p.p. da diagonal.
 - **Previsão a 01/12/2026:** 5 037 ações com 250+ dias; 3 156 com p ≥ 50% e 47 com p ≥ 80% em 10 sessões. Quase todas as do topo são ações de poucos dólares e muito voláteis.
 - **Limite:** a probabilidade vem da volatilidade e dos saltos; não é uma previsão de direção. As mais prováveis de tocar +5% também são as mais prováveis de tocar −5%.
-- **Atualizar:** `python scripts/previsao_5pct.py backtest <pasta anos/> site/dados/backtest_previsao.json` (≈ 10 min em 4 núcleos) e `python scripts/previsao_5pct.py previsao <pasta anos/> site/dados/previsao.json site/dados/backtest_previsao.json` (≈ 2 min).
+- **Atualizar:** `python scripts/previsao_5pct.py backtest <pasta anos/> site/dados/backtest_previsao.json` (≈ 20 min em 4 núcleos, com os dois modelos) e `python scripts/previsao_5pct.py previsao <pasta anos/> site/dados/previsao.json site/dados/backtest_previsao.json` (≈ 4 min).
+
+### Variance Gamma e carteira (capítulo de Cruz, Grossinho, Ševčovič e Udeani, 2022)
+
+Aplicação de "Linear and Nonlinear Partial Integro-Differential Equations arising from Finance" (arXiv 2207.11568):
+
+- **Secção 3.2, Variance Gamma:** segundo modelo de Lévy, só com saltos e de atividade infinita (medida admissível com α = 1). Calibração por máxima verosimilhança com a densidade em Bessel K (κ limitado a [0,02; 1,5], porque com κ > 2 a densidade é infinita no centro e os retornos nulos das ações pouco líquidas tornavam a verosimilhança ilimitada). Deriva neutra ao risco c = (1/κ) ln(1 − θκ − σ²κ/2), a eq. 17 do capítulo.
+- **PIDE do Variance Gamma:** os saltos abaixo de h/2 entram como difusão (variância ∫ z² ν); os restantes num integral **implícito** (a intensidade total é enorme, o esquema explícito do Merton ficava instável), com pesos que preservam a variância de cada célula da grelha. Validado contra Monte Carlo por subordinação Gama (≈ 1 p.p.), converge ao refinar a grelha e tende para o Black-Scholes quando κ → 0.
+- **Backtest (02/12/2026, as mesmas 25 608 previsões):** Brier Merton 0,2163, VG 0,2163, melhor AIC por ação 0,2164, **média dos dois 0,2159** (a melhor, por pouco). O VG ajusta melhor (AIC) em 54% dos casos. A previsão diária passou a usar a média (`MODELO=media`).
+- **Estratégia "compra no fecho, vende a +5% ou ao fim de 10 sessões":** retorno médio ≈ 0 em todos os decis da probabilidade (+0,04% por operação no total; −0,42% no decil mais alto). A mediana é +5% nos decis altos, mas as perdas quando não toca compensam. É o que a teoria prevê num mercado sem arbitragem.
+- **Secção 7, carteira (Markowitz/HJB):** não aplicada. O problema α(φ) = min −μᵀθ + φ/2 θᵀΣθ precisa de retornos esperados μ; o backtest mostra μ ≈ 0 para estas operações, por isso a otimização só minimizaria a variância e não acrescenta nada à pergunta do +5%. Fica para quando houver um sinal com retorno esperado positivo.
+- **Secção 6, efeitos de um grande investidor (ρ):** não aplicada; seria relevante para estimar o impacto de comprar ações pouco líquidas, mas precisa de dados de volume e de uma estratégia de cobertura que o StockList não tem.
 
 ## Riscos
 

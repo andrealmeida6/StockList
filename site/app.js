@@ -225,12 +225,14 @@
   var cartaoPrevisao = function (x) {
     return '<section class="ps-card ps-mt"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Previsão: +' + Math.round(PV.alvo * 100) + '% em até ' + PV.horizonte + ' sessões</h2>' +
       '<div class="ps-sp"><span class="ps-chip ' + corP(x.p[PV.horizonte - 1]) + '">' + pp(x.p[PV.horizonte - 1]) + ' em ' + PV.horizonte + ' sessões</span><span class="ps-chip">' + pp(x.p[4]) + ' em 5</span></div></div>' +
-      '<div class="ps-grid2"><div class="ps-card-body">' + curva(x.p) + '<p class="ps-mut ps-small">Probabilidade de o máximo do dia chegar a ' + preco(x.alvo) + ' $ (fecho de ' + e(fmt(deStr(PV.data))) + ' + ' + Math.round(PV.alvo * 100) + '%) até cada sessão, pelo modelo de Lévy (Merton) calibrado nos últimos ' + PV.janela + ' dias.</p></div>' +
+      '<div class="ps-grid2"><div class="ps-card-body">' + curva(x.p) + '<p class="ps-mut ps-small">Probabilidade de o máximo do dia chegar a ' + preco(x.alvo) + ' $ (fecho de ' + e(fmt(deStr(PV.data))) + ' + ' + Math.round(PV.alvo * 100) + '%) até cada sessão, pela média dos modelos de Lévy de Merton e Variance Gamma, calibrados nos últimos ' + PV.janela + ' dias.</p></div>' +
       '<div class="ps-card-body"><div class="ps-kpis k2">' +
         '<div class="ps-kpi"><span>Fecho</span><b>' + preco(x.fecho) + ' $</b><small>alvo ' + preco(x.alvo) + ' $</small></div>' +
         '<div class="ps-kpi"><span>Frequência no último ano</span><b>' + pp(x.emp) + '</b><small>janelas de ' + PV.horizonte + ' sessões com +' + Math.round(PV.alvo * 100) + '%</small></div>' +
         '<div class="ps-kpi"><span>Volatilidade (difusão)</span><b>' + pp(x.vol) + '</b><small>anualizada</small></div>' +
-        '<div class="ps-kpi"><span>Saltos</span><b>' + String(x.saltos_ano).replace('.', ',') + '<small> / ano</small></b><small>média ' + pct(x.salto_medio) + ', desvio ' + pct(x.salto_sd).replace('+', '') + '</small></div>' +
+        '<div class="ps-kpi"><span>Saltos (Merton)</span><b>' + String(x.saltos_ano).replace('.', ',') + '<small> / ano</small></b><small>média ' + pct(x.salto_medio) + ', desvio ' + pct(x.salto_sd).replace('+', '') + '</small></div>' +
+        (x.pm != null ? '<div class="ps-kpi"><span>Merton / Variance Gamma</span><b>' + pp(x.pm) + ' / ' + pp(x.pv) + '</b><small>' + (x.vg_melhor ? 'o VG ajusta melhor' : 'o Merton ajusta melhor') + ' (AIC); mostra-se a média</small></div>' +
+          '<div class="ps-kpi"><span>Variance Gamma</span><b>κ ' + String(x.vg.kappa).replace('.', ',') + '</b><small>θ ' + pct(x.vg.theta, 2) + ' por dia, σ ' + pp(x.vg.sigma) + ' ao ano</small></div>' : '') +
       '</div></div></div></section>';
   };
 
@@ -300,21 +302,25 @@
     if (!PV) return '<div class="ps-pag"><div class="ps-card ps-vazio">A previsão ainda não está disponível.</div></div>';
     var k = PV.horizonte - 1, ps = PV.acoes.map(function (x) { return x.p[k]; }), bt = PV.backtest;
     var n50 = ps.filter(function (v) { return v >= 0.5; }).length, n80 = ps.filter(function (v) { return v >= 0.8; }).length;
-    var mods = bt ? ['rn', 'bs', 'emp', 'const'].map(function (c) { return [c, bt.modelos[c]]; }) : [];
+    var mods = bt ? ['media', 'rn', 'vg', 'aic', 'bs', 'emp', 'const'].filter(function (c) { return bt.modelos[c]; }).map(function (c) { return [c, bt.modelos[c]]; }) : [];
     var opMin = [0, 30, 50, 70, 80].map(function (v) { return '<option value="' + v + '"' + (String(v) === U.pmin ? ' selected' : '') + '>' + (v ? 'Pelo menos ' + v + '%' : 'Qualquer probabilidade') + '</option>'; }).join('');
     var opOrd = [['p10', 'Maior prob. em ' + PV.horizonte + ' sessões'], ['p5', 'Maior prob. em 5 sessões'], ['emp', 'Maior frequência no último ano'], ['vol', 'Menor volatilidade']]
       .map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === U.pord ? ' selected' : '') + '>Ordenar: ' + x[1] + '</option>'; }).join('');
     return '<div class="ps-pag"><header class="ps-pag-head"><h1>Previsão</h1>' +
-      '<p>Probabilidade de cada ação chegar a +' + Math.round(PV.alvo * 100) + '% sobre o fecho de ' + e(fmt(deStr(PV.data))) + ' em até ' + PV.horizonte + ' sessões, com o modelo de Lévy de Merton (difusão com saltos) do artigo de Cruz e Ševčovič, calibrado ação a ação.</p></header>' +
+      '<p>Probabilidade de cada ação chegar a +' + Math.round(PV.alvo * 100) + '% sobre o fecho de ' + e(fmt(deStr(PV.data))) + ' em até ' + PV.horizonte + ' sessões, com dois modelos de Lévy, Merton (difusão com saltos) e Variance Gamma (só saltos, de atividade infinita), dos trabalhos de Cruz, Grossinho, Ševčovič e Udeani, calibrados ação a ação. Mostra-se a média dos dois.</p></header>' +
       '<div class="ps-kpis"><div class="ps-kpi"><span>Ações analisadas</span><b>' + num(PV.acoes.length) + '</b><small>com pelo menos ' + PV.janela + ' dias de cotações</small></div>' +
         '<div class="ps-kpi"><span>Com 50% ou mais</span><b>' + num(n50) + '</b><small>em ' + PV.horizonte + ' sessões</small></div>' +
         '<div class="ps-kpi"><span>Com 80% ou mais</span><b>' + num(n80) + '</b><small>em ' + PV.horizonte + ' sessões</small></div>' +
-        (bt ? '<div class="ps-kpi"><span>Acerto no backtest</span><b>' + pp(bt.taxa_real) + '</b><small>real, contra ' + pp(bt.modelos.rn.media) + ' previsto</small></div>' : '') + '</div>' +
+        (bt ? '<div class="ps-kpi"><span>Acerto no backtest</span><b>' + pp(bt.taxa_real) + '</b><small>real, contra ' + pp((bt.modelos.media || bt.modelos.rn).media) + ' previsto</small></div>' : '') + '</div>' +
       (bt ? '<section class="ps-card ps-mt"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Fiabilidade do modelo</h2><span class="ps-mut ps-small">' + num(bt.amostras) + ' previsões passadas de ' + num(bt.acoes) + ' ações, 2011–2026</span></div>' +
         '<div class="ps-grid2"><div class="ps-card-body">' + calibracao(bt.calibracao) + '<p class="ps-mut ps-small">Cada ponto junta 10% das previsões: quanto mais perto da diagonal, mais a probabilidade prevista bate com o que aconteceu.</p></div>' +
         '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Modelo</th><th class="dir">Brier</th><th class="dir">Média prevista</th></tr></thead><tbody>' +
         mods.map(function (m) { return '<tr><td data-l="Modelo">' + e(m[1].nome) + '</td><td data-l="Brier" class="dir">' + m[1].brier.toFixed(4).replace('.', ',') + '</td><td data-l="Média prevista" class="dir">' + pp(m[1].media) + '</td></tr>'; }).join('') +
         '</tbody></table><p class="ps-mut ps-small" style="padding:8px 4px 0">Brier: erro quadrático médio entre a probabilidade e o resultado (0 ou 1). Menor é melhor.</p></div></div></section>' : '') +
+      (bt && bt.estrategia ? '<section class="ps-card ps-mt"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>Probabilidade não é lucro</h2><span class="ps-mut ps-small">compra no fecho, vende a +' + Math.round(PV.alvo * 100) + '% ou ao fim de ' + PV.horizonte + ' sessões</span></div>' +
+        '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Decil</th><th class="dir">Prob. prevista</th><th class="dir">Tocou +' + Math.round(PV.alvo * 100) + '%</th><th class="dir">Retorno médio</th><th class="dir">Retorno mediano</th></tr></thead><tbody>' +
+        bt.estrategia.map(function (x, i) { return '<tr><td data-l="Decil">' + (i + 1) + 'º</td><td data-l="Prob. prevista" class="dir">' + pp(x.previsto) + '</td><td data-l="Tocou" class="dir">' + pp(x.toque) + '</td><td data-l="Retorno médio" class="dir">' + pct(x.ret_medio, 2) + '</td><td data-l="Retorno mediano" class="dir">' + pct(x.ret_mediano, 2) + '</td></tr>'; }).join('') +
+        '</tbody></table><p class="ps-mut ps-small" style="padding:8px 4px 0">Nas ações com probabilidade alta o alvo é tocado muitas vezes (mediana +' + Math.round(PV.alvo * 100) + '%), mas as vezes em que não toca caem o suficiente para o retorno médio ficar perto de zero (' + pct(bt.ret_medio, 2) + ' por operação em todo o backtest). É o que a teoria prevê: num mercado sem arbitragem, vender num alvo não cria valor esperado.</p></div></section>' : '') +
       '<section class="ps-card ps-mt"><div class="ps-filtros"><input class="ps-in" id="ps-pq" type="search" placeholder="Pesquisar ação, empresa ou indústria" aria-label="Pesquisar" data-f="pq" value="' + e(U.pq) + '">' +
       '<select class="ps-sel" id="ps-ppreco" data-f="ppreco" aria-label="Preço mínimo">' + [['0', 'Qualquer preço'], ['1', 'Preço ≥ 1 $'], ['5', 'Preço ≥ 5 $'], ['20', 'Preço ≥ 20 $']].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === U.ppreco ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>' +
       '<select class="ps-sel" id="ps-pmin" data-f="pmin" aria-label="Probabilidade mínima">' + opMin + '</select><select class="ps-sel" id="ps-pord" data-f="pord" aria-label="Ordenar">' + opOrd + '</select></div>' +
@@ -336,9 +342,11 @@
       '<h2>Dados</h2><p>Preços diários do Yahoo Finance desde 2010 para as ' + num(D.resumo.acoes_total) + ' ações ativas dos EUA do AllSTK.xlsx, guardados em Parquet no Supabase. ' +
       'Atualizado a ' + e(fmt(deStr(D.gerado))) + ' com cotações até ' + e(fmt(deStr(D.dados_ate))) + '. Os preços (open e high) estão ajustados a desdobramentos, não a dividendos.</p>' +
       (PV ? '<h2>Previsão (modelo de Lévy)</h2><p>Segue o artigo de J. Cruz e D. Ševčovič sobre equações integro-diferenciais (PIDE) com processos de Lévy. Para cada ação:</p><ul>' +
-        '<li>calibra-se por máxima verosimilhança o modelo de Merton (difusão com saltos normais, medida de Lévy admissível) nos últimos ' + PV.janela + ' retornos diários;</li>' +
+        '<li>calibram-se por máxima verosimilhança, nos últimos ' + PV.janela + ' retornos diários, dois modelos de Lévy: Merton (difusão com saltos normais) e Variance Gamma (só saltos, de atividade infinita, secção 3.2 de Cruz, Grossinho, Ševčovič e Udeani, 2022), ambos com medidas de Lévy admissíveis;</li>' +
         '<li>resolve-se a PIDE do artigo com o esquema de diferenças finitas (difusão implícita, integral explícito), com uma barreira em +' + Math.round(PV.alvo * 100) + '%: a solução é a probabilidade de o preço tocar o alvo até cada sessão, em medida neutra ao risco, como no artigo;</li>' +
-        '<li>o solver foi validado contra a fórmula fechada sem saltos, a fórmula de Merton para puts europeias e Monte Carlo com saltos;</li>' +
+        '<li>no Variance Gamma os saltos pequenos (abaixo do passo da grelha) entram como difusão e os restantes num integral implícito, com pesos que preservam a variância de cada célula;</li>' +
+        '<li>o solver foi validado contra a fórmula fechada sem saltos, a fórmula de Merton para puts europeias e Monte Carlo com saltos (Merton) e por subordinação Gama (Variance Gamma);</li>' +
+        '<li>a probabilidade mostrada é a média dos dois modelos, a melhor no backtest;</li>' +
         '<li>o backtest refaz a previsão em datas passadas, só com dados até essa data, e compara com o que aconteceu.</li></ul>' : '') +
       '<h2>Cuidados</h2><div class="ps-aviso">Isto é uma análise estatística do passado, não uma recomendação de investimento.</div><ul>' +
       '<li>Quase todas são small caps muito voláteis, em que +5% numa semana é frequente; o máximo do dia pode não ser executável.</li>' +

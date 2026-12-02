@@ -19,7 +19,7 @@ atividade admissível com μ > 0. Unidades: tempo em dias de negociação.
 import math
 
 import numpy as np
-from scipy.linalg import solve_banded
+from scipy.linalg import lu_factor, lu_solve, solve_banded
 from scipy.optimize import minimize
 from scipy.special import gammaln
 from scipy.stats import norm
@@ -166,3 +166,145 @@ def put_merton_fechada(S, K, T, r, sigma, lam, m, d, kmax=60):
         bs = K * math.exp(-rk * T) * norm.cdf(-d2) - S * norm.cdf(-d1)
         tot += math.exp(-lp * T + k * math.log(lp * T) - math.lgamma(k + 1)) * bs
     return tot
+
+
+# ---------------------------------------------------------------- Variance Gamma (Cruz, Grossinho, Ševčovič, Udeani 2022, secção 3.2.2)
+#
+# X_t = c t + θ G_t + σ W(G_t), com G um processo Gama de média t e variância κ t (tempo em dias).
+# Processo de atividade infinita e variação finita, sem parte difusiva. Medida de Lévy:
+#     ν(z) = e^{A z − B |z|} / (κ |z|),   A = θ/σ²,   B = √(θ² + 2σ²/κ) / σ².
+# Admissível com α = 1, μ = 0, D± = A ± B (Observação 2 do capítulo).
+
+def _logdens_vg(r, c, s, th, k):
+    from scipy.special import kve
+    x = r - c
+    ordem = 1.0 / k - 0.5
+    g = math.sqrt(th * th + 2 * s * s / k)
+    ax = np.maximum(np.abs(x), 1e-10)
+    y = ax * g / (s * s)
+    return (math.log(2.0) + th * x / (s * s) - (math.log(k) / k + 0.5 * math.log(2 * math.pi) + math.log(s) + math.lgamma(1 / k))
+            + ordem * (np.log(ax) - math.log(g)) + np.log(np.maximum(kve(ordem, y), 1e-300)) - y)
+
+
+def calibrar_vg(r):
+    """Parâmetros diários do Variance Gamma (c, sigma, theta, kappa) por máxima verosimilhança.
+
+    kappa limitado a [0,02; 1,5]: acima de 2 a densidade é infinita no centro e os muitos
+    retornos nulos das ações pouco líquidas tornariam a verosimilhança ilimitada."""
+    r = np.asarray(r, float)
+    r = r[np.isfinite(r)]
+    med = float(np.median(r))
+    s0 = max(float(np.std(r)), 1e-3)
+
+    def desembrulhar(t):
+        return t[0], math.exp(t[1]), t[2], 0.02 + 1.48 / (1 + math.exp(-t[3]))
+
+    def nll(t):
+        c, s, th, k = desembrulhar(t)
+        v = -float(np.sum(_logdens_vg(r, c, s, th, k)))
+        return v if math.isfinite(v) else 1e12
+
+    melhor = None
+    for k0 in (0.2, 0.8):
+        t0 = [med, math.log(s0), 0.0, math.log((k0 - 0.02) / (1.5 - k0))]
+        try:
+            res = minimize(nll, t0, method="L-BFGS-B",
+                           bounds=[(-0.05, 0.05), (math.log(1e-4), math.log(0.5)), (-0.3, 0.3), (-8, 8)])
+        except (ValueError, FloatingPointError):
+            continue
+        if melhor is None or res.fun < melhor.fun:
+            melhor = res
+    c, s, th, k = desembrulhar(melhor.x)
+    return {"c": c, "sigma": s, "theta": th, "kappa": k, "nll": float(melhor.fun), "n": int(len(r))}
+
+
+def deriva_vg(p, modo="rn", r=0.0):
+    """'rn': c = r + (1/κ) ln(1 − θκ − σ²κ/2), para e^{X} ser martingala (o γ do capítulo, eq. 17).
+    'mle': a deriva estimada."""
+    if modo == "mle":
+        return p["c"]
+    arg = 1 - p["theta"] * p["kappa"] - p["sigma"] ** 2 * p["kappa"] / 2
+    return r + math.log(max(arg, 1e-6)) / p["kappa"]
+
+
+def _pesos_vg(p, h, kmax):
+    """Intensidades dos saltos para cada nó vizinho k h (k = ±1..±kmax) e a parte dos saltos pequenos
+    (|z| < h/2) que passa para a difusão.
+
+    As intensidades preservam o 2.º momento de ν em cada célula (w_k = ∫_célula z² ν / (k h)²) e a
+    diferença no 1.º momento vai para a deriva. Sem isto, quando os saltos típicos são menores que h
+    (κ pequeno), a variância ficava sobrestimada."""
+    s, th, kp = p["sigma"], p["theta"], p["kappa"]
+    A, B = th / s**2, math.sqrt(th * th + 2 * s * s / kp) / s**2
+    nu = lambda z: np.exp(A * z - B * np.abs(z)) / (kp * np.abs(z))
+    q = (np.arange(40) + 0.5) / 40 - 0.5
+    ks = np.arange(1, kmax + 1)
+    zpos = (ks[:, None] + q[None, :]) * h
+    m1p, m2p = (zpos * nu(zpos)).mean(1) * h, (zpos**2 * nu(zpos)).mean(1) * h
+    m1n, m2n = (-zpos * nu(-zpos)).mean(1) * h, (zpos**2 * nu(-zpos)).mean(1) * h
+    wpos, wneg = m2p / (ks * h) ** 2, m2n / (ks * h) ** 2
+    corr = float((m1p - wpos * ks * h).sum() + (m1n + wneg * ks * h).sum())
+    zp = (np.arange(400) + 0.5) / 400 * (h / 2)                        # 0 < z < h/2
+    var_peq = float(((zp**2) * (nu(zp) + nu(-zp))).mean() * (h / 2))  # ∫_{|z|<h/2} z² ν(dz)
+    med_peq = float((zp * (nu(zp) - nu(-zp))).mean() * (h / 2)) + corr
+    return wpos, wneg, var_peq, med_peq
+
+
+def prob_toque_vg(p, dias=10, barreira=LN_BARREIRA, modo="rn", h=0.004, dt=0.05):
+    """Como prob_toque, para o Variance Gamma. Os saltos pequenos (|z| < h/2) aproximam-se por difusão
+    (variância ∫ z² ν), os restantes entram no integral explícito célula a célula."""
+    c = deriva_vg(p, modo)
+    sd = math.sqrt(dias * (p["sigma"] ** 2 + p["theta"] ** 2 * p["kappa"] + p["theta"] ** 2))
+    nb = max(int(math.ceil(barreira / h)), 4)
+    h = barreira / nb
+    baixo = int(math.ceil(max(0.6, 8 * sd) / h))
+    kmax = baixo + nb + int(math.ceil(1.5 / h))
+    wpos, wneg, var_peq, med_peq = _pesos_vg(p, h, kmax)
+    x = np.arange(-baixo, nb) * h
+    n, i0 = len(x), baixo
+    a = var_peq / 2
+    deriva_total = c + med_peq
+    a = max(a, 1e-12)
+    # matriz de saltos: W[i, j] = massa para ir de x_i para x_j (j ≠ i)
+    off = np.arange(n)[None, :] - np.arange(n)[:, None]
+    W = np.zeros((n, n))
+    W[off > 0] = wpos[off[off > 0] - 1]
+    W[off < 0] = wneg[-off[off < 0] - 1]
+    cum = np.concatenate([np.cumsum(wpos[::-1])[::-1], [0.0]])          # cum[k-1] = Σ_{j≥k} wpos
+    acima = cum[np.clip(nb - np.arange(-baixo, nb) - 1, 0, kmax)]       # saltos até à barreira ou além
+    total = wpos.sum() + wneg.sum()
+    # totalmente implícito: (I − dt (difusão + saltos)) u_{n+1} = u_n + dt (termos da barreira).
+    # A intensidade total dos saltos é enorme (atividade infinita), por isso o integral não pode ser explícito.
+    M = -dt * W
+    M[np.arange(n), np.arange(n)] = 1 + dt * (2 * a / h**2 + total)
+    M[np.arange(n - 1), np.arange(1, n)] += -dt * (a / h**2 + deriva_total / (2 * h))
+    M[np.arange(1, n), np.arange(n - 1)] += -dt * (a / h**2 - deriva_total / (2 * h))
+    fonte = dt * acima
+    fonte[-1] += dt * (a / h**2 + deriva_total / (2 * h))
+    lu = lu_factor(M)
+    u = np.zeros(n)
+    passos = int(round(1 / dt))
+    out = []
+    for _ in range(dias):
+        for _ in range(passos):
+            u = lu_solve(lu, u + fonte)
+            np.clip(u, 0.0, 1.0, out=u)
+        out.append(u[i0])
+    return np.array(out)
+
+
+def simular_vg(p, dias, n, passos_dia=400, modo="rn", seed=1):
+    """Monte Carlo exato por subordinação (para validar prob_toque_vg)."""
+    rng = np.random.default_rng(seed)
+    c, s, th, k = deriva_vg(p, modo), p["sigma"], p["theta"], p["kappa"]
+    dt = 1.0 / passos_dia
+    x = np.zeros(n)
+    mx = np.zeros(n)
+    out = []
+    for _ in range(dias):
+        for _ in range(passos_dia):
+            g = rng.gamma(dt / k, k, n)
+            x += c * dt + th * g + s * np.sqrt(g) * rng.standard_normal(n)
+            np.maximum(mx, x, out=mx)
+        out.append(float((mx >= LN_BARREIRA).mean()))
+    return np.array(out)

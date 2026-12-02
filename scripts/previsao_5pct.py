@@ -82,8 +82,11 @@ def avaliar(args):
         p = levy.calibrar_merton(r)
         p_rn = levy.prob_toque(p, HORIZONTE, B, "rn")
         p_mle = levy.prob_toque(p, HORIZONTE, B, "mle")
+        q = levy.calibrar_vg(r)
+        p_vg = levy.prob_toque_vg(q, HORIZONTE, B, "rn")
     except Exception:
         return None
+    aic_m, aic_v = 2 * 5 + 2 * p["nll"], 2 * 4 + 2 * q["nll"]
     sd = float(np.std(r))
     if sd <= 0:
         return None
@@ -91,7 +94,12 @@ def avaliar(args):
     futuro = high[t + 1:t + 1 + HORIZONTE]
     alvo = close[t] * (1 + ALVO)
     k_real = int(np.argmax(futuro >= alvo)) + 1 if (futuro >= alvo).any() else 0
+    # estratégia: compra no fecho de t, vende a +ALVO se tocar, senão no fecho da última sessão
+    ret_estrategia = ALVO if k_real else float(close[t + HORIZONTE] / close[t] - 1)
     return {"s": s, "t": t, "rn": float(p_rn[-1]), "mle": float(p_mle[-1]), "bs": p_bs,
+            "vg": float(p_vg[-1]), "media": float((p_rn[-1] + p_vg[-1]) / 2),
+            "aic": float(p_rn[-1] if aic_m <= aic_v else p_vg[-1]), "vg_melhor": aic_v < aic_m,
+            "ret": ret_estrategia, "ret10": float(close[t + HORIZONTE] / close[t] - 1), "fecho": float(close[t]),
             "emp": freq_empirica(high, close, t), "rn5": float(p_rn[4]), "acerto": k_real > 0,
             "acerto5": 0 < k_real <= 5, "lam": p["lam"], "sigma": p["sigma"]}
 
@@ -113,7 +121,9 @@ def backtest(S, saida):
     y = d["acerto"].astype(float)
     print(f"\nAmostras: {len(d)}  |  taxa real de +{ALVO:.0%} em {HORIZONTE} sessões: {y.mean():.1%}")
     resumo = {}
-    for col, nome in (("rn", "Lévy-Merton (neutro ao risco, como no artigo)"), ("mle", "Lévy-Merton (deriva estimada)"),
+    for col, nome in (("rn", "Lévy-Merton (neutro ao risco, como no artigo)"), ("vg", "Lévy-Variance Gamma (neutro ao risco)"),
+                      ("aic", "Merton ou VG, o melhor ajuste (AIC) por ação"), ("media", "Média de Merton e VG"),
+                      ("mle", "Lévy-Merton (deriva estimada)"),
                       ("bs", "Black-Scholes sem saltos"), ("emp", "Frequência histórica da ação"),
                       ("const", "Taxa média (sem modelo)")):
         prob = d[col] if col != "const" else pd.Series(y.mean(), index=d.index)
@@ -125,15 +135,31 @@ def backtest(S, saida):
     cal = d.groupby("decil").agg(previsto=("rn", "mean"), real=("acerto", "mean"), n=("acerto", "size")).reset_index()
     print("\nCalibração do modelo do artigo (decis da probabilidade prevista):")
     print(cal.to_string(index=False, float_format=lambda v: f"{v:.3f}"))
+    d["ret"] = d["ret"].clip(-0.95, 1.0)
+    est = d.groupby("decil").agg(previsto=("rn", "mean"), toque=("acerto", "mean"), ret_medio=("ret", "mean"),
+                                 ret_mediano=("ret", "median"), ret10=("ret10", "mean")).reset_index()
+    print("\nEstratégia (compra no fecho, vende a +5% ou ao fim de 10 sessões), por decil da probabilidade:")
+    print(est.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+    caro = d[d["fecho"] >= 1]
+    print(f"Retorno médio por operação: todas {d['ret'].mean():+.2%}, preço ≥ 1 $ {caro['ret'].mean():+.2%}; "
+          f"VG com melhor AIC em {d['vg_melhor'].mean():.0%} dos casos")
     y5 = d["acerto5"].astype(float)
     print(f"\n5 sessões: previsto {d['rn5'].mean():.1%}, real {y5.mean():.1%}, Brier {((d['rn5'] - y5) ** 2).mean():.4f}")
     out = {"amostras": int(len(d)), "acoes": int(d["s"].nunique()), "taxa_real": float(y.mean()), "modelos": resumo,
            "calibracao": [{"previsto": round(float(a), 4), "real": round(float(b), 4), "n": int(c)}
                           for a, b, c in cal[["previsto", "real", "n"]].itertuples(index=False)],
-           "taxa_real_5": float(y5.mean()), "previsto_5": float(d["rn5"].mean())}
+           "taxa_real_5": float(y5.mean()), "previsto_5": float(d["rn5"].mean()),
+           "estrategia": [{"previsto": round(float(a), 4), "toque": round(float(b), 4), "ret_medio": round(float(c), 4),
+                           "ret_mediano": round(float(m), 4)}
+                          for a, b, c, m in est[["previsto", "toque", "ret_medio", "ret_mediano"]].itertuples(index=False)],
+           "ret_medio": float(d["ret"].mean()), "ret_medio_1": float(caro["ret"].mean()),
+           "vg_melhor": float(d["vg_melhor"].mean())}
     with open(saida, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
     print(f"\nGravado {saida}")
+
+
+MODELO = os.environ.get("MODELO", "media")   # merton | vg | media | aic
 
 
 def prever(args):
@@ -141,13 +167,20 @@ def prever(args):
     r = retornos(close[-(JANELA + 1):])
     try:
         p = levy.calibrar_merton(r)
-        u = levy.prob_toque(p, HORIZONTE, B, "rn")
+        um = levy.prob_toque(p, HORIZONTE, B, "rn")
+        q = levy.calibrar_vg(r)
+        uv = levy.prob_toque_vg(q, HORIZONTE, B, "rn")
     except Exception:
         return None
+    vg_melhor = 2 * 4 + 2 * q["nll"] < 2 * 5 + 2 * p["nll"]
+    u = {"merton": um, "vg": uv, "media": (um + uv) / 2, "aic": uv if vg_melhor else um}[MODELO]
     return {"s": s, "fecho": round(float(close[-1]), 4), "alvo": round(float(close[-1]) * (1 + ALVO), 4),
-            "p": [round(float(v), 4) for v in u], "emp": round(freq_empirica(high, close, len(close) - 1), 4),
+            "p": [round(float(v), 4) for v in u], "pm": round(float(um[-1]), 4), "pv": round(float(uv[-1]), 4),
+            "emp": round(freq_empirica(high, close, len(close) - 1), 4),
             "vol": round(float(p["sigma"] * math.sqrt(252)), 4), "saltos_ano": round(float(p["lam"] * 252), 2),
-            "salto_medio": round(float(p["m"]), 4), "salto_sd": round(float(p["delta"]), 4)}
+            "salto_medio": round(float(p["m"]), 4), "salto_sd": round(float(p["delta"]), 4),
+            "vg": {"sigma": round(float(q["sigma"] * math.sqrt(252)), 4), "theta": round(float(q["theta"]), 5),
+                   "kappa": round(float(q["kappa"]), 3)}, "vg_melhor": bool(vg_melhor)}
 
 
 def previsao(S, saida, backtest_json=None):
@@ -166,7 +199,7 @@ def previsao(S, saida, backtest_json=None):
     if backtest_json and os.path.exists(backtest_json):
         with open(backtest_json, encoding="utf-8") as f:
             bt = json.load(f)
-    dados = {"gerado": dt.date.today().isoformat(), "data": str(pd.Timestamp(ultimo).date()),
+    dados = {"gerado": dt.date.today().isoformat(), "data": str(pd.Timestamp(ultimo).date()), "modelo": MODELO,
              "alvo": ALVO, "horizonte": HORIZONTE, "janela": JANELA, "backtest": bt, "acoes": res}
     os.makedirs(os.path.dirname(os.path.abspath(saida)), exist_ok=True)
     with open(saida, "w", encoding="utf-8") as f:
