@@ -1056,8 +1056,6 @@
       ref('C. Lanczos (1964). <i>A Precision Approximation of the Gamma Function</i>. SIAM Journal on Numerical Analysis, Series B, 1, 86–96.', '10.1137/0701008', '', 'ln Γ no browser.') +
       ref('G. Marsaglia e W. W. Tsang (2000). <i>A Simple Method for Generating Gamma Variables</i>. ACM Transactions on Mathematical Software, 26(3), 363–372.', '10.1145/358407.358414', '', 'Gerador Gama do Monte Carlo do VG.') +
       ref('P. Glasserman (2004). <i>Monte Carlo Methods in Financial Engineering</i>. Springer.', '10.1007/978-0-387-21617-1', '', 'Ponte browniana para o máximo contínuo no Monte Carlo de Merton.') + '</ol>' +
-      '<h2>Dados e software</h2><ul><li>Preços diários: Yahoo Finance, guardados em Parquet no Supabase (ver Método).</li>' +
-      '<li><a href="https://github.com/hyparam/hyparquet" target="_blank" rel="noopener">hyparquet</a> e <a href="https://github.com/101arrowz/fzstd" target="_blank" rel="noopener">fzstd</a> (licença MIT) para ler o Parquet no browser; <a href="https://katex.org" target="_blank" rel="noopener">KaTeX</a> (MIT) para as fórmulas.</li></ul>' +
       '</div></section></div>';
   };
 
