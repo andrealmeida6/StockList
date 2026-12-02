@@ -310,6 +310,7 @@
       (pv ? cartaoPrevisao(pv) : '') +
       '<section class="ps-card ps-mt" data-bloco="prev-real"><div class="ps-card-body ps-vazio">A previsão contra o real aparece depois de a série carregar.</div></section>' +
       '<section class="ps-card ps-mt" data-bloco="calculos"></section>' +
+      '<section class="ps-card ps-mt" data-bloco="artigos"></section>' +
       (pv && pv.curva ? cartaoLiquidez(pv) : '') +
       ops.map(function (o) {
         var p = proxima(o, h);
@@ -433,7 +434,7 @@
         '<li>o solver foi validado contra a fórmula fechada sem saltos, a fórmula de Merton para puts europeias e Monte Carlo com saltos (Merton) e por subordinação Gama (Variance Gamma);</li>' +
         '<li>a probabilidade mostrada é a média dos dois modelos, a melhor no backtest;</li>' +
         '<li>o backtest refaz a previsão em datas passadas, só com dados até essa data, e compara com o que aconteceu.</li></ul>' +
-        '<p>Na página de cada ação (separador Pesquisa) há um gráfico da previsão contra o que aconteceu, a partir de qualquer data, e todos os cálculos passo a passo para validar. As referências completas estão em <a href="#referencias">Referências</a>.</p>' +
+        '<p>Na página de cada ação (separador Pesquisa) há um gráfico da previsão contra o que aconteceu, a partir de qualquer data, todos os cálculos passo a passo e os três artigos aplicados a essa ação: a medida de Lévy admissível (Definição 2.1), as hipóteses dos Teoremas 3.6 e 4.2, a condição de martingala e o modelo de Frey–Stremme com saltos, com os números da ação. As referências completas estão em <a href="#referencias">Referências</a>.</p>' +
         '<h2>Mercado ilíquido (Cruz e Ševčovič, 2018)</h2><p>O artigo "Option Pricing in Illiquid Markets with Jumps" junta ao modelo com saltos o efeito de um investidor grande, à maneira de Frey e Stremme: dS = μ S dt + σ S dW + ρ S dα + saltos. Quando o investidor faz cobertura de opções em delta, a volatilidade passa a v = σ / (1 − ρ S ∂<sub>S</sub>φ) e o preço resolve uma PIDE não linear.</p><ul>' +
         '<li><b>Implementação:</b> a PIDE (39) com o esquema semi-implícito da secção 4 (difusão implícita com v do passo anterior, integral explícito), para saltos de Merton e Variance Gamma. Perto da maturidade a cobertura limita ρ S Γ a 0,5 (Observação 4 do artigo).</li>' +
         '<li><b>Validação:</b> com ρ = 0 bate com as fórmulas exatas (Black–Scholes, Merton, Variance Gamma pela função característica) a menos de 0,01; o preço sobe com ρ e com os saltos, como no artigo.</li>' +
@@ -764,12 +765,12 @@
       var ult = main.querySelector('[data-campo="ultimo"]');
       if (ult) ult.innerHTML = preco(S.c[S.n - 1]) + ' $<small>' + e(dataPT(S.d[S.n - 1])) + '</small>';
       desenharSerie();
-      if (S.n < 251) { bloco('prev-real').innerHTML = '<div class="ps-card-body ps-vazio">A previsão precisa de pelo menos 251 sessões (250 retornos); esta ação tem ' + S.n + '.</div>'; bloco('calculos').remove(); return; }
+      if (S.n < 251) { bloco('prev-real').innerHTML = '<div class="ps-card-body ps-vazio">A previsão precisa de pelo menos 251 sessões (250 retornos); esta ação tem ' + S.n + '.</div>'; bloco('calculos').remove(); bloco('artigos').remove(); return; }
       desenharControlos(); prever();
     }).catch(function (err) {
       if (ger !== GER) return;
       var b = bloco('serie'); if (b) b.innerHTML = '<div class="ps-card-body ps-vazio">Não foi possível ler a série de preços (' + e(err.message) + ').</div>';
-      ['prev-real', 'calculos'].forEach(function (k) { var x = bloco(k); if (x) x.remove(); });
+      ['prev-real', 'calculos', 'artigos'].forEach(function (k) { var x = bloco(k); if (x) x.remove(); });
     });
   };
   var desenharControlos = function () {
@@ -784,6 +785,7 @@
       '<label class="ps-ctl">Medida<select class="ps-sel" data-f="pmed">' + opc([['rn', 'Neutra ao risco, r = 0 (como no site)'], ['mle', 'Histórica (deriva estimada)']], P.modo) + '</select></label></div>' +
       '<div class="ps-card-body"><div class="ps-estado" data-campo="estado-prev" role="status"></div><div data-campo="graf-prev"></div><div class="ps-kpis" data-campo="kpis"></div></div>';
     bloco('calculos').innerHTML = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.gota + '</span>Cálculos, passo a passo</h2><span class="ps-small ps-mut">Para validar cada número</span></div><div class="ps-card-body ps-calc" data-campo="calc"><div class="ps-vazio">À espera da calibração…</div></div>';
+    bloco('artigos').innerHTML = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>Os artigos aplicados a esta ação</h2><span class="ps-small ps-mut">Definições, hipóteses dos teoremas e equações, com os números desta ação</span></div><div class="ps-card-body ps-calc" data-campo="artigos"><div class="ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A calibrar os modelos…</div></div>';
   };
   var estadoPrev = function (t) { var x = main.querySelector('[data-campo="estado-prev"]'); if (x) x.innerHTML = t ? '<span class="ps-spin" aria-hidden="true"></span>' + t : ''; };
   var chaveCal = function () { return 'c' + EST.P.origem; };
@@ -990,6 +992,145 @@
     raiz.innerHTML = h;
     if (abertas.length) raiz.querySelectorAll('details.ps-sec').forEach(function (x, i) { if (i < abertas.length) x.open = abertas[i]; });
     desenharTex(raiz);
+    desenharArtigos();
+  };
+  /* página da ação: os três artigos aplicados a esta ação (lidos nas versões do arXiv a 02/12/2026) */
+  var mediana = function (a) { var b = a.filter(isFinite).sort(function (x, y) { return x - y; }), n = b.length; return n ? (n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2) : NaN; };
+  var E1 = function (s) {   // integral exponencial E1(s) = ∫_1^∞ e^(−s z)/z dz, s > 0: série para s ≤ 1, fração contínua de Lentz para s > 1
+    if (s <= 1) { var soma = 0, t = 1; for (var k = 1; k < 80; k++) { t *= -s / k; soma += t / k; if (Math.abs(t / k) < 1e-18) break; } return -0.5772156649015329 - Math.log(s) - soma; }
+    var b = s + 1, c = 1e300, d = 1 / b, h = d;
+    for (var i = 1; i < 300; i++) { var an = -i * i; b += 2; d = 1 / (an * d + b); c = b + an / c; var del = c * d; h *= del; if (Math.abs(del - 1) < 1e-16) break; }
+    return h * Math.exp(-s);
+  };
+  var liquidezEm = function (S, t, dias) {   // como liquidez() em scripts/previsao_5pct.py, com os `dias` dias até t (inclusive)
+    var i = Math.max(1, t - dias + 1), dol = [], rr = [], sp = [], k = 3 - 2 * Math.SQRT2;
+    for (var j = i; j <= t; j++) { var dv = S.c[j] * S.v[j]; dol.push(dv); if (dv > 0) rr.push(Math.abs(Math.log(S.c[j] / S.c[j - 1])) / dv); }
+    for (var j2 = i; j2 < t; j2++) {
+      var beta = Math.pow(Math.log(S.h[j2] / S.l[j2]), 2) + Math.pow(Math.log(S.h[j2 + 1] / S.l[j2 + 1]), 2);
+      var gama = Math.pow(Math.log(Math.max(S.h[j2], S.h[j2 + 1]) / Math.min(S.l[j2], S.l[j2 + 1])), 2);
+      var alfa = (Math.sqrt(2 * beta) - Math.sqrt(beta)) / k - Math.sqrt(gama / k);
+      sp.push(Math.max(2 * (Math.exp(alfa) - 1) / (1 + Math.exp(alfa)), 0));
+    }
+    return { dias: t - i + 1, de: S.d[i], ate: S.d[t], dv: mediana(dol), rho: rr.length >= 10 ? mediana(rr) : null, validos: rr.length,
+      spread: sp.length ? sp.reduce(function (a, x) { return a + x; }, 0) / sp.length : null };
+  };
+  var contasArtigos = function () {
+    var E = EST, S = E.S, P = E.P, R = resultados();
+    if (!R.cal || !R.dist) return null;
+    var pm = R.cal.merton, q = R.cal.vg, o = P.origem, lam = pm.lam, m = pm.m, dl = pm.delta, sg = pm.sigma;
+    // Merton: medida (5), admissibilidade (4) com igualdade, condição (3) por trapézios, compensador e cauda da série (14) truncada em j = 6
+    var a0 = m - 12 * dl, n = 6000, hz = 24 * dl / n, im = 0;
+    for (var i = 0; i <= n; i++) { var z = a0 + i * hz; im += (i === 0 || i === n ? 0.5 : 1) * Math.min(z * z, 1) * Math.exp(-(z - m) * (z - m) / (2 * dl * dl)); }
+    var cauda = 0, tp = Math.exp(-lam); for (var j = 1; j <= 60; j++) { tp *= lam / j; if (j >= 7) cauda += tp; }
+    var M = { lam: lam, m: m, delta: dl, sigma: sg, alfa: 0, mu: 1 / (2 * dl * dl), D: m / (dl * dl), C0: lam / (dl * Math.sqrt(2 * Math.PI)) * Math.exp(-m * m / (2 * dl * dl)),
+      massa: lam, intMin: lam * im * hz / (dl * Math.sqrt(2 * Math.PI)), comp: lam * (Math.exp(m + dl * dl / 2) - 1), cauda6: cauda };
+    M.omega = -sg * sg / 2 - M.comp;
+    // Variance Gamma: medida (7) / secção 3.2.2, admissibilidade com α = 1, μ = 0, D± = A ± B, e as identidades em forma fechada
+    var sv = q.sigma, th = q.theta, ka = q.kappa, g = Math.sqrt(th * th + 2 * sv * sv / ka), A = th / (sv * sv), B = g / (sv * sv), sm = B - A, sp2 = A + B;
+    var x = 1 - th * ka - sv * sv * ka / 2;
+    var V = { sigma: sv, theta: th, kappa: ka, c: q.c, g: g, A: A, B: B, C0: 1 / ka, alfa: 1, mu: 0, Dmais: A + B, Dmenos: A - B, cond: A - B + 1, x: x, gama: Math.log(x) / ka,
+      varLevy: (1 / (sm * sm) + 1 / (sp2 * sp2)) / ka, varFormula: sv * sv + th * th * ka,
+      varFinita: ((1 - Math.exp(-sm)) / sm + (1 - Math.exp(-sp2)) / sp2) / ka,
+      intMin: ((1 - Math.exp(-sm) * (1 + sm)) / (sm * sm) + E1(sm) + (1 - Math.exp(-sp2) * (1 + sp2)) / (sp2 * sp2) + E1(sp2)) / ka,
+      compMais: sm > 1 ? Math.log(sm / (sm - 1)) / ka : NaN, compMenos: Math.log(sp2 / (sp2 + 1)) / ka, ordem: 1 / ka - 0.5 };
+    V.comp = V.compMais + V.compMenos;
+    V.martingala = Math.exp(V.gama) * Math.pow(x, -1 / ka);
+    // Frey–Stremme com saltos: ρ de Amihud, volume e spread nos dias até à origem; entrada e saída de uma posição de D dólares
+    var L = liquidezEm(S, o, (PV && PV.liq_dias) || 60), b = Math.log(1 + alvoSite()), pide = R.pide, cur = null;
+    if (pide) cur = pide.curvaM.map(function (v, k) { return P.modelo === 'merton' ? v : P.modelo === 'vg' ? pide.curvaV[k] : (v + pide.curvaV[k]) / 2; });
+    var probY = function (y) { if (!cur) return null; if (y <= 0) return 1; for (var k = 1; k < NIVEIS.length; k++) if (y <= NIVEIS[k]) return cur[k - 1] + (cur[k] - cur[k - 1]) * (y - NIVEIS[k - 1]) / (NIVEIS[k] - NIVEIS[k - 1]); return null; };
+    var pos = [0, 1000, 10000, 100000].map(function (D) {
+      if (!D) return { D: 0, a: 0, entrada: 0, nivel: Math.exp(b) - 1, tudo: probY(b) };
+      if (L.rho == null) return { D: D, a: null };
+      var a = L.rho * D;
+      if (a >= b) return { D: D, a: a, grande: true };
+      return { D: D, a: a, entrada: Math.exp(a / 2) - 1, nivel: Math.exp(b + a / 2) - 1, tudo: probY(b + a / 2) };
+    });
+    return { origem: S.d[o], fecho: S.c[o], modelo: P.modelo, medida: P.modo, merton: M, vg: V, liquidez: L, rho_por_acao: L.rho == null ? null : L.rho * S.c[o], posicoes: pos,
+      teorema: { p: 2, gama: 0.5, merton_ok: M.mu > 0, vg_ok: V.cond < 0 && V.Dmais > 0 } };
+  };
+  var desenharArtigos = function () {
+    var raiz = main.querySelector('[data-campo="artigos"]'), K = contasArtigos();
+    if (!raiz || !K) return;
+    var E = EST, S = E.S, P = E.P, R = resultados(), o = P.origem, M = K.merton, V = K.vg, L = K.liquidez, pide = R.pide, alvo = alvoSite(), mle = P.modo === 'mle';
+    var pv = PVI[E.sym], naData = PV && S.d[o] === PV.data && pv;
+    var ok = function (c) { return c ? '<span class="ps-chip ok">✓ cumpre</span>' : '<span class="ps-chip warn">✗ não cumpre</span>'; };
+    var tabA = function (cab, linhas) { return '<div class="ps-tw"><table class="ps-t ps-t-num"><thead><tr>' + cab.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' + linhas.map(function (l) { return '<tr>' + l.map(function (v, i) { return '<td data-l="' + e(cab[i].replace(/<[^>]+>/g, '')) + '"><span>' + v + '</span></td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>'; };
+    var secA = function (n, titulo, corpo) { return '<details class="ps-det ps-sec" open><summary><span class="ps-sec-n">' + n + '</span>' + titulo + '</summary><div class="ps-texto">' + corpo + '</div></details>'; };
+    var arx = function (id, txt) { return '<a href="https://arxiv.org/abs/' + id + '" target="_blank" rel="noopener">' + (txt || 'arXiv:' + id) + '</a>'; };
+    var T = texNum, sr = Math.sqrt(252);
+    var h = '<p class="ps-small ps-mut">Parâmetros calibrados com os 250 retornos até ' + e(dataPT(S.d[o])) + ' (secções 2 e 3 dos cálculos), por sessão. A numeração das equações, definições e teoremas é a das versões do arXiv (' + arx('2003.03851', '2003.03851v1') + ', ' + arx('2207.11568', '2207.11568v1') + ', ' + arx('1901.06467', '1901.06467v1') + '), lidas a 2/12/2026; nas versões publicadas pode ser diferente.</p>';
+
+    // A. Cruz e Ševčovič (2020)
+    h += secA('A', 'Cruz e Ševčovič (2020): a PIDE em espaços de potencial de Bessel',
+      '<p><b>1. O modelo (secção 4, eq. 15–16).</b> O preço é S<sub>t</sub> = e<sup>X<sub>t</sub></sup>, com X um processo de Lévy. Com x = ln(S/K), τ = T − t e V = e<sup>−rτ</sup>u, o preço de uma opção resolve a PIDE (16). Com r = 0 e o σ do Merton desta ação:</p>' +
+      tex('\\partial_\\tau u=\\frac{\\sigma^2}{2}\\,\\partial_{xx}u+\\Big(r-\\frac{\\sigma^2}{2}\\Big)\\partial_x u+\\int_{\\mathbb R}\\big[u(\\tau,x+z)-u(\\tau,x)-(e^z-1)\\,\\partial_x u(\\tau,x)\\big]\\,\\nu(dz)', true) +
+      tex('\\frac{\\sigma^2}{2}=' + T(M.sigma * M.sigma / 2) + ',\\qquad r-\\frac{\\sigma^2}{2}=' + T(-M.sigma * M.sigma / 2) + '\\quad(\\sigma=' + T(M.sigma) + '\\text{ por sessão}=' + T(M.sigma * sr) + '/\\sqrt{\\text{ano}})', true) +
+      '<p><b>2. A medida de Lévy de Merton (eq. 5).</b> Atividade finita: ν(ℝ) = λ saltos por sessão (' + nf(M.lam * 252, 4) + ' por ano).</p>' +
+      tex('\\nu(dz)=\\frac{\\lambda}{\\delta\\sqrt{2\\pi}}\\,e^{-\\frac{(z-m)^2}{2\\delta^2}}\\,dz,\\qquad \\lambda=' + T(M.lam) + ',\\quad m=' + T(M.m) + ',\\quad \\delta=' + T(M.delta), true) +
+      '<p><b>3. É admissível (Definição 2.1, eq. 4).</b> Desenvolvendo o quadrado, h(z) escreve-se exatamente na forma de (4), com igualdade:</p>' +
+      tex('h(z)=C_0\\,e^{\\frac{m}{\\delta^2}z}\\,e^{-\\frac{z^2}{2\\delta^2}},\\qquad C_0=\\frac{\\lambda}{\\delta\\sqrt{2\\pi}}e^{-\\frac{m^2}{2\\delta^2}}=' + T(M.C0) + ',\\quad \\alpha=0,\\quad D^{\\pm}=\\frac{m}{\\delta^2}=' + T(M.D) + ',\\quad \\mu=\\frac{1}{2\\delta^2}=' + T(M.mu), true) +
+      '<p class="ps-small ps-mut">A Observação 2 do capítulo de 2022 indica D<sup>±</sup> = 0 e μ = 1/(2δ²) para o Merton. Com m ≠ 0, a desigualdade (4) com D<sup>±</sup> = 0 só vale para μ &lt; 1/(2δ²); com D<sup>±</sup> = m/δ² vale com igualdade. Para o teorema basta μ &gt; 0, por isso a conclusão é a mesma.</p>' +
+      '<p><b>4. A medida do Variance Gamma (eq. 7).</b> Atividade infinita (ν(ℝ) = ∞) e variação finita. É admissível com α = 1, μ = 0 e D<sup>±</sup> = A ± B:</p>' +
+      tex('\\nu(dz)=\\frac{C_0}{|z|}\\,e^{Az-B|z|}\\,dz,\\quad C_0=\\frac1\\kappa=' + T(V.C0) + ',\\quad A=\\frac{\\theta}{\\sigma^2}=' + T(V.A) + ',\\quad B=\\frac{\\sqrt{\\theta^2+2\\sigma^2/\\kappa}}{\\sigma^2}=' + T(V.B), true) +
+      tex('D^{+}=A+B=' + T(V.Dmais) + ',\\qquad D^{-}=A-B=' + T(V.Dmenos) + ',\\qquad \\int_{|z|\\le1}|z|\\,\\nu(dz)=\\frac1\\kappa\\Big[\\frac{1-e^{-(B-A)}}{B-A}+\\frac{1-e^{-(A+B)}}{A+B}\\Big]=' + T(V.varFinita), true) +
+      '<p><b>5. A condição (3), ∫ min(z², 1) ν(dz) &lt; ∞.</b> No Merton, por trapézios em m ± 12δ: <b>' + nf(M.intMin, 7) + '</b>. No VG, em forma fechada (E<sub>1</sub> é o integral exponencial): <b>' + nf(V.intMin, 7) + '</b>.</p>' +
+      tex('\\int\\min(z^2,1)\\,\\nu(dz)=\\frac1\\kappa\\sum_{s\\in\\{B-A,\\ A+B\\}}\\Big[\\frac{1-e^{-s}(1+s)}{s^2}+E_1(s)\\Big]', true) +
+      '<p><b>6. As hipóteses do Teorema 3.6 e do Teorema 4.2.</b> Escolhendo p = 2 e γ = 1/2, o espaço é X<sup>1/2</sup> = L<sup>2</sup><sub>1</sub>(ℝ) = H<sup>1</sup>(ℝ):</p>' +
+      tabA(['Hipótese', 'Merton', 'Variance Gamma'], [
+        ['α &lt; 3', 'α = 0 ' + ok(true), 'α = 1 ' + ok(true)],
+        ['μ &gt; 0, ou μ = 0 e D<sup>−</sup> + 1 &lt; 0 &lt; D<sup>+</sup>', 'μ = ' + nf(M.mu, 5) + ' &gt; 0 ' + ok(M.mu > 0), 'μ = 0; D<sup>−</sup> + 1 = ' + nf(V.cond, 5) + ', D<sup>+</sup> = ' + nf(V.Dmais, 5) + ' ' + ok(V.cond < 0 && V.Dmais > 0)],
+        ['½ ≤ γ &lt; 1 e (α − 1)/2 &lt; γ &lt; (p + 1)/(2p)', '−½ &lt; ½ &lt; ¾ ' + ok(true), '0 &lt; ½ &lt; ¾ ' + ok(true)]]) +
+      '<p>Conclusão do Teorema 4.2 para esta ação: para qualquer T &gt; 0, a PIDE (16) tem uma única solução u, com u − u<sub>BS</sub> ∈ C([0, T]; H<sup>1</sup>(ℝ)). Pelo Corolário 4.3, u ∈ C([0, T]; C<sup>κ</sup><sub>loc</sub>(ℝ)) para qualquer expoente de Hölder κ &lt; 1. Isto vale para os dois modelos.</p>' +
+      '<p class="ps-small ps-mut">No VG, D<sup>−</sup> + 1 &lt; 0 equivale a B − A &gt; 1 e a 1 − θκ − σ²κ/2 &gt; 0 (as raízes de 1 − θκs − σ²κs²/2 são −A ± B). Nesta ação o valor é ' + nf(V.x, 6) + '. É também a condição para E[e<sup>X</sup>] &lt; ∞. Os limites da calibração (|θ| ≤ 0,3, κ ≤ 1,5, σ ≤ 0,5) garantem que é pelo menos 0,36 em qualquer ação. O teorema trata a PIDE de preçário, com o payoff como condição inicial. O site usa o mesmo operador com uma barreira (u = 1 para x ≥ b), um problema que o artigo não trata; por isso a solução numérica é confirmada por Monte Carlo (secção 6 dos cálculos).</p>' +
+      '<p><b>7. O compensador e a deriva.</b> No Merton, ∫(e<sup>z</sup> − 1)ν(dz) = λ(e<sup>m+δ²/2</sup> − 1). Passando o termo −(e<sup>z</sup> − 1)∂<sub>x</sub>u para a deriva, (16) fica com</p>' +
+      tex('\\omega=r-\\frac{\\sigma^2}{2}-\\lambda\\big(e^{m+\\delta^2/2}-1\\big)=' + T(-M.sigma * M.sigma / 2) + (M.comp < 0 ? '+' + T(-M.comp) : '-' + T(M.comp)) + '=' + T(M.omega), true) +
+      (mle ? '' : '<p class="ps-small ps-mut">É o ω da secção 4 dos cálculos (' + nf(R.dist.wM, 10) + ').</p>') +
+      '<p>No VG (σ = 0 em (16): só saltos), os dois lados do integral são integrais de Frullani:</p>' +
+      tex('\\int(e^z-1)\\,\\nu(dz)=\\frac1\\kappa\\ln\\frac{B-A}{B-A-1}+\\frac1\\kappa\\ln\\frac{A+B}{A+B+1}=' + T(V.compMais) + (V.compMenos < 0 ? T(V.compMenos) : '+' + T(V.compMenos)) + '=' + T(V.comp), true) +
+      tex('-c^{*}=-\\frac1\\kappa\\ln\\Big(1-\\theta\\kappa-\\frac{\\sigma^2\\kappa}{2}\\Big)=' + T(-V.gama) + '\\qquad(\\text{diferença } ' + T(V.comp + V.gama, 2) + ')', true) +
+      '<p><b>8. Discretização.</b> A secção 6 do artigo usa o esquema de Cruz e Ševčovič (2018) com Δx = 0,01, Δt = 0,005 (T = 1 ano) e x ∈ [−4, 4]. Aqui, em sessões: ' + (pide ? 'Merton com h = ' + nf(pide.gM.h, 5) + ' (' + pide.gM.n + ' nós), VG com h = ' + nf(pide.gV.h, 5) + ' (' + pide.gV.n + ' nós) e Δt = ' + nf(pide.dt, 3) : 'a calcular') + '. Com esta grelha a PIDE do VG dá cerca de 1 p.p. a mais do que o Monte Carlo, e converge ao refinar.</p>');
+
+    // B. Cruz, Grossinho, Ševčovič e Udeani (2022)
+    h += secA('B', 'Cruz, Grossinho, Ševčovič e Udeani (2022): os modelos da secção 3.2',
+      '<p><b>1. Densidade de Merton (eq. 14).</b> Para uma sessão (t = 1), a densidade é a série de Poisson de normais que dá a verosimilhança da secção 2 dos cálculos:</p>' +
+      tex('p_1(x)=\\sum_{j\\ge0}e^{-\\lambda}\\frac{\\lambda^j}{j!}\\,\\frac{1}{\\sqrt{2\\pi(\\sigma^2+j\\delta^2)}}\\,e^{-\\frac{(x-\\mu-jm)^2}{2(\\sigma^2+j\\delta^2)}}', true) +
+      '<p>O site trunca em j = 6. O peso de Poisson que fica de fora é Σ<sub>j≥7</sub> e<sup>−λ</sup>λ<sup>j</sup>/j! = <b>' + nf(M.cauda6, 3) + '</b>. Como cada termo é uma densidade, este é um majorante do erro relativo do truncamento, uniforme em x.</p>' +
+      '<p><b>2. Variance Gamma (secção 3.2.2).</b> A densidade a t sessões é</p>' +
+      tex('p_t(x)=C\\,e^{Ax}\\,|x|^{\\frac t\\kappa-\\frac12}\\,K_{\\frac t\\kappa-\\frac12}(B|x|),\\qquad \\frac1\\kappa-\\frac12=' + T(V.ordem) + '\\ \\ (t=1)', true) +
+      '<p>O A e o B são os da parte A. Com x = r − c, é a densidade da secção 3 dos cálculos: g/σ² = B.</p>' +
+      '<p><b>3. Condição de martingala (eq. 16–17).</b> S<sub>t</sub> = S<sub>0</sub>e<sup>rt+γt+X<sub>t</sub></sup>, com γ dado pela função característica em u = −i. Com r = 0:</p>' +
+      tex('\\gamma=\\frac1\\kappa\\ln\\Big(1-\\frac{\\sigma^2\\kappa}{2}-\\theta\\kappa\\Big)=\\frac{\\ln(' + T(V.x) + ')}{' + T(V.kappa) + '}=' + T(V.gama) + ',\\qquad E\\big[e^{\\gamma+X_1}\\big]=e^{\\gamma}\\Big(1-\\theta\\kappa-\\frac{\\sigma^2\\kappa}{2}\\Big)^{-1/\\kappa}=' + T(V.martingala, 12), true) +
+      (mle ? '' : '<p class="ps-small ps-mut">É o c* da secção 4 dos cálculos (' + nf(R.dist.wV, 10) + ').</p>') +
+      '<p><b>4. Uma identidade para conferir os parâmetros.</b> A variância de X<sub>1</sub> no VG (σ² + θ²κ) tem de ser igual a ∫ z² ν(dz):</p>' +
+      tex('\\int z^2\\,\\nu(dz)=\\frac1\\kappa\\Big[\\frac{1}{(B-A)^2}+\\frac{1}{(A+B)^2}\\Big]=' + T(V.varLevy, 10) + ',\\qquad \\sigma^2+\\theta^2\\kappa=' + T(V.varFormula, 10), true) +
+      '<p class="ps-small ps-mut">Igualdade algébrica: (B − A)(A + B) = 2/(σ²κ) e A + B − (B − A) = 2θ/σ². As secções 6 (grande investidor) e 7 (carteira, Markowitz e HJB) do capítulo não se aplicam ação a ação. A 6 é a parte C, pelo artigo de 2018. A 7 precisa de retornos esperados, e o backtest mostra que são ≈ 0 nesta estratégia.</p>');
+
+    // C. Cruz e Ševčovič (2018)
+    var linhasPos = K.posicoes.map(function (x) {
+      var nome = x.D ? dolares(x.D) : 'Sem impacto (ρ = 0)';
+      if (x.a == null) return [nome, '—', '—', '—', '—'];
+      if (x.grande) return [nome, nf(x.a, 4), '—', '—', '<span class="ps-chip warn">impacto ≥ ln(1 + ' + nf(alvo, 2) + ')</span>'];
+      return [nome, nf(x.a, 4), pc(x.entrada, 3), pc(x.nivel, 2), x.tudo == null ? (pide ? '—' : 'a calcular') : '<b>' + pc(x.tudo, 2) + '</b>'];
+    });
+    h += secA('C', 'Cruz e Ševčovič (2018): mercado ilíquido com saltos (Frey–Stremme)',
+      '<p><b>1. O modelo (eq. 17).</b> Um investidor grande, com α<sub>t</sub> ações, mexe o preço:</p>' +
+      tex('dS_t=\\mu S_t\\,dt+\\sigma S_t\\,dW_t+\\rho\\,S_t\\,d\\alpha_t+S_t\\int_{\\mathbb R}(e^x-1)\\,J_X(dt,dx)', true) +
+      '<p>Nesta ação, o ρ estima-se pela medida de Amihud: a mediana de |ln(C<sub>i</sub>/C<sub>i−1</sub>)| / (C<sub>i</sub>V<sub>i</sub>) nos ' + L.dias + ' dias de ' + e(dataPT(L.de)) + ' a ' + e(dataPT(L.ate)) + ' (' + L.validos + ' com volume). É o impacto no log-preço por dólar negociado.</p>' +
+      tabA(['Quantidade', 'Valor', naData ? 'Python, previsao.json' : 'Python'], [
+        ['ρ (por dólar)', nf(L.rho, 5), naData ? nf(pv.rho, 4) : '—'],
+        ['ρ · S<sub>t</sub> (por ação, a unidade de dα na eq. 17)', nf(K.rho_por_acao, 5), '—'],
+        ['Volume diário em dólares (mediana)', dolares(L.dv), naData ? dolares(pv.dv) : '—'],
+        ['Spread de Corwin–Schultz (média)', pc(L.spread, 2), naData ? pc(pv.spread, 2) : '—']]) +
+      '<p><b>2. Hipótese 3.1 e Proposição 3.2.</b> A hipótese é ρL &lt; 1, com L = sup<sub>S</sub>|S ∂<sub>S</sub>φ|. Na estratégia do site (comprar e esperar pelo alvo) a posição é constante enquanto se espera: φ(t, S) = q. Então ∂<sub>S</sub>φ = 0, L = 0 e ρL = 0 &lt; 1 ' + ok(true) + '. Pelas eq. 20 e 21:</p>' +
+      tex('v(t,S)=\\frac{\\sigma}{1-\\rho S\\,\\partial_S\\varphi}=\\sigma=' + T(M.sigma) + ',\\qquad H(t,x,S)=S(e^x-1)+\\rho S\\big[\\varphi(t,S+H)-\\varphi(t,S)\\big]=S(e^x-1)', true) +
+      '<p>A PIDE não linear (28) reduz-se à linear (Observação 2, eq. 31). Enquanto se espera, vale a probabilidade da parte A. O efeito do investidor fica na entrada e na saída.</p>' +
+      '<p><b>3. Entrada e saída.</b> Comprar D dólares sobe o log-preço a = ρD. O preço médio de compra fica e<sup>a/2</sup> acima do fecho. Para vender tudo a +' + Math.round(alvo * 100) + '% sobre esse preço, o preço sem a nossa ordem tem de chegar a ln(1 + ' + nf(alvo, 2) + ') + a/2. A probabilidade lê-se na curva P(máx<sub>s≤' + horizonteSite() + '</sub> X<sub>s</sub> ≥ y) que a PIDE da secção 6 dá para y de 0% a 20% (modelo: ' + e({ media: 'média de Merton e VG', merton: 'Merton', vg: 'Variance Gamma' }[P.modelo]) + ').</p>' +
+      tabA(['Posição D', 'a = ρD', 'Custo de entrada e<sup>a/2</sup> − 1', 'Subida necessária', 'P(vender tudo em ' + horizonteSite() + ' sessões)'], linhasPos) +
+      '<p class="ps-small ps-mut">A Observação 4 do artigo limita |S∂<sub>S</sub>φ| na cobertura de opções, porque o gama explode perto da maturidade. Esse limite não se aplica aqui, porque a posição não é ajustada. O spread não faz parte do modelo; é um custo à parte, pago na entrada e na saída. Com a ≥ ln 1,05 o impacto permanente deixaria comprar e vender com lucro, e o modelo deixa de valer.</p>');
+
+    raiz.innerHTML = h;
+    desenharTex(raiz);
   };
   var correrMC = function () {
     var E = EST, P = E.P, R = resultados(), k = chaveCal() + '|' + P.modo, tok = E.tok;
@@ -1006,7 +1147,7 @@
       datas: S.d.slice(o - 250, o + 1), fechos: Array.prototype.slice.call(S.c, o - 250, o + 1), retornos: R.cal.r, resumo: R.cal.resumo,
       merton: R.cal.merton, vg: R.cal.vg, deriva: { merton: R.dist.wM, vg: R.dist.wV }, quantis_p: PROBS,
       distribuicao: R.dist.dias.map(function (x) { var i = o + x.k; return { k: x.k, data: i < S.n ? S.d[i] : null, real: i < S.n ? S.c[i] : null, merton: x.merton, vg: x.vg, media: x.media }; }),
-      pide: R.pide || null, monte_carlo: R.mc || null, site: PVI[E.sym] && PV && S.d[o] === PV.data ? PVI[E.sym] : null };
+      pide: R.pide || null, artigos: contasArtigos(), monte_carlo: R.mc || null, site: PVI[E.sym] && PV && S.d[o] === PV.data ? PVI[E.sym] : null };
     descarregar(E.sym + '_' + S.d[o] + '.json', 'application/json', JSON.stringify(j, null, 1));
   };
   var serieCSV = function () {
@@ -1036,7 +1177,7 @@
         'Secção 3.2: o processo Variance Gamma, a sua medida de Lévy ν(z) = e<sup>Az−B|z|</sup>/(κ|z|), a admissibilidade e a deriva neutra ao risco (levy.calibrar_vg, levy.prob_toque_vg, levy.deriva_vg).') +
       ref('J. M. T. S. Cruz e D. Ševčovič (2018). <i>Option Pricing in Illiquid Markets with Jumps</i>. Applied Mathematical Finance, 25(4), 395–415.', '10.1080/1350486X.2019.1585267', arx('1901.06467'),
         'Modelo de Frey–Stremme com saltos (um investidor grande mexe o preço), a PIDE não linear e o esquema semi-implícito (levy.put_fs_pide). No site, dá o efeito da liquidez na execução: a entrada sobe o preço ρ·D e a venda no alvo exige +ρ·D/2.') + '</ol>' +
-      '<p class="ps-small ps-mut">Os números de secções e equações citados no código e nesta página vêm dos PDFs dos artigos, usados quando os modelos foram escritos. A data de publicação do primeiro artigo é 2020 (o código dizia 2022).</p>' +
+      '<p class="ps-small ps-mut">Os números de secções, equações, definições e teoremas citados no código, nesta página e na página de cada ação foram conferidos a 2/12/2026 com as versões do arXiv (2003.03851v1, 2207.11568v1, 1901.06467v1); nas versões publicadas a numeração pode ser diferente. A data de publicação do primeiro artigo é 2020 (o código dizia 2022).</p>' +
       '<h2>Modelos clássicos</h2><ol start="4">' +
       ref('R. C. Merton (1976). <i>Option pricing when underlying stock returns are discontinuous</i>. Journal of Financial Economics, 3(1–2), 125–144.', '10.1016/0304-405X(76)90022-2', '', 'Modelo de difusão com saltos normais e fórmula fechada da put (levy.put_merton_fechada), usada na validação.') +
       ref('D. B. Madan, P. P. Carr e E. C. Chang (1998). <i>The Variance Gamma Process and Option Pricing</i>. European Finance Review, 2(1), 79–105.', '10.1023/A:1009703431535', '', 'Densidade do VG com K<sub>ν</sub> (calibração) e representação como diferença de dois processos Gama (Monte Carlo da página de cada ação).') +

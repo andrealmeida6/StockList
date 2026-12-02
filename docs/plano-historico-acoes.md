@@ -24,7 +24,7 @@ Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volum
   3. Atualizar a previsão todos os dias (juntar ao workflow).
   4. Segurança: Supabase Auth com RLS (plano combinado, por fazer; mexe no Supabase, por isso confirmar com o André antes). O login atual é só uma porta no browser. Com o site público, os nomes dos utilizadores veem-se no `site/app.js` e os JSON de `site/dados/` abrem-se diretamente.
   5. Python: levar para o `levy.py` os 4 pontos de partida extra do Merton que o `levy.js` usa, e uma grelha mais fina ou extrapolação na PIDE do Variance Gamma (ver "Site: pesquisa, previsão contra o real e cálculos").
-  6. Os PDFs dos artigos foram partilhados numa sessão da cloud e não estão no repositório. Para confirmar os números exatos das equações citados no código e na página Referências, usar as versões do arXiv (2003.03851, 2207.11568, 1901.06467) ou os PDFs do André numa pasta fora dos repositórios. Não os pôr no StockList: o repositório é público e os PDFs das revistas têm direitos de autor.
+  6. Os PDFs dos artigos foram partilhados numa sessão da cloud e não estão no repositório nem no Codespace. As citações foram conferidas a 02/12/2026 com as versões do arXiv (2003.03851v1, 2207.11568v1, 1901.06467v1). Se a numeração das versões publicadas for diferente, conferir com os PDFs do André, guardados fora dos repositórios. Não os pôr no StockList: o repositório é público e os PDFs das revistas têm direitos de autor.
 
 ## Estado a 01/12/2026
 
@@ -274,6 +274,26 @@ Pedido do André (02/12/2026): pesquisar rapidamente a série de qualquer ação
   - com os mesmos parâmetros, a PIDE coincide até 1e−13 e a CDF do VG até 3e−13 (contra `scipy.quad`);
   - na calibração, o JS chega a uma verosimilhança igual ou maior em todas as ações. O L-BFGS-B do Python às vezes para antes do máximo: MTRI no VG (5,28 em ln L), BEN e ATLC no Merton (≈ 1,1);
   - no site, com a origem no último dia, a média da PIDE bate com o `previsao.json` a 4 casas (AAPL, sessões 1 a 10).
+- **Os artigos aplicados a cada ação (02/12/2026).** Os PDFs não estão acessíveis. Os três artigos foram lidos nas versões do arXiv (2003.03851v1, 2207.11568v1, 1901.06467v1), e as citações do código conferem. Cada página de ação tem um cartão "Os artigos aplicados a esta ação", calculado no browser com os parâmetros calibrados até à origem escolhida:
+  - **A. Cruz e Ševčovič (2020).**
+    - PIDE (16) com os coeficientes da ação.
+    - Medida de Merton (eq. 5), escrita na forma da Definição 2.1 (eq. 4) com igualdade: α = 0, D± = m/δ², μ = 1/(2δ²), C0 = λe^{−m²/(2δ²)}/(δ√(2π)). A Observação 2 do capítulo põe D± = 0, o que com m ≠ 0 só vale para μ < 1/(2δ²).
+    - Medida do VG (eq. 7): α = 1, μ = 0, D± = A ± B.
+    - Condição (3): no Merton por trapézios; no VG em forma fechada, com o integral exponencial E1.
+    - Hipóteses dos Teoremas 3.6 e 4.2, com p = 2 e γ = 1/2, e conclusão em H¹(ℝ) e no Corolário 4.3. No VG, D⁻ + 1 < 0 equivale a 1 − θκ − σ²κ/2 > 0, garantido pelos limites da calibração (≥ 0,36).
+    - Compensador: no Merton λ(e^{m+δ²/2} − 1); no VG por Frullani, igual a −c*.
+    - Nota: o teorema é sobre a PIDE de preçário; a barreira do site não é tratada no artigo.
+  - **B. Capítulo de 2022, secção 3.2.**
+    - Série (14), truncada em j = 6, com o peso de Poisson que fica de fora (um majorante do erro relativo).
+    - Densidade do VG, de ordem 1/κ − 1/2.
+    - Condição de martingala (eq. 16–17), com E[e^{γ+X₁}] = 1.
+    - Identidade ∫z²ν(dz) = σ² + θ²κ.
+  - **C. Cruz e Ševčovič (2018).**
+    - Modelo (17) com o ρ de Amihud nos 60 dias até à origem; em 1/12/2026 coincide com o `previsao.json` (AAPL e KBSX).
+    - Hipótese 3.1 com φ constante: L = 0 e v = σ (eq. 20), H = S(eˣ − 1) (eq. 21). A PIDE (28) reduz-se à linear.
+    - Entrada e saída para 1 000, 10 000 e 100 000 $, a partir da curva de toque da PIDE.
+
+  Os mesmos números vão no JSON dos cálculos (`artigos`). Foram conferidos por quadratura independente das densidades de Lévy.
 - **Achado: a PIDE do Variance Gamma sobrestima a probabilidade em ≈ 1 a 1,6 p.p. com a grelha h = 0,004.** Converge ao refinar a grelha:
 
   | Ação | h | h/2 | h/4 | Monte Carlo |
