@@ -9,7 +9,7 @@
 (function () {
   'use strict';
 
-  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', dia: '0', ord: 'data', pq: '', pmin: '0', pord: 'p10', plim: 100, ppreco: '1' };
+  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', dia: '0', ord: 'data', pq: '', pmin: '0', pord: 'p10', plim: 100, ppreco: '1', ppos: '10000' };
   var main = document.getElementById('conteudo');
   var DIAS = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'];
 
@@ -209,6 +209,60 @@
   var pp = function (x) { return Math.round(x * 100) + '%'; };
   var preco = function (x) { return new Intl.NumberFormat('pt-PT', x < 1 ? { maximumSignificantDigits: 3 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(x); };
   var corP = function (x) { return x >= 0.7 ? 'ok' : x >= 0.4 ? 'info' : ''; };
+  var dolares = function (v) {
+    if (v == null) return '—';
+    if (v >= 1e9) return (v / 1e9).toFixed(1).replace('.', ',') + ' mM$';
+    if (v >= 1e6) return (v / 1e6).toFixed(1).replace('.', ',') + ' M$';
+    if (v >= 1e3) return Math.round(v / 1e3) + ' mil $';
+    return Math.round(v) + ' $';
+  };
+  var pctS = function (x, c) { return x == null ? '—' : pct(x, c).replace('+', ''); };
+  /* P(máximo ≥ y), y em log-retorno, a partir da curva da ação (alvos de 0% a 20%) */
+  var probNivel = function (x, y) {
+    if (y <= 0) return 1;
+    var nv = PV.alvos_curva;
+    for (var i = 1; i < nv.length; i++) {
+      var y0 = Math.log1p(nv[i - 1]), y1 = Math.log1p(nv[i]);
+      if (y <= y1) return (x.curva[i - 1] + (x.curva[i] - x.curva[i - 1]) * (y - y0) / (y1 - y0)) / 1000;
+    }
+    return x.curva[nv.length - 1] / 1000;
+  };
+  /* Execução no modelo de Frey–Stremme (Cruz & Ševčovič 2018, eq. 17): comprar D dólares sobe o log-preço
+     a = ρ D. Para vender tudo a +alvo sobre o preço médio de compra, o preço sem a nossa ordem tem de chegar a
+     ln(1 + alvo) + a/2; começa a vender em ln(1 + alvo) − a/2. Com a ≥ ln(1 + alvo) o modelo deixa de valer. */
+  var execucao = function (x, D) {
+    if (!x.curva) return null;
+    var b = Math.log(1 + PV.alvo);
+    if (!D) { var p0 = probNivel(x, b); return { a: 0, tudo: p0, fracao: p0 }; }
+    if (x.rho == null) return null;
+    var a = x.rho * D;
+    if (a >= b) return { a: a, grande: true };
+    var s = 0, n = 40;
+    for (var i = 0; i <= n; i++) s += probNivel(x, b - a / 2 + a * i / n);
+    return { a: a, tudo: probNivel(x, b + a / 2), fracao: s / (n + 1) };
+  };
+  var celExec = function (x, D) {
+    var ex = execucao(x, D);
+    if (!ex) return '—';
+    if (ex.grande) return '<span class="ps-chip warn" title="O impacto estimado desta posição passa de ' + Math.round(PV.alvo * 100) + '%">grande demais</span>';
+    return '<span class="ps-chip ' + corP(ex.tudo) + '">' + pp(ex.tudo) + '</span>';
+  };
+  var cartaoLiquidez = function (x) {
+    var tam = [1000, 10000, 50000, 100000, 500000];
+    return '<section class="ps-card ps-mt"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.gota + '</span>Liquidez e tamanho da posição</h2><span class="ps-mut ps-small">modelo de Frey–Stremme com saltos (Cruz e Ševčovič, 2018)</span></div>' +
+      '<div class="ps-grid2"><div class="ps-card-body"><div class="ps-kpis k2">' +
+        '<div class="ps-kpi"><span>Volume diário</span><b>' + dolares(x.dv) + '</b><small>mediana dos últimos ' + (PV.liq_dias || 60) + ' dias</small></div>' +
+        '<div class="ps-kpi"><span>Spread estimado</span><b>' + pctS(x.spread, 1) + '</b><small>Corwin–Schultz, a partir de máximos e mínimos</small></div>' +
+        '<div class="ps-kpi"><span>Impacto de 10 000 $</span><b>' + (x.rho == null ? '—' : pctS(x.rho * 10000, 2)) + '</b><small>ρ por dólar, pela medida de Amihud</small></div>' +
+        '<div class="ps-kpi"><span>Peso de 10 000 $</span><b>' + (x.dv ? pctS(10000 / x.dv, 1) : '—') + '</b><small>do volume de um dia</small></div>' +
+      '</div><p class="ps-mut ps-small ps-mt">Quem compra mexe o preço (ρ S dα na eq. 17 do artigo). Para vender tudo a +' + Math.round(PV.alvo * 100) + '% sobre o preço médio de compra, o preço tem de subir mais do que ' + Math.round(PV.alvo * 100) + '%, porque a própria venda o trava. O spread é um custo à parte, que o modelo não inclui.</p></div>' +
+      '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Posição</th><th class="dir">Impacto</th><th class="dir">Vender tudo a +' + Math.round(PV.alvo * 100) + '%</th><th class="dir">Fração vendida (esperada)</th></tr></thead><tbody>' +
+      [0].concat(tam).map(function (D) {
+        var ex = execucao(x, D);
+        return '<tr><td data-l="Posição">' + (D ? dolares(D) : 'Sem impacto') + '</td><td data-l="Impacto" class="dir">' + (ex && !ex.grande ? pctS(ex.a, 2) : ex ? '> ' + Math.round(PV.alvo * 100) + '%' : '—') + '</td>' +
+          '<td data-l="Vender tudo" class="dir">' + celExec(x, D) + '</td><td data-l="Fração vendida" class="dir">' + (ex && !ex.grande ? pp(ex.fracao) : '—') + '</td></tr>';
+      }).join('') + '</tbody></table></div></div></section>';
+  };
   var curva = function (ps) {
     var W = 640, H = 170, pe = 34, pb = 22, pt = 18, n = ps.length, bw = (W - pe - 8) / n;
     var y = function (v) { return H - pb - v * (H - pb - pt); };
@@ -248,7 +302,7 @@
       '<div class="ps-ban-stats"><div><span>Market cap</span><b>' + mcap(mc) + '</b></div>' +
       (pv ? '<div><span>+' + Math.round(PV.alvo * 100) + '% em ' + PV.horizonte + ' sessões</span><b>' + pp(pv.p[PV.horizonte - 1]) + '</b></div>' : '<div><span>Histórico</span><b>' + e(a.primeira_data.slice(0, 4)) + ' – ' + e(a.ultima_data.slice(0, 4)) + '</b></div>') +
       '<div><span>Combinações sazonais</span><b>' + ops.length + '</b></div><div><span>Próxima entrada sazonal</span><b>' + (prox ? e(fmt(prox, { day: 'numeric', month: 'short', year: 'numeric' })) : '—') + '</b></div></div></section>' +
-      (pv ? cartaoPrevisao(pv) : '') +
+      (pv ? cartaoPrevisao(pv) + (pv.curva ? cartaoLiquidez(pv) : '') : '') +
       ops.map(function (o) {
         var p = proxima(o, h);
         return '<section class="ps-card ps-mt"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>Semana ' + o.w + ' · entrada à ' + DIAS[o.d] + '</h2>' +
@@ -283,34 +337,39 @@
     var l = PV.acoes.filter(function (x) {
       return x.p[k] >= min && x.fecho >= pmin && (!q || (x.s + ' ' + (x.nome || '') + ' ' + (x.ind || '')).toLowerCase().indexOf(q) >= 0);
     });
+    var D = +U.ppos, tudo = function (x) { var ex = execucao(x, D); return !ex ? -2 : ex.grande ? -1 : ex.tudo; };
     var ord = { p10: function (a, b) { return b.p[k] - a.p[k]; }, p5: function (a, b) { return b.p[4] - a.p[4]; },
+      tudo: function (a, b) { return tudo(b) - tudo(a); }, dv: function (a, b) { return (b.dv || 0) - (a.dv || 0); },
       emp: function (a, b) { return b.emp - a.emp; }, vol: function (a, b) { return a.vol - b.vol; } }[U.pord];
     l.sort(ord);
     var total = l.length;
     l = l.slice(0, U.plim);
-    if (!total) return '<tr><td colspan="8" class="ps-vazio">Nenhuma ação com estes filtros.</td></tr>';
+    if (!total) return '<tr><td colspan="9" class="ps-vazio">Nenhuma ação com estes filtros.</td></tr>';
     return l.map(function (x) {
       return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Ação"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a>' + (IDX_S[x.s] ? ' <span class="ps-chip rev" title="Também tem oportunidades sazonais">sazonal</span>' : '') + '</td>' +
         '<td data-l="Empresa">' + e(x.nome || x.s) + '<div class="ps-mut ps-small">' + e(x.ind || '') + '</div></td>' +
         '<td data-l="Fecho" class="dir">' + preco(x.fecho) + '</td><td data-l="Alvo +' + Math.round(PV.alvo * 100) + '%" class="dir">' + preco(x.alvo) + '</td>' +
         '<td data-l="Até 5 sessões" class="dir">' + pp(x.p[4]) + '</td><td data-l="Até ' + PV.horizonte + ' sessões" class="dir"><span class="ps-chip ' + corP(x.p[k]) + '">' + pp(x.p[k]) + '</span></td>' +
-        '<td data-l="Último ano" class="dir">' + pp(x.emp) + '</td><td data-l="Volatilidade" class="dir">' + pp(x.vol) + '</td></tr>';
-    }).join('') + (total > l.length ? '<tr><td colspan="8" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisPrev">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
+        '<td data-l="Vender tudo (posição)" class="dir">' + celExec(x, D) + '</td>' +
+        '<td data-l="Volume/dia" class="dir">' + dolares(x.dv) + '</td><td data-l="Spread" class="dir">' + pctS(x.spread, 1) + '</td></tr>';
+    }).join('') + (total > l.length ? '<tr><td colspan="9" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisPrev">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
   };
 
   Paginas.previsao = function () {
     if (!PV) return '<div class="ps-pag"><div class="ps-card ps-vazio">A previsão ainda não está disponível.</div></div>';
     var k = PV.horizonte - 1, ps = PV.acoes.map(function (x) { return x.p[k]; }), bt = PV.backtest;
     var n50 = ps.filter(function (v) { return v >= 0.5; }).length, n80 = ps.filter(function (v) { return v >= 0.8; }).length;
+    var n80i = PV.acoes.filter(function (x) { return x.p[k] >= 0.8 && x.dv != null && x.dv < 1e6; }).length;
+    var liq = bt && bt.liquidez;
     var mods = bt ? ['media', 'rn', 'vg', 'aic', 'bs', 'emp', 'const'].filter(function (c) { return bt.modelos[c]; }).map(function (c) { return [c, bt.modelos[c]]; }) : [];
     var opMin = [0, 30, 50, 70, 80].map(function (v) { return '<option value="' + v + '"' + (String(v) === U.pmin ? ' selected' : '') + '>' + (v ? 'Pelo menos ' + v + '%' : 'Qualquer probabilidade') + '</option>'; }).join('');
-    var opOrd = [['p10', 'Maior prob. em ' + PV.horizonte + ' sessões'], ['p5', 'Maior prob. em 5 sessões'], ['emp', 'Maior frequência no último ano'], ['vol', 'Menor volatilidade']]
+    var opOrd = [['p10', 'Maior prob. em ' + PV.horizonte + ' sessões'], ['tudo', 'Maior prob. de vender tudo'], ['p5', 'Maior prob. em 5 sessões'], ['dv', 'Maior volume diário'], ['vol', 'Menor volatilidade']]
       .map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === U.pord ? ' selected' : '') + '>Ordenar: ' + x[1] + '</option>'; }).join('');
     return '<div class="ps-pag"><header class="ps-pag-head"><h1>Previsão</h1>' +
       '<p>Probabilidade de cada ação chegar a +' + Math.round(PV.alvo * 100) + '% sobre o fecho de ' + e(fmt(deStr(PV.data))) + ' em até ' + PV.horizonte + ' sessões, com dois modelos de Lévy, Merton (difusão com saltos) e Variance Gamma (só saltos, de atividade infinita), dos trabalhos de Cruz, Grossinho, Ševčovič e Udeani, calibrados ação a ação. Mostra-se a média dos dois.</p></header>' +
       '<div class="ps-kpis"><div class="ps-kpi"><span>Ações analisadas</span><b>' + num(PV.acoes.length) + '</b><small>com pelo menos ' + PV.janela + ' dias de cotações</small></div>' +
         '<div class="ps-kpi"><span>Com 50% ou mais</span><b>' + num(n50) + '</b><small>em ' + PV.horizonte + ' sessões</small></div>' +
-        '<div class="ps-kpi"><span>Com 80% ou mais</span><b>' + num(n80) + '</b><small>em ' + PV.horizonte + ' sessões</small></div>' +
+        '<div class="ps-kpi"><span>Com 80% ou mais</span><b>' + num(n80) + '</b><small>em ' + PV.horizonte + ' sessões; ' + num(n80i) + ' negoceiam menos de 1 M$ por dia</small></div>' +
         (bt ? '<div class="ps-kpi"><span>Acerto no backtest</span><b>' + pp(bt.taxa_real) + '</b><small>real, contra ' + pp((bt.modelos.media || bt.modelos.rn).media) + ' previsto</small></div>' : '') + '</div>' +
       (bt ? '<section class="ps-card ps-mt"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Fiabilidade do modelo</h2><span class="ps-mut ps-small">' + num(bt.amostras) + ' previsões passadas de ' + num(bt.acoes) + ' ações, 2011–2026</span></div>' +
         '<div class="ps-grid2"><div class="ps-card-body">' + calibracao(bt.calibracao) + '<p class="ps-mut ps-small">Cada ponto junta 10% das previsões: quanto mais perto da diagonal, mais a probabilidade prevista bate com o que aconteceu.</p></div>' +
@@ -321,10 +380,18 @@
         '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Decil</th><th class="dir">Prob. prevista</th><th class="dir">Tocou +' + Math.round(PV.alvo * 100) + '%</th><th class="dir">Retorno médio</th><th class="dir">Retorno mediano</th></tr></thead><tbody>' +
         bt.estrategia.map(function (x, i) { return '<tr><td data-l="Decil">' + (i + 1) + 'º</td><td data-l="Prob. prevista" class="dir">' + pp(x.previsto) + '</td><td data-l="Tocou" class="dir">' + pp(x.toque) + '</td><td data-l="Retorno médio" class="dir">' + pct(x.ret_medio, 2) + '</td><td data-l="Retorno mediano" class="dir">' + pct(x.ret_mediano, 2) + '</td></tr>'; }).join('') +
         '</tbody></table><p class="ps-mut ps-small" style="padding:8px 4px 0">Nas ações com probabilidade alta o alvo é tocado muitas vezes (mediana +' + Math.round(PV.alvo * 100) + '%), mas as vezes em que não toca caem o suficiente para o retorno médio ficar perto de zero (' + pct(bt.ret_medio, 2) + ' por operação em todo o backtest). É o que a teoria prevê: num mercado sem arbitragem, vender num alvo não cria valor esperado.</p></div></section>' : '') +
+      (liq ? '<section class="ps-card ps-mt"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.gota + '</span>Liquidez: quem compra também mexe o preço</h2><span class="ps-mut ps-small">modelo de Frey–Stremme com saltos (Cruz e Ševčovič, 2018)</span></div>' +
+        '<div class="ps-card-body ps-texto"><p>No modelo do artigo, as ordens de um investidor grande mexem o preço: dS = μ S dt + σ S dW + <b>ρ S dα</b> + saltos. Aqui o investidor grande é quem segue a previsão. Comprar D dólares sobe o preço em ρ·D e, para vender tudo a +' + Math.round(PV.alvo * 100) + '% sobre o preço médio de compra, o preço tem de chegar a +' + Math.round(PV.alvo * 100) + '% + ρ·D/2, porque a própria venda o trava. O ρ de cada ação estima-se pelo volume (medida de Amihud) e o spread pelos máximos e mínimos diários (Corwin–Schultz), que o modelo não inclui.</p></div>' +
+        '<div class="ps-grid2"><div class="ps-tw"><table class="ps-t"><thead><tr><th>Decil</th><th class="dir">Prob.</th><th class="dir">Volume mediano</th><th class="dir">&lt; 1 M$/dia</th><th class="dir">Spread</th></tr></thead><tbody>' +
+        liq.perfil.map(function (x, i) { return '<tr><td data-l="Decil">' + (i + 1) + 'º</td><td data-l="Prob." class="dir">' + pp(x.previsto) + '</td><td data-l="Volume mediano" class="dir">' + dolares(x.volume_mediano) + '</td><td data-l="&lt; 1 M$/dia" class="dir">' + pp(x['ilíquidas']) + '</td><td data-l="Spread" class="dir">' + pctS(x.spread, 1) + '</td></tr>'; }).join('') +
+        '</tbody></table></div><div class="ps-tw"><table class="ps-t"><thead><tr><th>Posição</th><th class="dir">Vender tudo (prev. / real)</th><th class="dir">Retorno sem custos</th><th class="dir">Com impacto e spread</th></tr></thead><tbody>' +
+        liq.posicoes.map(function (x) { return '<tr><td data-l="Posição">' + dolares(x.posicao) + '</td><td data-l="Vender tudo" class="dir">' + pp(x.p_tudo_prev) + ' / ' + pp(x.p_tudo_real) + '</td><td data-l="Retorno sem custos" class="dir">' + pct(x.ret_sem_custos, 2) + '</td><td data-l="Com impacto e spread" class="dir">' + pct(x.ret_com_custos, 2) + '</td></tr>'; }).join('') +
+        '</tbody></table><p class="ps-mut ps-small" style="padding:8px 4px 0">Retorno médio por operação no backtest, com a estratégia compra no fecho e vende a +' + Math.round(PV.alvo * 100) + '% ou ao fim de ' + PV.horizonte + ' sessões. Só entram as posições com impacto estimado abaixo de ' + Math.round(PV.alvo * 100) + '%.</p></div></div></section>' : '') +
       '<section class="ps-card ps-mt"><div class="ps-filtros"><input class="ps-in" id="ps-pq" type="search" placeholder="Pesquisar ação, empresa ou indústria" aria-label="Pesquisar" data-f="pq" value="' + e(U.pq) + '">' +
       '<select class="ps-sel" id="ps-ppreco" data-f="ppreco" aria-label="Preço mínimo">' + [['0', 'Qualquer preço'], ['1', 'Preço ≥ 1 $'], ['5', 'Preço ≥ 5 $'], ['20', 'Preço ≥ 20 $']].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === U.ppreco ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>' +
+      '<select class="ps-sel" id="ps-ppos" data-f="ppos" aria-label="Tamanho da posição">' + [['0', 'Sem impacto'], ['1000', 'Posição de 1 000 $'], ['10000', 'Posição de 10 000 $'], ['50000', 'Posição de 50 000 $'], ['100000', 'Posição de 100 000 $']].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === U.ppos ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>' +
       '<select class="ps-sel" id="ps-pmin" data-f="pmin" aria-label="Probabilidade mínima">' + opMin + '</select><select class="ps-sel" id="ps-pord" data-f="pord" aria-label="Ordenar">' + opOrd + '</select></div>' +
-      '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Ação</th><th>Empresa</th><th class="dir">Fecho</th><th class="dir">Alvo +' + Math.round(PV.alvo * 100) + '%</th><th class="dir">Até 5 sessões</th><th class="dir">Até ' + PV.horizonte + ' sessões</th><th class="dir">Último ano</th><th class="dir">Volatilidade</th></tr></thead>' +
+      '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Ação</th><th>Empresa</th><th class="dir">Fecho</th><th class="dir">Alvo +' + Math.round(PV.alvo * 100) + '%</th><th class="dir">Até 5 sessões</th><th class="dir">Até ' + PV.horizonte + ' sessões</th><th class="dir" title="Probabilidade de vender a posição toda a +' + Math.round(PV.alvo * 100) + '% sobre o preço médio de compra, com o impacto da própria ordem">Vender tudo</th><th class="dir">Volume/dia</th><th class="dir">Spread</th></tr></thead>' +
       '<tbody data-corpo-prev>' + linhasPrev() + '</tbody></table></div></section>' +
       '<div class="ps-aviso ps-mt">A probabilidade vem sobretudo da volatilidade e dos saltos de cada ação: o modelo diz quão provável é um toque em +' + Math.round(PV.alvo * 100) + '%, não para onde a ação vai. As mais prováveis são, em geral, as mais arriscadas, e podem tocar também −' + Math.round(PV.alvo * 100) + '% ou mais.</div></div>';
   };
@@ -347,12 +414,21 @@
         '<li>no Variance Gamma os saltos pequenos (abaixo do passo da grelha) entram como difusão e os restantes num integral implícito, com pesos que preservam a variância de cada célula;</li>' +
         '<li>o solver foi validado contra a fórmula fechada sem saltos, a fórmula de Merton para puts europeias e Monte Carlo com saltos (Merton) e por subordinação Gama (Variance Gamma);</li>' +
         '<li>a probabilidade mostrada é a média dos dois modelos, a melhor no backtest;</li>' +
-        '<li>o backtest refaz a previsão em datas passadas, só com dados até essa data, e compara com o que aconteceu.</li></ul>' : '') +
+        '<li>o backtest refaz a previsão em datas passadas, só com dados até essa data, e compara com o que aconteceu.</li></ul>' +
+        '<h2>Mercado ilíquido (Cruz e Ševčovič, 2018)</h2><p>O artigo "Option Pricing in Illiquid Markets with Jumps" junta ao modelo com saltos o efeito de um investidor grande, à maneira de Frey e Stremme: dS = μ S dt + σ S dW + ρ S dα + saltos. Quando o investidor faz cobertura de opções em delta, a volatilidade passa a v = σ / (1 − ρ S ∂<sub>S</sub>φ) e o preço resolve uma PIDE não linear.</p><ul>' +
+        '<li><b>Implementação:</b> a PIDE (39) com o esquema semi-implícito da secção 4 (difusão implícita com v do passo anterior, integral explícito), para saltos de Merton e Variance Gamma. Perto da maturidade a cobertura limita ρ S Γ a 0,5 (Observação 4 do artigo).</li>' +
+        '<li><b>Validação:</b> com ρ = 0 bate com as fórmulas exatas (Black–Scholes, Merton, Variance Gamma pela função característica) a menos de 0,01; o preço sobe com ρ e com os saltos, como no artigo.</li>' +
+        '<li><b>Aplicação ao StockList:</b> o investidor grande é quem segue a previsão. Com a estratégia de manter a posição até ao alvo, ∂<sub>S</sub>φ = 0 enquanto se espera e a PIDE volta a ser linear; o efeito fica na entrada e na saída: comprar D dólares sobe o log-preço ρ·D e vender tudo a +' + Math.round(PV.alvo * 100) + '% exige que o preço chegue a +' + Math.round(PV.alvo * 100) + '% + ρ·D/2. O ρ de cada ação estima-se pela medida de Amihud (mediana de |retorno| / volume em dólares, 60 dias).</li>' +
+        '<li><b>Limites:</b> o impacto do modelo é permanente e linear; na prática parte é temporária e cresce menos do que proporcionalmente, por isso para ordens pequenas em ações pouco líquidas o impacto real pode ser maior. Com impacto acima de ' + Math.round(PV.alvo * 100) + '% o modelo deixa de valer e a posição aparece como grande demais. O spread entra à parte (Corwin–Schultz).</li></ul>' +
+        '<div class="ps-tw"><table class="ps-t"><thead><tr><th>ρ</th><th class="dir">Frey–Stremme</th><th class="dir">Frey–Stremme com saltos (VG)</th><th class="dir">Artigo: F–S</th><th class="dir">Artigo: F–S com saltos</th></tr></thead><tbody>' +
+        [['0', '4,777 (exato 4,784)', '8,302 (exato 8,302)', '4,784', '10,243'], ['0,1', '6,752', '10,325', '5,294', '11,000'], ['0,2', '8,199', '11,819', '5,327', '11,828'], ['0,3', '9,167', '13,071', '6,804', '12,767']]
+          .map(function (r) { return '<tr><td data-l="ρ">' + r[0] + '</td><td data-l="Frey–Stremme" class="dir">' + r[1] + '</td><td data-l="Com saltos" class="dir">' + r[2] + '</td><td data-l="Artigo F–S" class="dir">' + r[3] + '</td><td data-l="Artigo com saltos" class="dir">' + r[4] + '</td></tr>'; }).join('') +
+        '</tbody></table></div><p class="ps-small ps-mut">Put europeia com S = K = 100, T = 1, r = 0, σ = 0,12 e Variance Gamma θ = −0,33, κ = 0,16 (os parâmetros da secção 5). Os valores do artigo com saltos e de Frey–Stremme não se reproduzem a partir dos parâmetros indicados: com ρ = 0 a PIDE do artigo dá 10,243 e o valor exato é 8,302; o artigo aproxima o integral por uma expansão de Taylor de 1.ª ordem e não diz como limita a cobertura perto da maturidade.</p>' : '') +
       '<h2>Cuidados</h2><div class="ps-aviso">Isto é uma análise estatística do passado, não uma recomendação de investimento.</div><ul>' +
       '<li>Quase todas são small caps muito voláteis, em que +5% numa semana é frequente; o máximo do dia pode não ser executável.</li>' +
       '<li>Testam-se cerca de ' + num(D.resumo.acoes_total) + ' ações × 260 combinações: algumas passam o filtro por acaso.</li>' +
       '<li>A semana 52 aparece muito (fim de ano com pouca liquidez).</li>' +
-      '<li>Não entra com custos, spread nem a possibilidade de a ação cair antes de chegar ao alvo.</li>' +
+      '<li>A análise sazonal não entra com custos nem com spread; na Previsão estimam-se o spread e o impacto da própria ordem.</li>' +
       '<li>Antes de usar, convém um teste fora da amostra: escolher com 2010–2020 e ver se continuam a acertar em 2021–2026.</li></ul>' +
       '</div></section></div>';
   };
@@ -360,6 +436,7 @@
   var ICONES = {
     cal: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
     alvo: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
+    gota: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>',
     estrela: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>'
   };
 
@@ -403,7 +480,7 @@
     var f = ev.target.getAttribute && ev.target.getAttribute('data-f');
     if (!f) return;
     U[f] = ev.target.value;
-    if (f === 'pq' || f === 'pmin' || f === 'pord' || f === 'ppreco') { U.plim = 100; var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); return; }
+    if (f === 'pq' || f === 'pmin' || f === 'pord' || f === 'ppreco' || f === 'ppos') { U.plim = 100; var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); return; }
     var c = main.querySelector('[data-corpo]'); if (c) c.innerHTML = linhasOps();
   });
   window.addEventListener('hashchange', function () { if (!sessao || !D) return; render(); window.scrollTo(0, 0); });

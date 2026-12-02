@@ -21,4 +21,4 @@ Ações ativas dos EUA (`AllSTK.xlsx`) e o histórico diário dos preços desde 
 | `powerbi/` | `stk_v2.pbix` |
 | `docs/` | Planos e documentação |
 | `index.html`, `site/` | Site do GitHub Pages (layout adaptado do ON). Dados em `site/dados/`: `oportunidades.json` (`scripts/semanas_5pct.py --json`), `previsao.json` e `backtest_previsao.json` (`scripts/previsao_5pct.py`) |
-| `scripts/levy.py` | Modelos de Lévy (Merton e Variance Gamma) e solver da PIDE de Cruz & Ševčovič (2022) e Cruz, Grossinho, Ševčovič & Udeani (2022) |
+| `scripts/levy.py` | Modelos de Lévy (Merton e Variance Gamma), solver da PIDE e modelo de Frey–Stremme com saltos (mercado ilíquido), dos artigos de Cruz, Ševčovič e coautores (2018 e 2022) |

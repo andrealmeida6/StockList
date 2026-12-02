@@ -164,11 +164,11 @@ Aplicação do artigo de J. Cruz e D. Ševčovič, "On solutions of a partial in
 
 - **Modelo:** Merton (eq. 5 do artigo: saltos normais com intensidade λ), calibrado por máxima verosimilhança nos últimos 250 retornos diários de cada ação.
 - **PIDE:** a do artigo, com o esquema de Cruz & Ševčovič (2018): difusão implícita, integral explícito. Com uma barreira em ln(1,05), a solução é a probabilidade de o máximo tocar fecho × 1,05 até cada sessão (1 a 10). Medida neutra ao risco, como no artigo.
-- **Validação do solver:** sem saltos difere da fórmula fechada em menos de 0,3 p.p.; a put europeia com os parâmetros da secção 6 do artigo bate com a fórmula de Merton (≈ 0,01 em 100); com saltos bate com Monte Carlo (≈ 1 p.p., a diferença esperada da monitorização discreta). Os valores da Tabela 1 do artigo não são reproduzíveis com os parâmetros indicados (o Black-Scholes da tabela corresponde a σ ≈ 0,12, não 0,23).
+- **Validação do solver:** sem saltos difere da fórmula fechada em menos de 0,3 p.p.; a put europeia com os parâmetros da secção 6 do artigo bate com a fórmula de Merton (≈ 0,01 em 100); com saltos bate com Monte Carlo (≈ 1 p.p., a diferença esperada da monitorização discreta). A coluna de Black-Scholes da Tabela 1 do artigo foi calculada com σ = 0,12 e não 0,23 (confirmado pelo terceiro artigo, que usa σ = 0,12 e dá o mesmo 4,78444); as colunas com saltos não se reproduzem a partir dos parâmetros indicados.
 - **Backtest (01/12/2026):** 25 608 previsões em datas passadas de 398 ações (2011–2026), cada uma só com dados até essa data. Taxa real 46,8%, prevista 45,5%. Brier: modelo do artigo 0,2163; frequência histórica da ação 0,2210; Black-Scholes sem saltos 0,2222; taxa média 0,2490. Calibração por decis entre 1 e 3 p.p. da diagonal.
 - **Previsão a 01/12/2026:** 5 037 ações com 250+ dias; 3 156 com p ≥ 50% e 47 com p ≥ 80% em 10 sessões. Quase todas as do topo são ações de poucos dólares e muito voláteis.
 - **Limite:** a probabilidade vem da volatilidade e dos saltos; não é uma previsão de direção. As mais prováveis de tocar +5% também são as mais prováveis de tocar −5%.
-- **Atualizar:** `python scripts/previsao_5pct.py backtest <pasta anos/> site/dados/backtest_previsao.json` (≈ 20 min em 4 núcleos, com os dois modelos) e `python scripts/previsao_5pct.py previsao <pasta anos/> site/dados/previsao.json site/dados/backtest_previsao.json` (≈ 4 min).
+- **Atualizar:** `python scripts/previsao_5pct.py backtest <pasta anos/> site/dados/backtest_previsao.json` (≈ 30 min em 4 núcleos, com os dois modelos e a liquidez; com `AMOSTRAS=caminho.parquet` grava as amostras) e `python scripts/previsao_5pct.py previsao <pasta anos/> site/dados/previsao.json site/dados/backtest_previsao.json` (≈ 4,5 min).
 
 ### Variance Gamma e carteira (capítulo de Cruz, Grossinho, Ševčovič e Udeani, 2022)
 
@@ -180,6 +180,32 @@ Aplicação de "Linear and Nonlinear Partial Integro-Differential Equations aris
 - **Estratégia "compra no fecho, vende a +5% ou ao fim de 10 sessões":** retorno médio ≈ 0 em todos os decis da probabilidade (+0,04% por operação no total; −0,42% no decil mais alto). A mediana é +5% nos decis altos, mas as perdas quando não toca compensam. É o que a teoria prevê num mercado sem arbitragem.
 - **Secção 7, carteira (Markowitz/HJB):** não aplicada. O problema α(φ) = min −μᵀθ + φ/2 θᵀΣθ precisa de retornos esperados μ; o backtest mostra μ ≈ 0 para estas operações, por isso a otimização só minimizaria a variância e não acrescenta nada à pergunta do +5%. Fica para quando houver um sinal com retorno esperado positivo.
 - **Secção 6, efeitos de um grande investidor (ρ):** não aplicada; seria relevante para estimar o impacto de comprar ações pouco líquidas, mas precisa de dados de volume e de uma estratégia de cobertura que o StockList não tem.
+
+### Mercado ilíquido: Frey–Stremme com saltos (Cruz & Ševčovič, "Option Pricing in Illiquid Markets with Jumps", 2018)
+
+O artigo junta ao modelo com saltos o efeito de um investidor grande cujas ordens mexem o preço (eq. 17): dS = μ S dt + σ S dW + ρ S dα + saltos. Quando o investidor cobre opções em delta (φ = ∂S V), a volatilidade passa a v = σ / (1 − ρ S ∂S φ) e o preço resolve uma PIDE não linear (28)/(39).
+
+- **Implementação (`levy.put_fs_pide`):** PIDE (39) com o esquema semi-implícito da secção 4 (difusão implícita com v do passo anterior, integral explícito), saltos de Merton ou Variance Gamma (os pequenos do VG entram como difusão, amplificados por (1 + ρ S Γ)²). O integral usa interpolação de u em x + ξ, em vez da expansão de Taylor de 1.ª ordem do artigo. Perto da maturidade o gama explode e 1 − ρ S Γ pode anular-se: a cobertura limita ρ S Γ a 0,5 (Observação 4 do artigo).
+- **Validação:** com ρ = 0 bate com as fórmulas exatas: Black–Scholes 4,777 contra 4,784, Merton 5,355 contra 5,361, Variance Gamma com difusão 8,302 contra 8,302 (função característica, `levy.put_vg_fechada`). Converge ao refinar a grelha (0,1% com h e Δt a metade).
+- **Comparação com o artigo** (put, S = K = 100, T = 1, r = 0, σ = 0,12, VG θ = −0,33, κ = 0,16):
+
+| ρ | Frey–Stremme | F–S com saltos (VG) | Artigo F–S | Artigo F–S com saltos |
+| --- | --- | --- | --- | --- |
+| 0 | 4,777 | 8,302 | 4,784 | 10,243 |
+| 0,1 | 6,752 | 10,325 | 5,294 | 11,000 |
+| 0,2 | 8,199 | 11,819 | 5,327 | 11,828 |
+| 0,3 | 9,167 | 13,071 | 6,804 | 12,767 |
+
+  O comportamento é o do artigo (o preço sobe com ρ e com os saltos), mas os números do artigo não se reproduzem: com ρ = 0 a PIDE do artigo dá 10,243 e o valor exato é 8,302, e na coluna F–S os valores para ρ = 0,1 e 0,2 são quase iguais. A legenda da Tabela 1 diz ρ = 0,001, mas a coluna F–S é igual à de ρ = 0,2 da Tabela 2.
+- **Aplicação ao StockList:** o investidor grande é quem segue a previsão. Com a estratégia "manter até ao alvo", ∂S φ = 0 enquanto se espera e a PIDE volta a ser linear; o efeito fica na entrada e na saída. Comprar D dólares sobe o log-preço a = ρ D, o preço médio de compra fica e^{a/2} acima do fecho, a venda começa quando o preço sem a nossa ordem chega a ln(1,05) − a/2 e acaba em ln(1,05) + a/2. Uma só PIDE por modelo dá a curva P(máximo ≥ y) para y de 0% a 20%, de onde saem a probabilidade de vender tudo e a fração esperada vendida para qualquer tamanho.
+- **ρ por ação:** medida de Amihud (mediana de |retorno| / volume em dólares, 60 dias). **Spread:** Corwin–Schultz (máximos e mínimos de dois dias seguidos), um custo que o modelo do artigo não tem. Com impacto ≥ 5% o modelo de impacto permanente deixa de valer (comprar e vender daria lucro) e a posição aparece como "grande demais".
+- **Backtest (02/12/2026, 25 608 previsões):**
+  - as ações com mais probabilidade são as menos líquidas: no decil de topo o volume mediano é 0,58 M$/dia (33 M$ no de baixo), 57% negoceiam menos de 1 M$/dia e o spread mediano é 2,2% (0,4% no de baixo);
+  - o impacto do modelo é pequeno: vender tudo a +5% passa de 44,8% (1 000 $) para 44,3% (10 000 $) e 42,9% (100 000 $), com o real em 46,6%, 46,0% e 44,4%;
+  - o spread é que pesa: retorno médio por operação +0,07% sem custos e −0,67% com impacto e spread; no decil de topo −2,1%;
+  - a probabilidade mostrada continua calibrada (Brier 0,2158 da média de Merton e VG).
+- **Previsão a 01/12/2026:** das 17 ações com p ≥ 80% em 10 sessões, 15 negoceiam menos de 1 M$ por dia.
+- **Limites:** o impacto do modelo é permanente e linear; na prática parte é temporária e cresce menos do que proporcionalmente, por isso para ordens pequenas em ações pouco líquidas o impacto real pode ser maior do que o estimado. O Corwin–Schultz tende a sobrestimar o spread nas ações muito voláteis.
 
 ## Riscos
 

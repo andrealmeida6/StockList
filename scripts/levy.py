@@ -89,11 +89,12 @@ def deriva(p, modo="rn", r=0.0):
     return r - p["sigma"] ** 2 / 2 - p["lam"] * kappa
 
 
-def prob_toque(p, dias=10, barreira=LN_BARREIRA, modo="rn", h=0.004, dt=0.05):
+def prob_toque(p, dias=10, barreira=LN_BARREIRA, modo="rn", h=0.004, dt=0.05, completo=False):
     """P(máximo do preço ≥ e^barreira × preço inicial até ao dia k), k = 1..dias.
 
     Resolve u_τ = a u_xx + ω u_x + λ ∫ u(x+z) φ(z) dz − λ u em x < barreira, u = 1 na barreira,
-    u(0, x) = 0. Devolve um array com u(k, 0).
+    u(0, x) = 0. Devolve um array com u(k, 0); com completo=True devolve (x, U) com U[k-1] = u(k, ·)
+    em toda a grelha (u(k, x) = P(máximo ≥ barreira − x), o que dá a curva para vários alvos de uma vez).
     """
     a, c, lam, m, d = p["sigma"] ** 2 / 2, deriva(p, modo), p["lam"], p["m"], p["delta"]
     sd = math.sqrt(dias * (p["sigma"] ** 2 + lam * (m * m + d * d)))
@@ -119,8 +120,8 @@ def prob_toque(p, dias=10, barreira=LN_BARREIRA, modo="rn", h=0.004, dt=0.05):
                 rhs = rhs + dt * (W @ u + acima - lam * u)
             u = solve_banded((1, 1), ab, rhs)
             np.clip(u, 0.0, 1.0, out=u)
-        out.append(u[i0])
-    return np.array(out)
+        out.append(u.copy() if completo else u[i0])
+    return (x, np.array(out)) if completo else np.array(out)
 
 
 def toque_bs(sigma, c, b, t):
@@ -250,7 +251,7 @@ def _pesos_vg(p, h, kmax):
     return wpos, wneg, var_peq, med_peq
 
 
-def prob_toque_vg(p, dias=10, barreira=LN_BARREIRA, modo="rn", h=0.004, dt=0.05):
+def prob_toque_vg(p, dias=10, barreira=LN_BARREIRA, modo="rn", h=0.004, dt=0.05, completo=False):
     """Como prob_toque, para o Variance Gamma. Os saltos pequenos (|z| < h/2) aproximam-se por difusão
     (variância ∫ z² ν), os restantes entram no integral explícito célula a célula."""
     c = deriva_vg(p, modo)
@@ -289,8 +290,8 @@ def prob_toque_vg(p, dias=10, barreira=LN_BARREIRA, modo="rn", h=0.004, dt=0.05)
         for _ in range(passos):
             u = lu_solve(lu, u + fonte)
             np.clip(u, 0.0, 1.0, out=u)
-        out.append(u[i0])
-    return np.array(out)
+        out.append(u.copy() if completo else u[i0])
+    return (x, np.array(out)) if completo else np.array(out)
 
 
 def simular_vg(p, dias, n, passos_dia=400, modo="rn", seed=1):
@@ -308,3 +309,109 @@ def simular_vg(p, dias, n, passos_dia=400, modo="rn", seed=1):
             np.maximum(mx, x, out=mx)
         out.append(float((mx >= LN_BARREIRA).mean()))
     return np.array(out)
+
+
+# ---------------------------------------------------------------- curva de toque para vários alvos
+
+def curva_toque(p, modelo, dias=10, niveis=(LN_BARREIRA,), modo="rn"):
+    """P(máximo do log-preço até ao dia k ≥ y) para cada y em niveis (log-retornos), k = 1..dias.
+
+    Um só cálculo da PIDE com a barreira no nível mais alto: como o processo tem incrementos
+    independentes, u(k, x) = P(máximo ≥ b − x), por isso o nível y lê-se em x = b − y.
+    Devolve um array (dias, len(niveis)). Níveis ≤ 0 dão 1 (já tocado)."""
+    niveis = np.asarray(niveis, float)
+    b = float(max(niveis.max(), 0.02))
+    x, U = (prob_toque if modelo == "merton" else prob_toque_vg)(p, dias, b, modo, completo=True)
+    xx = np.append(x, b)                              # nó da barreira, onde u = 1
+    out = np.empty((dias, len(niveis)))
+    for k in range(dias):
+        uu = np.append(U[k], 1.0)
+        out[k] = np.where(niveis <= 0, 1.0, np.interp(b - niveis, xx, uu))
+    return out
+
+
+# ---------------------------------------------------------------- mercado ilíquido: Frey–Stremme com saltos
+# Cruz & Ševčovič, "Option Pricing in Illiquid Markets with Jumps" (Applied Mathematical Finance, 2018).
+#
+# Um investidor grande cobre opções com a estratégia α_t = φ(t, S_t) e as suas ordens mexem o preço
+# (eq. 17): dS = μ S dt + σ S dW + ρ S dα + ∫ S (e^x − 1) J(dt, dx). Com cobertura em delta (φ = ∂_S V),
+# o preço da opção resolve a PIDE não linear (28)/(39), em x = ln(S/K), τ = T − t, V = e^{−rτ} u:
+#   u_τ = ½ v² u_xx + (r − ½ v²) u_x + ∫ [u(x + ξ) − u − (H/S) u_x] ν(dz),
+#   v = σ / (1 − ρ ∂_x ψ),  ψ = ∂_S V,  H/S = e^z − 1 + ρ [ψ(x + z) − ψ(x)] (aproximação (26)),  ξ = ln(1 + H/S).
+# Esquema semi-implícito da secção 4: difusão implícita com v do passo anterior, integral explícito.
+# O integral usa interpolação de u em x + ξ (o artigo usa uma expansão de Taylor de 1.ª ordem).
+# Perto da maturidade o gama da cobertura explode e 1 − ρ S Γ pode anular-se; segue-se a Observação 4:
+# a cobertura limita |S ∂_S φ| ≤ L, aqui com ρ L = teto (por omissão 0,5, isto é, v ≤ 2σ).
+
+def _saltos_anuais(saltos, h, L):
+    """Pontos z_k e massas w_k da medida de Lévy e a variância dos saltos pequenos (|z| < h/2)."""
+    if saltos is None:
+        return np.zeros(0), np.zeros(0), 0.0
+    tipo = saltos[0]
+    kmax = int(round(L / h))
+    ks = np.arange(-kmax, kmax + 1)
+    if tipo == "merton":
+        _, lam, m, d = saltos
+        z = ks * h
+        w = lam * (norm.cdf((z + h / 2 - m) / d) - norm.cdf((z - h / 2 - m) / d))
+        return z, w, 0.0
+    _, s, th, kp = saltos                              # Variance Gamma (σ, θ, κ) anuais
+    wpos, wneg, var_peq, _ = _pesos_vg({"sigma": s, "theta": th, "kappa": kp}, h, kmax)
+    z = np.concatenate([-np.arange(kmax, 0, -1) * h, np.arange(1, kmax + 1) * h])
+    w = np.concatenate([wneg[::-1], wpos])
+    return z, w, var_peq
+
+
+def put_fs_pide(S, K, T, r, sigma, rho, saltos=None, h=0.01, dt=0.005, L=4.0, teto=0.5):
+    """Put europeia no modelo de Frey–Stremme com saltos (PIDE (39) do artigo).
+
+    saltos: None (Frey–Stremme puro), ("merton", λ, m, δ) ou ("vg", σ, θ, κ), em unidades anuais.
+    rho = 0 e saltos = None dá Black–Scholes; rho = 0 com saltos dá a PIDE linear do primeiro artigo."""
+    x = np.arange(-L, L + h / 2, h)
+    n = len(x)
+    z, w, var_peq = _saltos_anuais(saltos, h, L)
+    pay = lambda xx, tau: np.maximum(K - K * np.exp(xx + r * tau), 0.0)   # g(τ, x), Voltchkova
+    u = pay(x, 0.0)
+    passos = int(round(T / dt))
+    for j in range(passos):
+        tau = j * dt
+        ux = np.gradient(u, h)
+        uxx = np.zeros(n)
+        uxx[1:-1] = (u[2:] - 2 * u[1:-1] + u[:-2]) / h**2
+        psi = math.exp(-r * tau) * np.exp(-x) / K * ux                    # delta ∂_S V
+        q = np.clip(rho * np.gradient(psi, h), -teto, teto)               # ρ S Γ, limitado (Obs. 4)
+        v2 = sigma**2 / (1 - q) ** 2
+        integral = np.zeros(n)
+        if len(z):
+            xz = x[:, None] + z[None, :]
+            dpsi = np.interp(xz, x, psi, left=-math.exp(-r * tau), right=0.0) - psi[:, None]
+            hs = np.maximum(np.exp(z)[None, :] - 1 + rho * dpsi, -0.95)
+            xi = x[:, None] + np.log1p(hs)
+            uz = np.where(xi < x[0], pay(xi, tau), np.where(xi > x[-1], 0.0, np.interp(xi, x, u)))
+            integral = ((uz - u[:, None] - hs * ux[:, None]) * w[None, :]).sum(1)
+        a = v2 / 2 + 0.5 * (1 + q) ** 2 * var_peq                           # difusão + saltos pequenos do VG
+        c = r - a                                                          # ½ (u_xx − u_x) em cada parcela
+        sub = -dt * (a[1:] / h**2 - c[1:] / (2 * h))
+        sup = -dt * (a[:-1] / h**2 + c[:-1] / (2 * h))
+        ab = np.zeros((3, n))
+        ab[0, 1:] = sup
+        ab[1, :] = 1 + dt * 2 * a / h**2
+        ab[2, :-1] = sub
+        rhs = u + dt * integral
+        # fronteiras de Dirichlet
+        tn = tau + dt
+        ab[1, 0], ab[0, 1], rhs[0] = 1.0, 0.0, pay(x[0], tn)
+        ab[1, -1], ab[2, -2], rhs[-1] = 1.0, 0.0, 0.0
+        u = solve_banded((1, 1), ab, rhs)
+    return float(math.exp(-r * T) * np.interp(math.log(S / K), x, u))
+
+
+def put_vg_fechada(S, K, T, r, s, th, kp, sd=0.0):
+    """Put europeia com VG (+ difusão sd), pela função característica (Lewis 2001). Só para validar."""
+    from scipy.integrate import quad
+    w = -sd * sd / 2 + math.log(1 - th * kp - s * s * kp / 2) / kp
+    phi = lambda u: np.exp(T * (1j * u * w - sd * sd * u * u / 2)) * (1 - 1j * u * th * kp + s * s * kp * u * u / 2) ** (-T / kp)
+    k = math.log(S / K) + r * T
+    f = lambda u: (np.exp(1j * u * k) * phi(u - 0.5j)).real / (u * u + 0.25)
+    call = S - math.sqrt(S * K) * math.exp(-r * T / 2) / math.pi * quad(f, 0, 200, limit=400)[0]
+    return call - S + K * math.exp(-r * T)
