@@ -19,6 +19,6 @@ Ações ativas dos EUA (`AllSTK.xlsx`) e o histórico diário dos preços desde 
 | `ci/workflows/` | `precos.yml`: dias úteis às 22:30 UTC e a pedido. Só corre depois de passar para `.github/workflows/` |
 | `supabase/` | Cópia de referência do SQL do schema (não voltar a correr) |
 | `powerbi/` | `stk_v2.pbix` |
-| `docs/` | Planos e documentação |
+| `docs/` | Planos e documentação; `docs/artigos/`: os artigos aplicados (PDF), com índice |
 | `index.html`, `site/` | Site do GitHub Pages (layout adaptado do ON). Dados em `site/dados/`: `oportunidades.json` (`scripts/semanas_5pct.py --json`), `previsao.json` e `backtest_previsao.json` (`scripts/previsao_5pct.py`) |
 | `scripts/levy.py` | Modelos de Lévy (Merton e Variance Gamma), solver da PIDE e modelo de Frey–Stremme com saltos (mercado ilíquido), dos artigos de Cruz, Ševčovič e coautores (2018 e 2022) |

@@ -5,6 +5,7 @@ Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volum
 ## Continuar noutra sessão (estado a 02/12/2026)
 
 - **Código:** tudo no GitHub, no branch `claude/gifted-dirac-ywo6kd`. O `main` ainda não tem as análises nem o site.
+- **Artigos:** os três PDF aplicados estão em [artigos/](artigos/), com um índice do que se usou de cada um e onde está no código.
 - **Instalar:** `pip install -r scripts/requirements.txt` (numpy, pandas, pyarrow, scipy, requests, openpyxl, psycopg).
 - **Rede:** as análises leem o Storage público em `liaaiosykesmmfrvausv.supabase.co`. Na cloud do Claude Code, usar o ambiente "StockList e GAMES", que permite esse host.
 - **Dados para as análises:** `python scripts/baixar_anos.py <pasta>` descarrega `anos/2010.parquet` a `anos/2026.parquet` (≈ 170 MB).

@@ -18,6 +18,7 @@ Lista das ações ativas nas bolsas dos EUA e histórico diário dos preços des
 | [supabase/schema_stocklist.sql](supabase/schema_stocklist.sql) | Cópia de referência do schema (não voltar a correr) |
 | [powerbi/stk_v2.pbix](powerbi/stk_v2.pbix) | Relatório Power BI (ainda com as consultas antigas) |
 | [docs/plano-historico-acoes.md](docs/plano-historico-acoes.md) | Plano, decisões, medições e estado, com "Continuar noutra sessão" no início |
+| [docs/artigos/](docs/artigos/) | Os três artigos de Cruz, Ševčovič e coautores aplicados nas análises (PDF), com índice |
 
 ## Onde ficam os dados
 
