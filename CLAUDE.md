@@ -15,8 +15,8 @@ Ações ativas dos EUA (`AllSTK.xlsx`) e o histórico diário dos preços desde 
 
 | Pasta | Conteúdo |
 | --- | --- |
-| `scripts/` | `precos.py` (Yahoo → Supabase), `atualizar_allstk.py`, `requirements.txt` |
-| `.github/workflows/` | `precos.yml`: dias úteis às 22:30 UTC e também a pedido |
+| `scripts/` | `precos.py` (Yahoo → Supabase), `atualizar_allstk.py`, `requirements.txt`; análises `semanas_5pct.py`, `previsao_5pct.py`, `baixar_anos.py`; site `publicar_artifact.py`, `testar_site.js` |
+| `ci/workflows/` | `precos.yml`: dias úteis às 22:30 UTC e a pedido. Só corre depois de passar para `.github/workflows/` |
 | `supabase/` | Cópia de referência do SQL do schema (não voltar a correr) |
 | `powerbi/` | `stk_v2.pbix` |
 | `docs/` | Planos e documentação |

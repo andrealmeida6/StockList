@@ -2,6 +2,26 @@
 
 Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volume) desde 2010 das ações ativas dos EUA, atualizado sozinho. Serve o Power BI ([powerbi/stk_v2.pbix](../powerbi/stk_v2.pbix)) e um site.
 
+## Continuar noutra sessão (estado a 02/12/2026)
+
+- **Código:** tudo no GitHub, no branch `claude/gifted-dirac-ywo6kd`. O `main` ainda não tem as análises nem o site.
+- **Instalar:** `pip install -r scripts/requirements.txt` (numpy, pandas, pyarrow, scipy, requests, openpyxl, psycopg).
+- **Rede:** as análises leem o Storage público em `liaaiosykesmmfrvausv.supabase.co`. Na cloud do Claude Code, usar o ambiente "StockList e GAMES", que permite esse host.
+- **Dados para as análises:** `python scripts/baixar_anos.py <pasta>` descarrega `anos/2010.parquet` a `anos/2026.parquet` (≈ 170 MB).
+- **Regenerar os dados do site:**
+  - `python scripts/semanas_5pct.py <pasta> semanas.csv --json site/dados/oportunidades.json` (≈ 10 s);
+  - `N_BT=400 AMOSTRAS=amostras.parquet python scripts/previsao_5pct.py backtest <pasta> site/dados/backtest_previsao.json` (≈ 30 min em 4 núcleos; as amostras não estão no repositório);
+  - `python scripts/previsao_5pct.py previsao <pasta> site/dados/previsao.json site/dados/backtest_previsao.json` (≈ 4,5 min).
+- **Testar o site:** `python3 -m http.server 8765 --bind 127.0.0.1 &` e depois `NODE_PATH=$(npm root -g) node scripts/testar_site.js`.
+- **Site publicado:** página privada no claude.ai, https://claude.ai/artifact/9Qc4AepVH5sj6R24hyvNR3 (login `andreborges`). Para atualizar: `python scripts/publicar_artifact.py <saida.html>` e publicar com a ferramenta Artifact nesse URL, com os ficheiros de `site/` (o cabeçalho do script tem a lista). Numa sessão nova, ler primeiro o artifact.
+- **GitHub Pages:** não está ativo. O repositório é privado e o Pages exige um plano pago.
+- **Pendentes:**
+  1. Teste fora da amostra das oportunidades sazonais (escolher com 2010–2020 e ver se acertam em 2021–2026).
+  2. O workflow diário está em `ci/workflows/precos.yml`, mas o GitHub só corre o que está em `.github/workflows/`. Mover pela interface web do GitHub ou com um token com permissão de workflows.
+  3. Atualizar a previsão todos os dias (juntar ao workflow).
+  4. Segurança: Supabase Auth com RLS (plano combinado, por fazer). O login atual é só uma porta no browser.
+  5. Juntar o branch ao `main`.
+
 ## Estado a 01/12/2026
 
 - **Carga completa feita** (01/12/2026, ~32 min no GitHub Actions):
@@ -15,7 +35,7 @@ Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volum
   | Schema `stocklist` | 17,8 MB | 50 MB |
   | Storage | 406 MB: `acoes/` 236 MB, `anos/` 170 MB, 5 586 ficheiros | travão aos 900 MB; quota 1 GB |
 
-- **Atualização:** o workflow [precos.yml](../.github/workflows/precos.yml) corre nos dias úteis às 22:30 UTC e também a pedido.
+- **Atualização:** o workflow [precos.yml](../ci/workflows/precos.yml) foi feito para correr nos dias úteis às 22:30 UTC e a pedido, mas está em `ci/workflows/` e o GitHub só corre o que está em `.github/workflows/` (ver "Continuar noutra sessão").
 - **Mudança de repositório (01/12/2026):** o script, o workflow e este plano estavam no repositório `andrealmeida6/ON` e passaram para aqui. Foram juntados os scripts de atualização do AllSTK, o `stk_v2.pbix` e uma cópia do SQL do schema.
 
 ## Regras

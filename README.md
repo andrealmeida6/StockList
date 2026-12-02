@@ -7,10 +7,17 @@ Lista das ações ativas nas bolsas dos EUA e histórico diário dos preços des
 | [AllSTK.xlsx](AllSTK.xlsx) | 5 570 ações ativas (Symbol, Company Name, Industry, Market Cap, Exchange), atualizado a 01/12/2026 |
 | [scripts/precos.py](scripts/precos.py) | Descarrega o histórico do Yahoo Finance e grava no Supabase |
 | [scripts/atualizar_allstk.py](scripts/atualizar_allstk.py) | Atualiza o `AllSTK.xlsx` (stockanalysis.com + diretório oficial do Nasdaq) |
-| [.github/workflows/precos.yml](.github/workflows/precos.yml) | Corre o `precos.py` nos dias úteis às 22:30 UTC e também a pedido |
+| [ci/workflows/precos.yml](ci/workflows/precos.yml) | Workflow do `precos.py` (dias úteis às 22:30 UTC e a pedido). Só corre depois de passar para `.github/workflows/` |
+| [scripts/baixar_anos.py](scripts/baixar_anos.py) | Descarrega os Parquet anuais do Storage para as análises |
+| [scripts/semanas_5pct.py](scripts/semanas_5pct.py) | Oportunidades sazonais: +5% em menos de 5 dias, sempre na mesma semana do ano |
+| [scripts/previsao_5pct.py](scripts/previsao_5pct.py) | Probabilidade de +5% em até 10 sessões (modelos de Lévy), backtest e liquidez |
+| [scripts/levy.py](scripts/levy.py) | Modelos de Lévy (Merton, Variance Gamma), PIDE e Frey–Stremme com saltos (artigos de Cruz, Ševčovič e coautores) |
+| [index.html](index.html), [site/](site/) | Site (oportunidades, calendário, previsão, método), com os dados em `site/dados/` |
+| [scripts/publicar_artifact.py](scripts/publicar_artifact.py) | Gera a página do site para publicar no claude.ai |
+| [scripts/testar_site.js](scripts/testar_site.js) | Teste do site com Playwright |
 | [supabase/schema_stocklist.sql](supabase/schema_stocklist.sql) | Cópia de referência do schema (não voltar a correr) |
 | [powerbi/stk_v2.pbix](powerbi/stk_v2.pbix) | Relatório Power BI (ainda com as consultas antigas) |
-| [docs/plano-historico-acoes.md](docs/plano-historico-acoes.md) | Plano, decisões, medições e estado |
+| [docs/plano-historico-acoes.md](docs/plano-historico-acoes.md) | Plano, decisões, medições e estado, com "Continuar noutra sessão" no início |
 
 ## Onde ficam os dados
 
@@ -31,7 +38,7 @@ Ficam no Supabase, projeto CCP, que é **partilhado com outros projetos e não s
 
 ## Correr
 
-- **No GitHub:** Actions → "StockList (preços diários)" → Run workflow, com o modo `teste` (as N maiores) ou `completo`.
+- **No GitHub:** depois de mover o workflow para `.github/workflows/`, Actions → "StockList (preços diários)" → Run workflow, com o modo `teste` (as N maiores) ou `completo`.
 - **Localmente:**
 
   ```bash
@@ -40,6 +47,8 @@ Ficam no Supabase, projeto CCP, que é **partilhado com outros projetos e não s
   export SUPABASE_SECRET_KEY=...    # chave secreta (sb_secret_...) do projeto CCP
   python scripts/precos.py --modo teste --n 20
   ```
+
+As análises e o site não precisam de secrets: leem o Storage público. Os comandos estão em [docs/plano-historico-acoes.md](docs/plano-historico-acoes.md), em "Continuar noutra sessão".
 
 O workflow precisa dos secrets `SUPABASE_DB_URL` e `SUPABASE_SECRET_KEY` em Settings → Secrets and variables → Actions.
 
