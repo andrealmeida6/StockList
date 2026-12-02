@@ -24,7 +24,7 @@ Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volum
   3. Atualizar a previsão todos os dias (juntar ao workflow).
   4. Segurança: Supabase Auth com RLS (plano combinado, por fazer; mexe no Supabase, por isso confirmar com o André antes). O login atual é só uma porta no browser. Com o site público, os nomes dos utilizadores veem-se no `site/app.js` e os JSON de `site/dados/` abrem-se diretamente.
   5. Python: levar para o `levy.py` os 4 pontos de partida extra do Merton que o `levy.js` usa, e uma grelha mais fina ou extrapolação na PIDE do Variance Gamma (ver "Site: pesquisa, previsão contra o real e cálculos").
-  6. Os PDFs dos artigos foram partilhados numa sessão da cloud e não estão no repositório. Para confirmar os números exatos das equações citados no código e na página Referências, juntá-los em `docs/artigos/`.
+  6. Os PDFs dos artigos foram partilhados numa sessão da cloud e não estão no repositório. Para confirmar os números exatos das equações citados no código e na página Referências, usar as versões do arXiv (2003.03851, 2207.11568, 1901.06467) ou os PDFs do André numa pasta fora dos repositórios. Não os pôr no StockList: o repositório é público e os PDFs das revistas têm direitos de autor.
 
 ## Estado a 01/12/2026
 
@@ -261,7 +261,7 @@ Pedido do André (02/12/2026): pesquisar rapidamente a série de qualquer ação
   7. Monte Carlo, com o Merton exato e uma ponte browniana, e o VG por diferença de Gamas, com limites inferior e superior.
 
   Há JSON e CSV para validar fora do site.
-- **Referências:** 21 entradas com DOI e, em cada uma, onde é usada no StockList. Os PDFs partilhados com a sessão da cloud não estão no repositório: as referências vêm dos comentários do código e foram confirmadas online, com os DOI todos verificados.
+- **Referências:** 19 entradas (DOI, arXiv ou SSRN) e, em cada uma, onde é usada no StockList. A secção "Dados e software" foi retirada a pedido do André (02/12/2026); as licenças do hyparquet e do fzstd continuam em `site/vendor/`. Os PDFs partilhados com a sessão da cloud não estão no repositório: as referências vêm dos comentários do código e foram confirmadas online, com os DOI todos verificados.
 - **`site/levy.js`:** tradução do `levy.py` em JavaScript.
   - Verosimilhança do Merton: mistura de Poisson truncada em k = 6.
   - Verosimilhança do VG: densidade com K_ν por trapézios na representação integral (DLMF 10.32.9).
