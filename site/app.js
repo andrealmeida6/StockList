@@ -345,6 +345,8 @@
   };
 
   Paginas.acao = function (sym) {
+    U.tabAcao = 'desc';                                       // por omissão, a estatística descritiva
+    if (window.TABELAS) TABELAS.limpar('desc');
     var a = D.acoes[sym], ops = D.oportunidades.filter(function (o) { return o.s === sym; }), pv = PVI[sym], si = SIMB_I[sym];
     var nomes = { pesquisa: 'Pesquisa', oportunidades: 'Oportunidades', previsao: 'Previsão', inicio: 'Início', metodo: 'Método', referencias: 'Referências' };
     var volta = nomes[ANTERIOR] ? ANTERIOR : 'pesquisa', voltar = '<a class="ps-voltar" href="' + rota(volta) + '">‹ ' + nomes[volta] + '</a>';
@@ -359,31 +361,193 @@
       (pv ? '<div><span>+' + Math.round(PV.alvo * 100) + '% em ' + PV.horizonte + ' sessões</span><b>' + pp(pv.p[PV.horizonte - 1]) + '</b></div>' : '<div><span>Histórico</span><b>' + e(si && si.ini ? si.ini.slice(0, 4) + ' – ' + si.fim.slice(0, 4) : a ? a.primeira_data.slice(0, 4) + ' – ' + a.ultima_data.slice(0, 4) : '—') + '</b></div>') +
       (ops.length ? '<div><span>Próxima entrada sazonal</span><b>' + (prox ? e(fmt(prox, { day: 'numeric', month: 'short', year: 'numeric' })) : '—') + '</b></div>' : '<div><span>Sessões no histórico</span><b>' + (si && si.dias ? num(si.dias) : '—') + '</b></div>') + '</div></section>' +
       '<section class="ps-card ps-mt" data-bloco="serie"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar a série de preços…</div></section>' +
-      (pv ? cartaoPrevisao(pv) : '') +
-      '<section class="ps-card ps-mt" data-bloco="prev-real"><div class="ps-card-body ps-vazio">A previsão contra o real aparece depois de a série carregar.</div></section>' +
-      '<section class="ps-card ps-mt" data-bloco="calculos"></section>' +
-      '<section class="ps-card ps-mt" data-bloco="artigos"></section>' +
-      (pv && pv.curva ? cartaoLiquidez(pv) : '') +
-      ops.map(function (o) {
-        var p = proxima(o, h);
-        return '<section class="ps-card ps-mt"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>Semana ' + o.w + ' · entrada à ' + DIAS[o.d] + '</h2>' +
-          '<div class="ps-sp"><span class="ps-chip ok">' + anosTxt(o) + ' anos</span><span class="ps-chip info">pior ' + pct(o.gmin) + '</span><span class="ps-chip rev">média ' + pct(o.gmed) + '</span>' +
-          (p ? '<a class="ps-btn" href="#" data-a="irDia" data-v="' + isoStr(p) + '">' + e(fmt(p)) + '</a>' : '') + '</div></div>' +
-          '<div class="ps-card-body ps-op-barras">' + barras(o.det) + '<p class="ps-mut ps-small">Ganho máximo (high ÷ open − 1) nas ' + D.criterios.sessoes + ' sessões a partir da entrada, em cada ano. A linha vermelha marca o alvo.</p></div>' +
-          '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Ano</th><th>Entrada</th><th class="dir">Valor de entrada (USD)</th><th>Saída (dia do máximo)</th><th class="dir">Valor de saída (USD)</th><th class="dir">Ganho máximo</th><th class="dir">Sessão do +' + Math.round(D.criterios.ganho * 100) + '%</th></tr></thead><tbody>' +
-          o.det.slice().reverse().map(function (x) {
-            var dia = function (v) { return v ? e(fmt(deStr(v), { weekday: 'short', day: 'numeric', month: 'short' })) : '—'; };
-            return '<tr><td data-l="Ano">' + x[0] + '</td><td data-l="Entrada">' + dia(x[1]) + '</td>' +
-              '<td data-l="Valor de entrada (USD)" class="dir">' + (x[4] != null ? '<span class="ps-mono">' + preco(x[4]) + '</span>' : '—') + '</td>' +
-              '<td data-l="Saída (dia do máximo)">' + dia(x[6]) + '</td>' +
-              '<td data-l="Valor de saída (USD)" class="dir">' + (x[5] != null ? '<span class="ps-mono">' + preco(x[5]) + '</span>' : '—') + '</td>' +
-              '<td data-l="Ganho máximo" class="dir ps-pos">' + pct(x[2]) + '</td><td data-l="Sessão do +' + Math.round(D.criterios.ganho * 100) + '%" class="dir">' + (x[3] ? x[3] + 'ª' : '—') + '</td></tr>';
-          }).join('') + '</tbody></table></div>' +
-          '<div class="ps-card-body"><p class="ps-mut ps-small">Entrada: preço de abertura (open) do dia. Saída: o máximo (high) das ' + D.criterios.sessoes + ' sessões, no dia em que foi atingido; ganho máximo = saída ÷ entrada − 1. ' +
-          'Uma ordem de venda a +' + Math.round(D.criterios.ganho * 100) + '% venderia a entrada × ' + (1 + D.criterios.ganho).toFixed(2).replace('.', ',') + ', na sessão indicada. ' +
-          'Valores em dólares do Yahoo Finance, ajustados a desdobramentos (incluindo os inversos): nos anos antigos podem ser diferentes do preço negociado na altura, mas a percentagem é a mesma.</p></div></section>';
-      }).join('') + '</div>';
+      '<div class="ps-tabs" role="tablist" aria-label="Análises de ' + e(sym) + '">' +
+        '<button type="button" class="ps-tab" role="tab" id="tab-desc" aria-controls="painel-desc" aria-selected="true" data-a="tabAcao" data-v="desc"><b>Estatística descritiva</b><small>+' + Math.round(D.criterios.ganho * 100) + '% em ' + D.criterios.sessoes + ' sessões, semana a semana</small></button>' +
+        '<button type="button" class="ps-tab" role="tab" id="tab-emp" aria-controls="painel-emp" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="emp"><b>Análise empírica</b><small>previsão com os modelos de Lévy dos artigos</small></button></div>' +
+      '<div class="ps-painel" role="tabpanel" id="painel-desc" aria-labelledby="tab-desc" data-painel="desc">' +
+        '<section class="ps-card ps-mt" data-bloco="desc"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A calcular a consistência de cada semana…</div></section>' +
+        '<section class="ps-card ps-mt" data-bloco="combo" hidden></section>' +
+        '<section class="ps-card ps-mt" data-bloco="desc-tab" hidden></section></div>' +
+      '<div class="ps-painel" role="tabpanel" id="painel-emp" aria-labelledby="tab-emp" data-painel="emp" hidden>' +
+        (pv ? cartaoPrevisao(pv) : '') +
+        '<section class="ps-card ps-mt" data-bloco="prev-real"><div class="ps-card-body ps-vazio">A previsão contra o real aparece depois de a série carregar.</div></section>' +
+        '<section class="ps-card ps-mt" data-bloco="calculos"></section>' +
+        '<section class="ps-card ps-mt" data-bloco="artigos"></section>' +
+        (pv && pv.curva ? cartaoLiquidez(pv) : '') + '</div></div>';
   };
+
+  /* --- página da ação: estatística descritiva -----------------------------------------------------------
+     As regras de scripts/semanas_5pct.py, mas em todas as combinações de semana ISO e dia de entrada (não só nas
+     que acertaram sempre): entrada ao open do dia; acerto se o máximo (high) desse dia e das 4 sessões seguintes
+     chegar a open × 1,05; cada ano em que esse dia caiu entre a primeira cotação e a última entrada possível conta,
+     e um ano sem cotação nesse dia (bolsa fechada ou ação sem negócio) conta como falha. */
+  var descritiva = function (S) {
+    var G = D.criterios.ganho, K = D.criterios.sessoes, R = S.sem, N = R ? R.n : 0;
+    if (N < K + 1) return null;
+    var dP = deStr(R.d[0]), dU = deStr(R.d[N - K]), C = {}, tot = 0, ac = 0;
+    for (var j = 0; j + K - 1 < N; j++) {
+      var dt = deStr(R.d[j]), dia = isoDia(dt);
+      if (dia > 5) continue;
+      var iso = isoSemana(dt), op = R.o[j], alvo = op * (1 + G), mx = R.h[j], jm = j, ses = R.h[j] >= alvo ? 1 : 0;
+      for (var k = 1; k < K; k++) { var h = R.h[j + k]; if (h > mx) { mx = h; jm = j + k; } if (!ses && h >= alvo) ses = k + 1; }
+      var c = C[iso.sem + '-' + dia] || (C[iso.sem + '-' + dia] = []);
+      c.push([iso.ano, R.d[j], mx / op - 1, ses || null, op, mx, R.d[jm]]);
+      tot++; if (ses) ac++;
+    }
+    var hist = (deStr(R.d[N - 1]) - dP) / 864e5 / 365.25, a0 = isoSemana(dP).ano, a1 = isoSemana(dU).ano, lista = [];
+    for (var w = 1; w <= 53; w++) for (var d = 1; d <= 5; d++) {
+      var det = C[w + '-' + d] || [], esp = [], com = {};
+      for (var y = a0; y <= a1; y++) { var x = dataDe(y, w, d); if (x && x >= dP && x <= dU) esp.push(y); }
+      det.forEach(function (r) { com[r[0]] = true; });
+      var g = det.map(function (r) { return r[2]; }), ss = det.filter(function (r) { return r[3]; }).map(function (r) { return r[3]; });
+      var o = { w: w, d: d, det: det, esp: esp.length, anos: det.length, acertos: ss.length, semCot: esp.filter(function (y) { return !com[y]; }),
+        gmin: g.length ? Math.min.apply(null, g) : null, gmed: g.length ? g.reduce(function (s, v) { return s + v; }, 0) / g.length : null,
+        smed: ss.length ? ss.reduce(function (s, v) { return s + v; }, 0) / ss.length : null };
+      o.cons = o.esp ? o.acertos / o.esp : null;
+      o.todos = o.esp >= D.criterios.min_anos && o.acertos === o.esp && o.anos === o.esp && hist >= D.criterios.min_historico;
+      lista.push(o);
+    }
+    return { lista: lista, hist: hist, ini: R.d[0], fim: R.d[N - 1], sessoes: N, entradas: tot, taxa: tot ? ac / tot : null };
+  };
+  /* uma casa decimal com o arredondamento do Python (metades exatas para o par), como no oportunidades.json */
+  var r1 = function (x) { var y = x * 10, f = Math.floor(y); return (Math.abs(y - f - 0.5) < 1e-9 ? (f % 2 ? f + 1 : f) : Math.round(y)) / 10; };
+  /* primeiro as combinações com min_anos ou mais (a semana 53 só existe em alguns anos: 2/2 não é 17/17) */
+  var ordDesc = function (a, b) { var m = D.criterios.min_anos; return ((b.esp >= m) - (a.esp >= m)) || (b.cons - a.cons) || (b.esp - a.esp) || ((b.gmed || 0) - (a.gmed || 0)) || (a.w - b.w) || (a.d - b.d); };
+  var comboDe = function (v) { var R = EST && EST.desc, p = String(v || '').split('-'); return R ? R.lista[(+p[0] - 1) * 5 + (+p[1] - 1)] : null; };
+  var nomeCombo = function (c) { return 'Semana ' + c.w + ' · entrada à ' + DIAS[c.d]; };
+  var resumoCombo = function (c) {
+    if (!c.esp) return nomeCombo(c) + ': nenhum ano no histórico';
+    return nomeCombo(c) + ': +' + Math.round(D.criterios.ganho * 100) + '% em ' + c.acertos + ' de ' + c.esp + ' anos (' + pp(c.cons) + ')' +
+      (c.semCot.length ? ', ' + c.semCot.length + ' sem cotação' : '') + (c.det.length ? ' · média ' + pct(c.gmed) + ' · pior ' + pct(c.gmin) : '');
+  };
+  var classeCons = function (v) { return v == null ? '' : v >= 1 ? 'hq5' : v >= 0.8 ? 'hq4' : v >= 0.6 ? 'hq3' : v >= 0.4 ? 'hq2' : v >= 0.2 ? 'hq1' : 'hq0'; };
+  var mapaDesc = function (R, sel) {
+    var Y = isoSemana(hoje()).ano, meses = [], cel = '', w, d;
+    for (w = 1; w <= 53; w++) {
+      var q = dataDe(Y, w, 4) || soma(dataDe(Y, 52, 4), 7), m = q.getUTCMonth(), u = meses[meses.length - 1];
+      if (u && u.m === m) u.n++; else meses.push({ m: m, ini: w, n: 1 });
+    }
+    for (d = 1; d <= 5; d++) cel += '<div class="ps-hm-dia" style="grid-row:' + d + '">' + DIAS[d].slice(0, 3) + '</div>';
+    R.lista.forEach(function (c) {
+      var v = c.w + '-' + c.d, tip = resumoCombo(c);
+      cel += '<button type="button" class="ps-hm-c ' + classeCons(c.cons) + (v === sel ? ' on' : '') + (c.todos ? ' todos' : '') + '" style="grid-row:' + c.d + ';grid-column:' + (c.w + 1) + '"' +
+        (c.esp ? ' data-a="combo" data-v="' + v + '"' : ' disabled') + ' aria-pressed="' + (v === sel) + '" aria-label="' + e(tip) + '" data-tip="' + e(tip) + '"></button>';
+    });
+    cel += meses.map(function (m) { return '<div class="ps-hm-m" style="grid-column:' + (m.ini + 1) + ' / span ' + m.n + '">' + MESES_C[m.m] + '</div>'; }).join('');
+    var s = comboDe(sel);
+    return '<div class="ps-hm-ler" aria-live="polite" data-hm-ler>' + (s ? 'Escolhida: <b>' + e(resumoCombo(s)) + '</b>' : 'Passe o rato por uma célula ou clique para ver cada ano.') + '</div>' +
+      '<div class="ps-hm-scroll"><div class="ps-hm-g" role="group" aria-label="Fração dos anos com +' + Math.round(D.criterios.ganho * 100) + '%, por semana (colunas) e dia de entrada (linhas)">' + cel + '</div></div>';
+  };
+  var desenharMapa = function () {
+    var alvo = main.querySelector('[data-mapa]'); if (!alvo || !EST || !EST.desc) return;
+    var sc = alvo.querySelector('.ps-hm-scroll'), x = sc ? sc.scrollLeft : 0;
+    alvo.innerHTML = mapaDesc(EST.desc, EST.combo);
+    sc = alvo.querySelector('.ps-hm-scroll'); if (sc) sc.scrollLeft = x;
+  };
+  var cartaoCombo = function (c) {
+    var h = hoje(), p = proxima(c, h), G = Math.round(D.criterios.ganho * 100), K = D.criterios.sessoes;
+    var dia = function (v) { return v ? e(fmt(deStr(v), { weekday: 'short', day: 'numeric', month: 'short' })) : '—'; };
+    var linhas = c.det.map(function (x) { return { ano: x[0], x: x }; }).concat(c.semCot.map(function (y) { return { ano: y, x: null }; })).sort(function (a, b) { return b.ano - a.ano; });
+    return '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>' + e(nomeCombo(c)) + '</h2>' +
+      '<div class="ps-sp"><span class="ps-chip ' + (c.todos ? 'ok' : 'info') + '">' + c.acertos + '/' + c.esp + ' anos' + (c.todos ? ' · em todos os anos' : '') + '</span>' +
+      (c.det.length ? '<span class="ps-chip info">pior ' + pct(c.gmin) + '</span><span class="ps-chip rev">média ' + pct(c.gmed) + '</span>' : '') +
+      (p ? '<a class="ps-btn" href="#" data-a="irDia" data-v="' + isoStr(p) + '" title="Próxima entrada: abrir no calendário do Início">' + e(fmt(p)) + '</a>' : '') + '</div></div>' +
+      (c.det.length ? '<div class="ps-card-body ps-op-barras">' + barras(c.det) + '<p class="ps-mut ps-small">Ganho máximo (high ÷ open − 1) nas ' + K + ' sessões a partir da entrada, em cada ano com cotação nesse dia. A linha vermelha marca o alvo de +' + G + '%.</p></div>' : '') +
+      '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Ano</th><th>Entrada</th><th class="dir">Valor de entrada (USD)</th><th>Saída (dia do máximo)</th><th class="dir">Valor de saída (USD)</th><th class="dir">Ganho máximo</th><th class="dir">Sessão do +' + G + '%</th></tr></thead><tbody>' +
+      linhas.map(function (l) {
+        var x = l.x;
+        if (!x) return '<tr><td data-l="Ano">' + l.ano + '</td><td data-l="Entrada" colspan="6" class="ps-mut">Sem cotação nesse dia (bolsa fechada ou ação sem negócio): conta como falha</td></tr>';
+        return '<tr><td data-l="Ano">' + x[0] + '</td><td data-l="Entrada">' + dia(x[1]) + '</td>' +
+          '<td data-l="Valor de entrada (USD)" class="dir"' + dn(x[4]) + '><span class="ps-mono">' + preco(x[4]) + '</span></td>' +
+          '<td data-l="Saída (dia do máximo)">' + dia(x[6]) + '</td>' +
+          '<td data-l="Valor de saída (USD)" class="dir"' + dn(x[5]) + '><span class="ps-mono">' + preco(x[5]) + '</span></td>' +
+          '<td data-l="Ganho máximo" class="dir' + (x[3] ? ' ps-pos' : '') + '"' + dn(x[2] * 100) + '>' + pct(x[2]) + '</td><td data-l="Sessão do +' + G + '%" class="dir">' + (x[3] ? x[3] + 'ª' : '—') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<div class="ps-card-body"><p class="ps-mut ps-small">Entrada: preço de abertura (open) do dia. Saída: o máximo (high) das ' + K + ' sessões, no dia em que foi atingido; ganho máximo = saída ÷ entrada − 1. ' +
+      'Valores do Yahoo Finance ajustados a desdobramentos: nos anos antigos podem ser diferentes do preço negociado na altura, mas a percentagem é a mesma.</p></div>';
+  };
+  var desenharCombo = function () {
+    var b = bloco('combo'), c = comboDe(EST && EST.combo); if (!b) return;
+    if (!c) { b.hidden = true; return; }
+    b.hidden = false; b.innerHTML = cartaoCombo(c);
+  };
+  var linhasDesc = function () {
+    var R = EST && EST.desc; if (!R) return '';
+    var l = R.lista.filter(function (c) { return c.esp; }).sort(ordDesc), total = l.length, h = hoje(), G = Math.round(D.criterios.ganho * 100);
+    if (!(window.TABELAS && TABELAS.precisaTodas('desc'))) l = l.slice(0, EST.descLim);
+    return l.map(function (c) {
+      var v = c.w + '-' + c.d, p = proxima(c, h);
+      return '<tr class="liga' + (v === EST.combo ? ' ps-sel' : '') + '" data-a="combo" data-v="' + v + '|t" title="Ver cada ano"><td data-l="Semana" class="dir">' + c.w + '</td><td data-l="Entrada">' + DIAS[c.d] + '</td>' +
+        '<td data-l="Anos com +' + G + '%" class="dir"' + dn(c.acertos) + '>' + c.acertos + '/' + c.esp + (c.todos ? ' <span class="ps-chip ok">todos</span>' : '') + '</td>' +
+        '<td data-l="Consistência" class="dir"' + dn(c.cons * 100) + '>' + pp(c.cons) + '</td>' +
+        '<td data-l="Sem cotação" class="dir"' + dn(c.semCot.length) + '>' + c.semCot.length + '</td>' +
+        '<td data-l="Pior ano" class="dir"' + dn(c.gmin == null ? null : c.gmin * 100) + '>' + (c.gmin == null ? '—' : pct(c.gmin)) + '</td>' +
+        '<td data-l="Média" class="dir"' + dn(c.gmed == null ? null : c.gmed * 100) + '>' + (c.gmed == null ? '—' : pct(c.gmed)) + '</td>' +
+        '<td data-l="Sessões até +' + G + '%" class="dir"' + dn(c.smed) + '>' + (c.smed == null ? '—' : r1(c.smed).toFixed(1).replace('.', ',')) + '</td>' +
+        '<td data-l="Próxima entrada"' + (p ? ' data-v="' + isoStr(p) + '"' : '') + '>' + (p ? e(fmt(p)) : '—') + '</td></tr>';
+    }).join('') + (total > l.length ? '<tr><td colspan="9" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisDesc">Mostrar as ' + total + ' combinações</button></td></tr>' : '');
+  };
+  var desenharTabelaDesc = function () {
+    var b = bloco('desc-tab'), R = EST && EST.desc; if (!b || !R) return;
+    var G = Math.round(D.criterios.ganho * 100);
+    b.hidden = false;
+    b.innerHTML = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>Todas as combinações de semana e dia</h2><span class="ps-small ps-mut">Ordenadas pela consistência, primeiro as que têm ' + D.criterios.min_anos + ' anos ou mais; clique numa linha para ver cada ano</span></div>' +
+      '<div class="ps-tw"><table class="ps-t" data-tab="desc" data-parcial><thead><tr><th class="dir">Semana</th><th>Entrada</th><th class="dir">Anos com +' + G + '%</th><th class="dir">Consistência</th><th class="dir" title="Anos em que esse dia caiu no histórico mas não houve cotação (contam como falha)">Sem cotação</th><th class="dir">Pior ano</th><th class="dir">Média</th><th class="dir">Sessões até +' + G + '%</th><th>Próxima entrada</th></tr></thead>' +
+      '<tbody data-corpo-desc>' + linhasDesc() + '</tbody></table></div>';
+  };
+  var corpoDesc = function () { var c = main.querySelector('[data-corpo-desc]'); if (c) c.innerHTML = linhasDesc(); };
+  var desenharDescritiva = function () {
+    var E = EST, b = bloco('desc'); if (!b) return;
+    var R = E.desc = descritiva(E.S), G = Math.round(D.criterios.ganho * 100), K = D.criterios.sessoes;
+    if (!R) { b.innerHTML = '<div class="ps-card-body ps-vazio">O histórico desta ação é curto demais para esta análise.</div>'; return; }
+    var val = R.lista.filter(function (c) { return c.esp; }).sort(ordDesc), todos = val.filter(function (c) { return c.todos; }), m = val[0];
+    if (!E.combo && m) E.combo = (todos[0] || m).w + '-' + (todos[0] || m).d;
+    var kpi = function (t, v, s) { return '<div class="ps-kpi"><span>' + t + '</span><b>' + v + '</b><small>' + s + '</small></div>'; };
+    b.innerHTML = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>Consistência de +' + G + '% em ' + K + ' sessões, por semana do ano</h2><span class="ps-small ps-mut">As mesmas regras das Oportunidades, em todas as semanas</span></div>' +
+      '<div class="ps-card-body"><div class="ps-kpis">' +
+        kpi('Histórico', e(R.ini.slice(0, 4)) + ' – ' + e(R.fim.slice(0, 4)), String(R.hist.toFixed(1)).replace('.', ',') + ' anos · ' + num(R.sessoes) + ' sessões') +
+        kpi('Entradas com +' + G + '%', pp(R.taxa), 'de ' + num(R.entradas) + ' entradas possíveis, em qualquer dia') +
+        (m ? kpi('Semana mais consistente', 'Semana ' + m.w + ' · ' + DIAS[m.d], m.acertos + ' de ' + m.esp + ' anos, média ' + pct(m.gmed)) : '') +
+        kpi('Em todos os anos', num(todos.length), todos.length ? todos.map(function (c) { return '<a href="#" data-a="combo" data-v="' + c.w + '-' + c.d + '">semana ' + c.w + ' · ' + DIAS[c.d] + '</a>'; }).join(', ') :
+          R.hist < D.criterios.min_historico ? 'são precisos ' + D.criterios.min_historico + ' anos de histórico' : 'nenhuma combinação com ' + D.criterios.min_anos + ' anos ou mais') + '</div>' +
+      '<div class="ps-hm-leg" aria-hidden="true"><span>Anos com +' + G + '%:</span><span><i class="hq0"></i>0–19%</span><span><i class="hq1"></i>20–39%</span><span><i class="hq2"></i>40–59%</span><span><i class="hq3"></i>60–79%</span><span><i class="hq4"></i>80–99%</span><span><i class="hq5"></i>100%</span><span><i class="hq5 todos"></i>em todos os anos, com ' + D.criterios.min_anos + ' ou mais (Oportunidades)</span></div>' +
+      '<div class="ps-hm" data-mapa></div>' +
+      '<p class="ps-mut ps-small">Cada célula é uma semana ISO (colunas, de segunda a sexta) e um dia de entrada (linhas). A cor é a fração dos anos em que o máximo (high) desse dia e das ' + (K - 1) + ' sessões seguintes chegou a +' + G + '% sobre o preço de abertura. ' +
+      'Os anos em que esse dia caiu no histórico mas não houve cotação (bolsa fechada, por exemplo no Natal) contam como falha. As células às riscas não têm nenhum ano no histórico (a semana 53 só existe em alguns anos).</p></div>';
+    desenharMapa(); desenharCombo(); desenharTabelaDesc();
+  };
+  /* sem a série, mostra pelo menos as oportunidades do oportunidades.json */
+  var descSemSerie = function (sym, msg) {
+    var b = bloco('desc'); if (!b) return;
+    var ops = D.oportunidades.filter(function (o) { return o.s === sym; });
+    b.innerHTML = '<div class="ps-card-body ps-vazio">' + msg + (ops.length ? ' Ficam as oportunidades desta ação:' : '') + '</div>';
+    if (!ops.length) return;
+    b.insertAdjacentHTML('afterend', ops.map(function (o) {
+      return '<section class="ps-card ps-mt">' + cartaoCombo({ w: o.w, d: o.d, det: o.det, esp: o.esp || o.anos, anos: o.anos, acertos: o.anos, semCot: [], gmin: o.gmin, gmed: o.gmed, todos: true }) + '</section>';
+    }).join(''));
+  };
+  /* separadores: a análise empírica só é calculada quando se abre */
+  var mostrarTab = function (v, foco) {
+    U.tabAcao = v;
+    Array.prototype.forEach.call(main.querySelectorAll('.ps-tab[role="tab"]'), function (t) {
+      var on = t.getAttribute('data-v') === v; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; if (on && foco) t.focus();
+    });
+    Array.prototype.forEach.call(main.querySelectorAll('[data-painel]'), function (pn) { pn.hidden = pn.getAttribute('data-painel') !== v; });
+    if (v === 'emp') iniciarEmp();
+  };
+  var iniciarEmp = function () {
+    var E = EST;
+    if (!E || !E.S) return;                                   // a série ainda não chegou: o montarAcao chama outra vez
+    if (E.emp) { if (main.querySelector('[data-graf="prev"]')) desenharPrevisao(); return; }   // volta a medir a largura
+    E.emp = true;
+    if (E.S.n < 251) {
+      bloco('prev-real').innerHTML = '<div class="ps-card-body ps-vazio">A previsão precisa de pelo menos 251 sessões (250 retornos); esta ação tem ' + E.S.n + '.</div>';
+      ['calculos', 'artigos'].forEach(function (k) { var x = bloco(k); if (x) x.remove(); });
+      return;
+    }
+    desenharControlos(); prever();
+  };
+  window.STOCKLIST_TESTE = { descritiva: function (sym) { return carregarSerie(sym).then(descritiva); } };   // para os testes automáticos
 
   var calibracao = function (cal) {
     var W = 360, H = 260, pe = 38, pb = 30, pt = 12, pd = 12;
@@ -489,7 +653,7 @@
         '<li>o solver foi validado contra a fórmula fechada sem saltos, a fórmula de Merton para puts europeias e Monte Carlo com saltos (Merton) e por subordinação Gama (Variance Gamma);</li>' +
         '<li>a probabilidade mostrada é a média dos dois modelos, a melhor no backtest;</li>' +
         '<li>o backtest refaz a previsão em datas passadas, só com dados até essa data, e compara com o que aconteceu.</li></ul>' +
-        '<p>Na página de cada ação (separador Pesquisa) há um gráfico da previsão contra o que aconteceu, a partir de qualquer data, todos os cálculos passo a passo e os três artigos aplicados a essa ação: a medida de Lévy admissível (Definição 2.1), as hipóteses dos Teoremas 3.6 e 4.2, a condição de martingala e o modelo de Frey–Stremme com saltos, com os números da ação. As referências completas estão em <a href="#referencias">Referências</a>.</p>' +
+        '<p>Na página de cada ação, por baixo do gráfico dos preços, há dois separadores. A <b>Estatística descritiva</b> (aberta por omissão) mostra a consistência de +5% em 5 sessões em todas as semanas e dias de entrada, com as regras das Oportunidades. A <b>Análise empírica</b> tem um gráfico da previsão contra o que aconteceu, a partir de qualquer data, todos os cálculos passo a passo e os três artigos aplicados a essa ação: a medida de Lévy admissível (Definição 2.1), as hipóteses dos Teoremas 3.6 e 4.2, a condição de martingala e o modelo de Frey–Stremme com saltos, com os números da ação. As referências completas estão em <a href="#referencias">Referências</a>.</p>' +
         '<h2>Mercado ilíquido (Cruz e Ševčovič, 2018)</h2><p>O artigo "Option Pricing in Illiquid Markets with Jumps" junta ao modelo com saltos o efeito de um investidor grande, à maneira de Frey e Stremme: dS = μ S dt + σ S dW + ρ S dα + saltos. Quando o investidor faz cobertura de opções em delta, a volatilidade passa a v = σ / (1 − ρ S ∂<sub>S</sub>φ) e o preço resolve uma PIDE não linear.</p><ul>' +
         '<li><b>Implementação:</b> a PIDE (39) com o esquema semi-implícito da secção 4 (difusão implícita com v do passo anterior, integral explícito), para saltos de Merton e Variance Gamma. Perto da maturidade a cobertura limita ρ S Γ a 0,5 (Observação 4 do artigo).</li>' +
         '<li><b>Validação:</b> com ρ = 0 bate com as fórmulas exatas (Black–Scholes, Merton, Variance Gamma pela função característica) a menos de 0,01; o preço sobe com ρ e com os saltos, como no artigo.</li>' +
@@ -592,6 +756,11 @@
         // como ler() em previsao_5pct.py: só dias com open, high, low e close positivos
         var ok = linhas.filter(function (x) { return x.open > 0 && x.high > 0 && x.low > 0 && x.close > 0; });
         var n = ok.length, S = { n: n, d: new Array(n), o: new Float64Array(n), h: new Float64Array(n), l: new Float64Array(n), c: new Float64Array(n), a: new Float64Array(n), v: new Float64Array(n), ficheiro: 'acoes/' + sym + '.parquet', linhas: linhas.length };
+        // como analisar() em semanas_5pct.py: para a estatística descritiva bastam open e high positivos
+        var ds = function (x) { return x.data instanceof Date ? x.data.toISOString().slice(0, 10) : String(x.data).slice(0, 10); };
+        var oh = linhas.filter(function (x) { return x.open > 0 && x.high > 0; }).map(function (x) { return [ds(x), x.open, x.high]; })
+          .sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
+        S.sem = { n: oh.length, d: oh.map(function (x) { return x[0]; }), o: Float64Array.from(oh, function (x) { return x[1]; }), h: Float64Array.from(oh, function (x) { return x[2]; }) };
         ok.forEach(function (x, i) {
           S.d[i] = x.data instanceof Date ? x.data.toISOString().slice(0, 10) : String(x.data).slice(0, 10);
           S.o[i] = x.open; S.h[i] = x.high; S.l[i] = x.low; S.c[i] = x.close; S.a[i] = x.adj_close == null ? NaN : x.adj_close; S.v[i] = x.volume == null ? NaN : Number(x.volume);
@@ -673,7 +842,7 @@
       if (Math.abs(window.innerWidth - LARG) < 40 || !EST) return;
       LARG = window.innerWidth;
       if (main.querySelector('[data-graf="serie"]')) desenharSerie();
-      if (main.querySelector('[data-graf="prev"]')) desenharPrevisao();
+      var gpv = main.querySelector('[data-graf="prev"]'); if (gpv && !gpv.closest('[hidden]')) desenharPrevisao();
     }, 200);
   });
   var descarregar = function (nome, tipo, conteudo) {
@@ -821,16 +990,17 @@
     carregarSerie(sym).then(function (S) {
       if (ger !== GER) return;
       var orig = S.n - 1 - 10 >= 250 ? S.n - 1 - 10 : S.n - 1;
-      EST = { sym: sym, S: S, ger: ger, intervalo: 252, log: false, P: { origem: orig, H: 10, modelo: 'media', modo: 'rn' }, cache: {}, tok: 0, mc: {} };
+      EST = { sym: sym, S: S, ger: ger, intervalo: 252, log: false, P: { origem: orig, H: 10, modelo: 'media', modo: 'rn' }, cache: {}, tok: 0, mc: {}, desc: null, combo: null, descLim: 20, emp: false };
       var ult = main.querySelector('[data-campo="ultimo"]');
       if (ult) ult.innerHTML = preco(S.c[S.n - 1]) + ' USD<small>' + e(dataPT(S.d[S.n - 1])) + '</small>';
       desenharSerie();
-      if (S.n < 251) { bloco('prev-real').innerHTML = '<div class="ps-card-body ps-vazio">A previsão precisa de pelo menos 251 sessões (250 retornos); esta ação tem ' + S.n + '.</div>'; bloco('calculos').remove(); bloco('artigos').remove(); return; }
-      desenharControlos(); prever();
+      desenharDescritiva();
+      if (U.tabAcao === 'emp') iniciarEmp();
     }).catch(function (err) {
       if (ger !== GER) return;
       var b = bloco('serie'); if (b) b.innerHTML = '<div class="ps-card-body ps-vazio">Não foi possível ler a série de preços (' + e(err.message) + ').</div>';
       ['prev-real', 'calculos', 'artigos'].forEach(function (k) { var x = bloco(k); if (x) x.remove(); });
+      descSemSerie(sym, 'Sem a série de preços não é possível calcular a consistência de cada semana.');
     });
   };
   var desenharControlos = function () {
@@ -1300,6 +1470,15 @@
       var b = main.querySelector('[data-bloco="calendario"]'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
     maisPrev: function () { U.plim += 200; var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); },
+    tabAcao: function (v) { mostrarTab(v, false); },
+    combo: function (v) {
+      var p = String(v).split('|'); if (!comboDe(p[0])) return;
+      EST.combo = p[0]; desenharMapa(); desenharCombo(); corpoDesc();
+      var cel = main.querySelector('.ps-hm-c[data-v="' + p[0] + '"]');
+      if (p[1] === 't') { var b = bloco('combo'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      else if (cel) cel.focus({ preventScroll: true });
+    },
+    maisDesc: function () { if (EST) { EST.descLim = 1e9; corpoDesc(); } },
     tl: function (v) {
       U.tl = v && v !== U.tl ? v : null;
       var t = redesenharTl();
@@ -1323,7 +1502,7 @@
   });
   /* linha do tempo: a linha de cima mostra a semana sob o rato ou com o foco */
   var tlLer = function (ev, entra) {
-    var b = ev.target.closest && ev.target.closest('.ps-tl-b'), ler = b && main.querySelector('[data-tl-ler]');
+    var b = ev.target.closest && ev.target.closest('.ps-tl-b, .ps-hm-c:not(:disabled)'), ler = b && main.querySelector(b.classList.contains('ps-tl-b') ? '[data-tl-ler]' : '[data-hm-ler]');
     if (!ler || b.getAttribute('aria-pressed') === 'true') return;   // a semana escolhida já está no resumo (com o "Ver todas")
     if (entra && ev.type === 'focusin') { try { if (!b.matches(':focus-visible')) return; } catch (x) { return; } }   // com o rato, o resumo (e o "Ver todas") fica à vista
     if (entra) { if (ler._orig == null) ler._orig = ler.innerHTML; ler.textContent = b.getAttribute('data-tip'); }
@@ -1335,6 +1514,14 @@
   document.addEventListener('focusout', function (ev) { tlLer(ev, false); });
   document.addEventListener('tabelas:todas', function (ev) {
     if (ev.detail && ev.detail.chave === 'prev') { var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); }
+    if (ev.detail && ev.detail.chave === 'desc') corpoDesc();
+  });
+  document.addEventListener('keydown', function (ev) {
+    var t = ev.target.closest && ev.target.closest('.ps-tab[role="tab"]');
+    if (!t || ['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(ev.key) < 0) return;
+    var tabs = Array.prototype.slice.call(main.querySelectorAll('.ps-tab[role="tab"]')), i = tabs.indexOf(t);
+    var j = ev.key === 'Home' ? 0 : ev.key === 'End' ? tabs.length - 1 : (i + (ev.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    ev.preventDefault(); mostrarTab(tabs[j].getAttribute('data-v'), true);
   });
   document.addEventListener('input', function (ev) {
     var f = ev.target.getAttribute && ev.target.getAttribute('data-f');

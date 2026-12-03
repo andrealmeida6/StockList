@@ -413,6 +413,38 @@ a.ps-row:hover{background:var(--bg)}
   .ps-tl-g{min-width:880px}
 }
 
+/* Ação: separadores por baixo do gráfico dos preços (Estatística descritiva / Análise empírica) */
+.ps-tabs{display:flex;gap:4px;margin-top:20px;border-bottom:1px solid var(--line)}
+.ps-tab{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 18px 11px;margin-bottom:-1px;border:1px solid transparent;border-bottom:3px solid transparent;border-radius:12px 12px 0 0;background:none;font:inherit;color:var(--muted);text-align:left;cursor:pointer}
+.ps-tab b{font-size:15px;font-weight:700;letter-spacing:-.2px}
+.ps-tab small{font-size:12px;font-weight:500}
+.ps-tab:hover{background:var(--primary-50);color:var(--primary)}
+.ps-tab[aria-selected="true"]{background:var(--surface);color:var(--primary);border-color:var(--line) var(--line) var(--primary)}
+.ps-tab:focus-visible{outline:2px solid var(--secondary);outline-offset:-2px}
+.ps-painel[hidden],.ps-card[hidden]{display:none}
+/* Estatística descritiva: mapa de calor semana × dia (uma só cor, do claro ao escuro) */
+.hq0{background:#E3EDF7}.hq1{background:#C3DCF0}.hq2{background:#8EC0E6}.hq3{background:#4A9FDA}.hq4{background:#1A6FBF}.hq5{background:#00338D}
+.ps-hm-leg{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:12px;color:var(--muted);margin:16px 0 8px}
+.ps-hm-leg i{position:relative;display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-3px;margin-right:5px}
+.ps-hm-ler{font-size:12.5px;color:var(--muted);min-height:20px;margin-bottom:6px}
+.ps-hm-ler b{color:var(--text)}
+.ps-hm-scroll{overflow-x:auto;padding:2px 2px 4px}
+.ps-hm-g{display:grid;grid-template-columns:34px repeat(53,minmax(14px,1fr));grid-template-rows:repeat(5,24px) auto;gap:2px;min-width:100%}
+.ps-hm-dia{grid-column:1;display:flex;align-items:center;font-size:11.5px;font-weight:600;color:var(--muted)}
+.ps-hm-c{position:relative;min-width:0;padding:0;border:0;border-radius:3px;cursor:pointer}
+.ps-hm-c:disabled{cursor:default;background:repeating-linear-gradient(45deg,var(--line-soft) 0 3px,transparent 3px 6px)}
+.ps-hm-c:hover:not(:disabled){box-shadow:0 0 0 2px var(--secondary);z-index:1}
+.ps-hm-c.on{box-shadow:0 0 0 2px var(--text),0 0 0 4px var(--surface);z-index:2}
+.ps-hm-c:focus-visible{outline:2px solid var(--secondary);outline-offset:1px;z-index:2}
+.ps-hm-c.todos::after,.ps-hm-leg i.todos::after{content:'';position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff}
+.ps-hm-m{grid-row:6;min-width:0;padding:6px 3px 0;border-left:1px solid var(--line);font-size:11.5px;font-weight:600;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ps-t tr.ps-sel td{background:var(--primary-50)}
+@media(max-width:820px){
+  .ps-tab{flex:1;padding:9px 10px 10px}
+  .ps-tab b{font-size:14px}
+  .ps-hm-g{min-width:900px}
+}
+
 /* 10. ORDENAR E FILTRAR (site/tabelas.js) ------------------------------------
    Cabeçalho: nome da coluna ordena, funil abre o menu. Telemóvel: barra por cima
    da tabela com "Ordenar e filtrar" e o menu como folha em baixo. */
