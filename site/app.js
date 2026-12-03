@@ -145,8 +145,8 @@
           top.map(function (o) {
             var p = proxima(o, h);
             return '<tr class="liga" data-ir="acao/' + e(o.s) + '"><td data-l="Ação"><a href="' + rota('acao/' + encodeURIComponent(o.s)) + '">' + e(o.s) + '</a> <span class="ps-mut ps-small">' + e(nome(o.s)) + '</span></td>' +
-              '<td data-l="Semana">' + o.w + '</td><td data-l="Entrada">' + DIAS[o.d] + '</td><td data-l="Anos" class="dir">' + o.anos + '</td><td data-l="Pior ano" class="dir ps-pos">' + pct(o.gmin) + '</td>' +
-              '<td data-l="Média" class="dir">' + pct(o.gmed) + '</td><td data-l="Próxima">' + (p ? e(fmt(p)) : '—') + '</td></tr>';
+              '<td data-l="Semana">' + o.w + '</td><td data-l="Entrada">' + DIAS[o.d] + '</td><td data-l="Anos" class="dir">' + o.anos + '</td><td data-l="Pior ano" class="dir ps-pos"' + dn(o.gmin * 100) + '>' + pct(o.gmin) + '</td>' +
+              '<td data-l="Média" class="dir"' + dn(o.gmed * 100) + '>' + pct(o.gmed) + '</td><td data-l="Próxima">' + (p ? e(fmt(p)) : '—') + '</td></tr>';
           }).join('') + '</tbody></table></div></section>' +
       '</div><div data-bloco="calendario">' + calendario() + '</div></div></div>';
   };
@@ -166,15 +166,15 @@
       semana: function (a, b) { return a.o.w - b.o.w || a.o.d - b.o.d; }
     }[U.ord];
     l.sort(ord);
-    if (!l.length) return '<tr><td colspan="9" class="ps-vazio">Nenhuma oportunidade com estes filtros.</td></tr>';
+    if (!l.length) return '<tr><td colspan="11" class="ps-vazio">Nenhuma oportunidade com estes filtros.</td></tr>';
     return l.map(function (x) {
       var o = x.o, a = D.acoes[o.s] || {};
       return '<tr class="liga" data-ir="acao/' + e(o.s) + '"><td data-l="Próxima entrada">' + (x.p ? e(fmt(x.p, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })) : '—') + '</td>' +
         '<td data-l="Ação"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(o.s)) + '">' + e(o.s) + '</a></td>' +
-        '<td data-l="Empresa">' + e(a.nome || o.s) + '<div class="ps-mut ps-small">' + e(a.industria || '') + '</div></td>' +
+        '<td data-l="Empresa">' + e(a.nome || o.s) + '</td><td data-l="Indústria">' + e(industriaDe(o.s, a.industria)) + '</td><td data-l="Mercado">' + e(mercadoDe(o.s)) + '</td>' +
         '<td data-l="Semana" class="dir">' + o.w + '</td><td data-l="Entrada">' + DIAS[o.d] + '</td>' +
-        '<td data-l="Anos" class="dir">' + anosTxt(o) + '</td><td data-l="Pior ano" class="dir ps-pos">' + pct(o.gmin) + '</td>' +
-        '<td data-l="Média" class="dir">' + pct(o.gmed) + '</td><td data-l="Sessões até +5%" class="dir">' + (o.smed == null ? '—' : String(o.smed).replace('.', ',')) + '</td></tr>';
+        '<td data-l="Anos" class="dir">' + anosTxt(o) + '</td><td data-l="Pior ano" class="dir ps-pos"' + dn(o.gmin * 100) + '>' + pct(o.gmin) + '</td>' +
+        '<td data-l="Média" class="dir"' + dn(o.gmed * 100) + '>' + pct(o.gmed) + '</td><td data-l="Sessões até +5%" class="dir"' + dn(o.smed) + '>' + (o.smed == null ? '—' : String(o.smed).replace('.', ',')) + '</td></tr>';
     }).join('');
   };
 
@@ -186,7 +186,7 @@
       '<p>As ' + D.resumo.combinacoes + ' combinações de ação, semana e dia de entrada que chegaram a +' + Math.round(D.criterios.ganho * 100) + '% em ' + D.criterios.sessoes + ' sessões em todos os anos do histórico, sem exceções: um ano em que a bolsa esteve fechada nesse dia conta como falha (mínimo ' + D.criterios.min_anos + ' anos e ' + D.criterios.min_historico + ' anos de histórico). Abra uma ação para ver cada ano, com os valores de entrada e de saída.</p></header>' +
       '<section class="ps-card"><div class="ps-filtros"><input class="ps-in" type="search" placeholder="Pesquisar ação, empresa, indústria ou nº da semana" aria-label="Pesquisar" data-f="q" value="' + e(U.q) + '">' +
       '<select class="ps-sel" data-f="dia" aria-label="Dia de entrada">' + opDia + '</select><select class="ps-sel" data-f="ord" aria-label="Ordenar">' + opOrd + '</select></div>' +
-      '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Próxima entrada</th><th>Ação</th><th>Empresa</th><th class="dir">Semana</th><th>Entrada</th><th class="dir">Anos</th><th class="dir">Pior ano</th><th class="dir">Média</th><th class="dir">Sessões até +5%</th></tr></thead>' +
+      '<div class="ps-tw"><table class="ps-t" data-tab="ops"><thead><tr><th>Próxima entrada</th><th>Ação</th><th>Empresa</th><th>Indústria</th><th>Mercado</th><th class="dir">Semana</th><th>Entrada</th><th class="dir">Anos</th><th class="dir">Pior ano</th><th class="dir">Média</th><th class="dir">Sessões até +5%</th></tr></thead>' +
       '<tbody data-corpo>' + linhasOps() + '</tbody></table></div></section></div>';
   };
 
@@ -359,16 +359,16 @@
       emp: function (a, b) { return b.emp - a.emp; }, vol: function (a, b) { return a.vol - b.vol; } }[U.pord];
     l.sort(ord);
     var total = l.length;
-    l = l.slice(0, U.plim);
-    if (!total) return '<tr><td colspan="9" class="ps-vazio">Nenhuma ação com estes filtros.</td></tr>';
+    if (!(window.TABELAS && TABELAS.precisaTodas('prev'))) l = l.slice(0, U.plim);   // com filtros do cabeçalho, todas as linhas
+    if (!total) return '<tr><td colspan="11" class="ps-vazio">Nenhuma ação com estes filtros.</td></tr>';
     return l.map(function (x) {
       return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Ação"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a>' + (IDX_S[x.s] ? ' <span class="ps-chip rev" title="Também tem oportunidades sazonais">sazonal</span>' : '') + '</td>' +
-        '<td data-l="Empresa">' + e(x.nome || x.s) + '<div class="ps-mut ps-small">' + e(x.ind || '') + '</div></td>' +
-        '<td data-l="Fecho" class="dir">' + preco(x.fecho) + '</td><td data-l="Alvo +' + Math.round(PV.alvo * 100) + '%" class="dir">' + preco(x.alvo) + '</td>' +
-        '<td data-l="Até 5 sessões" class="dir">' + pp(x.p[4]) + '</td><td data-l="Até ' + PV.horizonte + ' sessões" class="dir"><span class="ps-chip ' + corP(x.p[k]) + '">' + pp(x.p[k]) + '</span></td>' +
-        '<td data-l="Vender tudo (posição)" class="dir">' + celExec(x, D) + '</td>' +
-        '<td data-l="Volume/dia" class="dir">' + dolares(x.dv) + '</td><td data-l="Spread" class="dir">' + pctS(x.spread, 1) + '</td></tr>';
-    }).join('') + (total > l.length ? '<tr><td colspan="9" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisPrev">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
+        '<td data-l="Empresa">' + e(x.nome || x.s) + '</td><td data-l="Indústria">' + e(industriaDe(x.s, x.ind)) + '</td><td data-l="Mercado">' + e(mercadoDe(x.s)) + '</td>' +
+        '<td data-l="Fecho" class="dir"' + dn(x.fecho) + '>' + preco(x.fecho) + '</td><td data-l="Alvo +' + Math.round(PV.alvo * 100) + '%" class="dir"' + dn(x.alvo) + '>' + preco(x.alvo) + '</td>' +
+        '<td data-l="Até 5 sessões" class="dir"' + dn(x.p[4] * 100) + '>' + pp(x.p[4]) + '</td><td data-l="Até ' + PV.horizonte + ' sessões" class="dir"' + dn(x.p[k] * 100) + '><span class="ps-chip ' + corP(x.p[k]) + '">' + pp(x.p[k]) + '</span></td>' +
+        '<td data-l="Vender tudo (posição)" class="dir"' + (tudo(x) >= 0 ? dn(tudo(x) * 100) : '') + '>' + celExec(x, D) + '</td>' +
+        '<td data-l="Volume/dia" class="dir"' + dn(x.dv) + '>' + dolares(x.dv) + '</td><td data-l="Spread" class="dir"' + dn(x.spread == null ? null : x.spread * 100) + '>' + pctS(x.spread, 1) + '</td></tr>';
+    }).join('') + (total > l.length ? '<tr><td colspan="11" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisPrev">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
   };
 
   Paginas.previsao = function () {
@@ -407,7 +407,7 @@
       '<select class="ps-sel" id="ps-ppreco" data-f="ppreco" aria-label="Preço mínimo">' + [['0', 'Qualquer preço'], ['1', 'Preço ≥ 1 USD'], ['5', 'Preço ≥ 5 USD'], ['20', 'Preço ≥ 20 USD']].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === U.ppreco ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>' +
       '<select class="ps-sel" id="ps-ppos" data-f="ppos" aria-label="Tamanho da posição">' + [['0', 'Sem impacto'], ['1000', 'Posição de 1 000 USD'], ['10000', 'Posição de 10 000 USD'], ['50000', 'Posição de 50 000 USD'], ['100000', 'Posição de 100 000 USD']].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === U.ppos ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>' +
       '<select class="ps-sel" id="ps-pmin" data-f="pmin" aria-label="Probabilidade mínima">' + opMin + '</select><select class="ps-sel" id="ps-pord" data-f="pord" aria-label="Ordenar">' + opOrd + '</select></div>' +
-      '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Ação</th><th>Empresa</th><th class="dir">Fecho</th><th class="dir">Alvo +' + Math.round(PV.alvo * 100) + '%</th><th class="dir">Até 5 sessões</th><th class="dir">Até ' + PV.horizonte + ' sessões</th><th class="dir" title="Probabilidade de vender a posição toda a +' + Math.round(PV.alvo * 100) + '% sobre o preço médio de compra, com o impacto da própria ordem">Vender tudo</th><th class="dir">Volume/dia</th><th class="dir">Spread</th></tr></thead>' +
+      '<div class="ps-tw"><table class="ps-t ps-t-larga" data-tab="prev" data-parcial><thead><tr><th>Ação</th><th>Empresa</th><th>Indústria</th><th>Mercado</th><th class="dir">Fecho</th><th class="dir">Alvo +' + Math.round(PV.alvo * 100) + '%</th><th class="dir">Até 5 sessões</th><th class="dir">Até ' + PV.horizonte + ' sessões</th><th class="dir" title="Probabilidade de vender a posição toda a +' + Math.round(PV.alvo * 100) + '% sobre o preço médio de compra, com o impacto da própria ordem">Vender tudo</th><th class="dir">Volume/dia</th><th class="dir">Spread</th></tr></thead>' +
       '<tbody data-corpo-prev>' + linhasPrev() + '</tbody></table></div></section>' +
       '<div class="ps-aviso ps-mt">A probabilidade vem sobretudo da volatilidade e dos saltos de cada ação: o modelo diz quão provável é um toque em +' + Math.round(PV.alvo * 100) + '%, não para onde a ação vai. As mais prováveis são, em geral, as mais arriscadas, e podem tocar também −' + Math.round(PV.alvo * 100) + '% ou mais.</div></div>';
   };
@@ -471,6 +471,11 @@
   var NIVEIS = []; for (var _i = 0; _i <= 20; _i++) NIVEIS.push(Math.log1p(_i / 100));
 
   var semAcento = function (s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+  /* mercado (bolsa) e indústria de uma ação, a partir de simbolos.json */
+  /* valor exato para ordenar e filtrar (site/tabelas.js), nas unidades mostradas: 79,6 para 79,6% */
+  var dn = function (v) { return v == null || !isFinite(v) ? '' : ' data-n="' + v + '"'; };
+  var mercadoDe = function (s) { var x = SIMB_I[s]; return x && x.b ? x.b : '—'; };
+  var industriaDe = function (s, i) { var x = SIMB_I[s]; return i || (x && x.i) || '—'; };
   var carregarSimbolos = function () {
     if (!SIMB_P) {
       SIMB_P = fetch('site/dados/simbolos.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) {
@@ -497,10 +502,10 @@
   var listaBusca = function () {
     var l = procurar(U.bq, 50), q = U.bq.trim();
     if (!l.length) return '<div class="ps-vazio">Nenhuma ação encontrada para «' + e(q) + '».</div>';
-    return '<div class="ps-tw"><table class="ps-t"><caption class="ps-sr">Resultados da pesquisa</caption><thead><tr><th>Símbolo</th><th>Nome</th><th>Indústria</th><th>Bolsa</th><th class="dir">Market cap</th><th class="dir">Histórico</th></tr></thead><tbody>' +
+    return '<div class="ps-tw"><table class="ps-t" data-tab="busca"><caption class="ps-sr">Resultados da pesquisa</caption><thead><tr><th>Símbolo</th><th>Nome</th><th>Indústria</th><th>Mercado</th><th class="dir">Market cap</th><th class="dir">Histórico</th></tr></thead><tbody>' +
       l.map(function (x) {
         return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Símbolo"><a href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a></td><td data-l="Nome">' + e(x.n) + '</td><td data-l="Indústria">' + e(x.i) + '</td>' +
-          '<td data-l="Bolsa">' + e(x.b) + '</td><td data-l="Market cap" class="dir">' + mcap(x.mc) + '</td><td data-l="Histórico" class="dir">' + e((x.ini || '').slice(0, 4)) + '–' + e((x.fim || '').slice(0, 4)) + '</td></tr>';
+          '<td data-l="Mercado">' + e(x.b) + '</td><td data-l="Market cap" class="dir"' + dn(x.mc) + '>' + mcap(x.mc) + '</td><td data-l="Histórico" class="dir">' + e((x.ini || '').slice(0, 4)) + '–' + e((x.fim || '').slice(0, 4)) + '</td></tr>';
       }).join('') + '</tbody></table></div>' +
       (q ? (l.length === 50 ? '<p class="ps-small ps-mut ps-pad">Mostram-se os primeiros 50 resultados. Escreva mais letras para afinar.</p>' : '') : '<p class="ps-small ps-mut ps-pad">Sem pesquisa, mostram-se as 50 maiores por market cap.</p>');
   };
@@ -1208,7 +1213,7 @@
   var render = function () {
     var h = decodeURIComponent(location.hash.replace(/^#\/?/, '')) || 'inicio', r = h.indexOf('acao') === 0 ? ['acao', h.slice(5)] : [h.split('/')[0]], pag = r[0];
     if (!Paginas[pag]) pag = 'inicio';
-    if ((pag === 'pesquisa' || pag === 'acao') && !SIMB) {
+    if ((pag === 'pesquisa' || pag === 'acao' || pag === 'previsao' || pag === 'oportunidades') && !SIMB) {
       main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar a lista de ações…</div></div>';
       carregarSimbolos().then(render, function (err) { main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio">Não foi possível ler a lista de ações (' + e(err.message) + ').</div></div>'; });
       return;
@@ -1254,6 +1259,9 @@
     if (b) { ev.preventDefault(); Acoes[b.getAttribute('data-a')](b.getAttribute('data-v')); return; }
     var tr = ev.target.closest('tr[data-ir]');
     if (tr && !ev.target.closest('a')) location.hash = rota(tr.getAttribute('data-ir'));
+  });
+  document.addEventListener('tabelas:todas', function (ev) {
+    if (ev.detail && ev.detail.chave === 'prev') { var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); }
   });
   document.addEventListener('input', function (ev) {
     var f = ev.target.getAttribute && ev.target.getAttribute('data-f');

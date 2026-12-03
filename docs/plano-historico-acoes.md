@@ -255,6 +255,14 @@ O artigo junta ao modelo com saltos o efeito de um investidor grande cujas orden
 Pedido do André (02/12/2026): pesquisar rapidamente a série de qualquer ação, uma página de referências, um gráfico da previsão contra o real e os cálculos explícitos para os validar.
 
 - **Pesquisa:** `site/dados/simbolos.json` (5 569 ações, 155 KB comprimido), gerado pelo `scripts/simbolos_site.py` a partir do AllSTK e das cargas com estado OK. Ordena por símbolo exato, prefixo, nome e market cap; Enter abre a primeira.
+- **Tabelas: ordenar e filtrar como no Excel (03/12/2026).** `site/tabelas.js` liga-se sozinho a todas as tabelas `.ps-t`:
+  - clicar no nome da coluna ordena (crescente, decrescente, original);
+  - o funil abre o menu da coluna: ordenar, intervalo "entre" (números e datas), pesquisa e lista de valores com caixas;
+  - no telemóvel, onde o cabeçalho está escondido, o botão "Ordenar e filtrar" por cima da tabela abre a lista de colunas;
+  - os números filtram pelo valor exato (`data-n`), não pelo que se vê arredondado. Na Previsão, "Até 10 sessões" ≥ 80 dá as mesmas 17 ações do indicador;
+  - na Previsão (`data-parcial`), enquanto houver filtro ou ordenação, o `app.js` desenha as 5 037 linhas e o módulo mostra 200 de cada vez;
+  - as tabelas com `data-tab` (Previsão, Oportunidades, Pesquisa) guardam o estado ao mudar de página.
+- **Indústria e Mercado (03/12/2026):** colunas próprias na Previsão e nas Oportunidades (antes a indústria era uma linha pequena debaixo da empresa, e o mercado não aparecia). O mercado vem de `simbolos.json`, que passa a carregar também nessas páginas. Na Pesquisa, "Bolsa" passou a "Mercado". Testado com `testar_tabelas.js` (em `~/trabalho-stocklist/` no Codespace).
 - **Série:** o browser lê `acoes/<T>.parquet` do Storage público (o bucket tem CORS aberto) com hyparquet 1.34.0 e fzstd 0.1.1, guardados em `site/vendor/` com as licenças MIT. Tem intervalos de 1M a Máx, escala linear ou log, CSV e os últimos 30 dias em tabela.
 - **Previsão contra o real:** escolhe-se a data de origem (por omissão, 10 sessões antes do fim). O `site/levy.js` calibra Merton e Variance Gamma nos 250 retornos até essa data e desenha a mediana e as bandas de 50% e 90% de S(t+k), para k até 10, 20 ou 60 sessões, contra o fecho real. O modelo pode ser a média dos dois (mistura das CDF) ou cada um sozinho. A medida pode ser neutra ao risco (r = 0, como no artigo, com E[S] = S0 e por isso a mediana quase plana) ou a deriva histórica (MLE). Tudo corre num Web Worker; sem Worker, corre na página.
 - **Cálculos:** 7 secções com as fórmulas (KaTeX) e os números de cada passo:
