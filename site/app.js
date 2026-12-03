@@ -10,7 +10,7 @@
 (function () {
   'use strict';
 
-  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', pq: '', pmin: '0', pord: 'p10', plim: 100, ppreco: '1', ppos: '10000' };
+  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, pq: '', pmin: '0', pord: 'p10', plim: 100, ppreco: '1', ppos: '10000' };
   var main = document.getElementById('conteudo');
   var DIAS = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'];
 
@@ -151,13 +151,64 @@
       '</div><div data-bloco="calendario">' + calendario() + '</div></div></div>';
   };
 
-  var linhasOps = function () {
+  /* oportunidades com a próxima entrada, depois da pesquisa e do dia (sem a linha do tempo) */
+  var opsBase = function () {
     var h = hoje(), q = U.q.trim().toLowerCase();
-    var l = D.oportunidades.map(function (o) { return { o: o, p: proxima(o, h) }; }).filter(function (x) {
+    return D.oportunidades.map(function (o) { return { o: o, p: proxima(o, h) }; }).filter(function (x) {
       var a = D.acoes[x.o.s] || {};
       return (U.dia === '0' || +U.dia === x.o.d) &&
         (!q || (x.o.s + ' ' + (a.nome || '') + ' ' + (a.industria || '')).toLowerCase().indexOf(q) >= 0 || String(x.o.w) === q);
     });
+  };
+  /* linha do tempo: U.tl = 'w:<segunda-feira AAAA-MM-DD>' (semana), 'm:AAAA-MM' (mês) ou null */
+  var noPeriodo = function (p, tl) {
+    if (!tl) return true;
+    if (!p) return false;
+    if (tl.charAt(0) === 'w') { var s = deStr(tl.slice(2)); return p >= s && p < soma(s, 7); }
+    return isoStr(p).slice(0, 7) === tl.slice(2);
+  };
+  var MESES_C = ['jan.', 'fev.', 'mar.', 'abr.', 'mai.', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.'];
+  var MESES_L = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  var intervaloTl = function (a, b) {
+    return a.getUTCMonth() === b.getUTCMonth() ? a.getUTCDate() + ' a ' + fmt(b) : fmt(a, { day: 'numeric', month: 'short' }) + ' a ' + fmt(b);
+  };
+  var nOps = function (n) { return n + (n === 1 ? ' oportunidade' : ' oportunidades'); };
+  var timeline = function () {
+    var base = opsBase(), s0 = soma(hoje(), 1 - isoDia(hoje())), N = 53, sem = [], max = 0, i;
+    for (i = 0; i < N; i++) { var s = soma(s0, 7 * i); sem.push({ s: s, fim: soma(s, 6), qui: soma(s, 3), n: 0 }); }
+    base.forEach(function (x) { if (!x.p) return; var k = Math.floor((x.p - s0) / (7 * 864e5)); if (k >= 0 && k < N) sem[k].n++; });
+    sem.forEach(function (w) { max = Math.max(max, w.n); });
+    var meses = [];
+    sem.forEach(function (w, k) { var c = isoStr(w.qui).slice(0, 7), m = meses[meses.length - 1]; if (m && m.c === c) m.span++; else meses.push({ c: c, ini: k, span: 1, d: w.qui }); });
+    var tl = U.tl || '', selW = tl.charAt(0) === 'w' ? tl.slice(2) : '', selM = tl.charAt(0) === 'm' ? tl.slice(2) : '';
+    var barras = sem.map(function (w, k) {
+      var v = isoStr(w.s), on = v === selW || (selM && (v.slice(0, 7) === selM || isoStr(w.fim).slice(0, 7) === selM));
+      var tip = 'Semana ' + isoSemana(w.s).sem + ' · ' + intervaloTl(w.s, w.fim) + ' · ' + nOps(w.n) + (k === 0 ? ' (esta semana)' : '');
+      return '<button type="button" class="ps-tl-b' + (on ? ' on' : '') + (w.n ? '' : ' zero') + (k === 0 ? ' atual' : '') + '" style="grid-column:' + (k + 1) + ';--h:' + (max ? Math.round(w.n / max * 100) : 0) + '%" data-a="tl" data-v="w:' + v + '" aria-pressed="' + (v === selW) + '" aria-label="' + e(tip) + '" data-tip="' + e(tip) + '"><i></i></button>';
+    }).join('');
+    var rotulos = meses.map(function (m, k) {
+      var mes = m.d.getUTCMonth(), ano = m.d.getUTCFullYear(), nome = MESES_L[mes] + ' de ' + ano;
+      return '<button type="button" class="ps-tl-m' + (m.c === selM ? ' on' : '') + '" style="grid-column:' + (m.ini + 1) + ' / span ' + m.span + '" data-a="tl" data-v="m:' + m.c + '" aria-pressed="' + (m.c === selM) + '" title="Ver as oportunidades de ' + nome + '">' + MESES_C[mes] + (mes === 0 || k === 0 ? ' ' + ano : '') + '</button>';
+    }).join('');
+    var ler;
+    if (selW) { var ws = deStr(selW), nw = base.filter(function (x) { return noPeriodo(x.p, tl); }).length; ler = 'Semana ' + isoSemana(ws).sem + ' · ' + intervaloTl(ws, soma(ws, 6)) + ': <b>' + nOps(nw) + '</b>'; }
+    else if (selM) { var nm = base.filter(function (x) { return noPeriodo(x.p, tl); }).length; ler = MESES_L[+selM.slice(5) - 1] + ' de ' + selM.slice(0, 4) + ': <b>' + nOps(nm) + '</b>'; }
+    else ler = 'Todas as semanas: <b>' + nOps(base.length) + '</b>';
+    if (tl) ler += ' · <button type="button" data-a="tl" data-v="">Ver todas</button>';
+    return '<div class="ps-tl-cab"><div><b>Linha do tempo</b><span class="ps-mut ps-small"> · próxima entrada de cada oportunidade, por semana. Clique numa semana ou num mês.</span></div>' +
+      '<div class="ps-tl-ler" aria-live="polite" data-tl-ler>' + ler + '</div></div>' +
+      '<div class="ps-tl-scroll"><div class="ps-tl-g" role="group" aria-label="Semanas dos próximos 12 meses" style="grid-template-columns:repeat(' + N + ',minmax(14px,1fr))">' + barras + rotulos + '</div></div>';
+  };
+  /* volta a desenhar a linha do tempo sem perder o deslizamento horizontal (no telemóvel) */
+  var redesenharTl = function () {
+    var t = main.querySelector('[data-timeline]'); if (!t) return null;
+    var sc = t.querySelector('.ps-tl-scroll'), x = sc ? sc.scrollLeft : 0;
+    t.innerHTML = timeline();
+    sc = t.querySelector('.ps-tl-scroll'); if (sc) sc.scrollLeft = x;
+    return t;
+  };
+  var linhasOps = function () {
+    var l = opsBase().filter(function (x) { return noPeriodo(x.p, U.tl); });
     var ord = {
       data: function (a, b) { return (a.p || 0) - (b.p || 0); },
       anos: function (a, b) { return b.o.anos - a.o.anos || b.o.gmin - a.o.gmin; },
@@ -186,6 +237,7 @@
       '<p>As ' + D.resumo.combinacoes + ' combinações de ação, semana e dia de entrada que chegaram a +' + Math.round(D.criterios.ganho * 100) + '% em ' + D.criterios.sessoes + ' sessões em todos os anos do histórico, sem exceções: um ano em que a bolsa esteve fechada nesse dia conta como falha (mínimo ' + D.criterios.min_anos + ' anos e ' + D.criterios.min_historico + ' anos de histórico). Abra uma ação para ver cada ano, com os valores de entrada e de saída.</p></header>' +
       '<section class="ps-card"><div class="ps-filtros"><input class="ps-in" type="search" placeholder="Pesquisar ação, empresa, indústria ou nº da semana" aria-label="Pesquisar" data-f="q" value="' + e(U.q) + '">' +
       '<select class="ps-sel" data-f="dia" aria-label="Dia de entrada">' + opDia + '</select><select class="ps-sel" data-f="ord" aria-label="Ordenar">' + opOrd + '</select></div>' +
+      '<div class="ps-tl" data-timeline>' + timeline() + '</div>' +
       '<div class="ps-tw"><table class="ps-t" data-tab="ops"><thead><tr><th>Próxima entrada</th><th>Ação</th><th>Empresa</th><th>Indústria</th><th>Mercado</th><th class="dir">Semana</th><th>Entrada</th><th class="dir">Anos</th><th class="dir">Pior ano</th><th class="dir">Média</th><th class="dir">Sessões até +5%</th></tr></thead>' +
       '<tbody data-corpo>' + linhasOps() + '</tbody></table></div></section></div>';
   };
@@ -1245,6 +1297,12 @@
       var b = main.querySelector('[data-bloco="calendario"]'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
     maisPrev: function () { U.plim += 200; var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); },
+    tl: function (v) {
+      U.tl = v && v !== U.tl ? v : null;
+      var t = redesenharTl();
+      var c = main.querySelector('[data-corpo]'); if (c) c.innerHTML = linhasOps();
+      var b = v && t && t.querySelector('[data-v="' + v + '"]'); if (b) b.focus({ preventScroll: true });
+    },
     toggleNav: function () { document.querySelector('[data-cabecalho]').classList.toggle('open'); },
     serieIntervalo: function (v) { if (EST) { EST.intervalo = +v; desenharSerie(); } },
     serieEscala: function (v) { if (EST) { EST.log = v === '1'; desenharSerie(); } },
@@ -1260,6 +1318,18 @@
     var tr = ev.target.closest('tr[data-ir]');
     if (tr && !ev.target.closest('a')) location.hash = rota(tr.getAttribute('data-ir'));
   });
+  /* linha do tempo: a linha de cima mostra a semana sob o rato ou com o foco */
+  var tlLer = function (ev, entra) {
+    var b = ev.target.closest && ev.target.closest('.ps-tl-b'), ler = b && main.querySelector('[data-tl-ler]');
+    if (!ler || b.getAttribute('aria-pressed') === 'true') return;   // a semana escolhida já está no resumo (com o "Ver todas")
+    if (entra && ev.type === 'focusin') { try { if (!b.matches(':focus-visible')) return; } catch (x) { return; } }   // com o rato, o resumo (e o "Ver todas") fica à vista
+    if (entra) { if (ler._orig == null) ler._orig = ler.innerHTML; ler.textContent = b.getAttribute('data-tip'); }
+    else if (ler._orig != null) { ler.innerHTML = ler._orig; ler._orig = null; }
+  };
+  document.addEventListener('mouseover', function (ev) { tlLer(ev, true); });
+  document.addEventListener('mouseout', function (ev) { tlLer(ev, false); });
+  document.addEventListener('focusin', function (ev) { tlLer(ev, true); });
+  document.addEventListener('focusout', function (ev) { tlLer(ev, false); });
   document.addEventListener('tabelas:todas', function (ev) {
     if (ev.detail && ev.detail.chave === 'prev') { var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); }
   });
@@ -1279,6 +1349,7 @@
     U[f] = v;
     if (f === 'pq' || f === 'pmin' || f === 'pord' || f === 'ppreco' || f === 'ppos') { U.plim = 100; var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); return; }
     var c = main.querySelector('[data-corpo]'); if (c) c.innerHTML = linhasOps();
+    redesenharTl();
   });
   window.addEventListener('hashchange', function () { if (!sessao || !D) return; render(); window.scrollTo(0, 0); });
 
