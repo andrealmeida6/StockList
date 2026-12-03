@@ -24,7 +24,7 @@ Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volum
   3. Atualizar a previsão todos os dias (juntar ao workflow).
   4. Segurança: Supabase Auth com RLS (plano combinado, por fazer; mexe no Supabase, por isso confirmar com o André antes). O login atual é só uma porta no browser. Com o site público, os nomes dos utilizadores veem-se no `site/app.js` e os JSON de `site/dados/` abrem-se diretamente.
   5. Python: levar para o `levy.py` os 4 pontos de partida extra do Merton que o `levy.js` usa, e uma grelha mais fina ou extrapolação na PIDE do Variance Gamma (ver "Site: pesquisa, previsão contra o real e cálculos").
-  6. Os PDFs dos artigos foram partilhados numa sessão da cloud e não estão no repositório nem no Codespace. As citações foram conferidas a 02/12/2026 com as versões do arXiv (2003.03851v1, 2207.11568v1, 1901.06467v1). Se a numeração das versões publicadas for diferente, conferir com os PDFs do André, guardados fora dos repositórios. Não os pôr no StockList: o repositório é público e os PDFs das revistas têm direitos de autor.
+  6. Os PDFs dos artigos estão no ramo `claude/gifted-dirac-ywo6kd`, em `docs/artigos/` (commit c333df9, 02/12/2026), e não no `main`. São versões dos autores: os dois artigos foram compilados a 1/08/2022 e o capítulo é o arXiv 2207.11568v1. O ficheiro do artigo dos espaços de Bessel tem 2022 no nome, mas o artigo é de 2020. A 03/12/2026 todas as citações do site foram conferidas nestes PDFs, e a numeração é igual à do arXiv v1. **Por decidir pelo André:** o repositório é público, por isso os PDFs nesse ramo podem ser descarregados por qualquer pessoa. Antes estava combinado não os pôr no StockList, por causa dos direitos de autor.
 
 ## Estado a 01/12/2026
 
@@ -233,7 +233,7 @@ O artigo junta ao modelo com saltos o efeito de um investidor grande cujas orden
 | 0,2 | 8,199 | 11,819 | 5,327 | 11,828 |
 | 0,3 | 9,167 | 13,071 | 6,804 | 12,767 |
 
-  O comportamento é o do artigo (o preço sobe com ρ e com os saltos), mas os números do artigo não se reproduzem: com ρ = 0 a PIDE do artigo dá 10,243 e o valor exato é 8,302, e na coluna F–S os valores para ρ = 0,1 e 0,2 são quase iguais. A legenda da Tabela 1 diz ρ = 0,001, mas a coluna F–S é igual à de ρ = 0,2 da Tabela 2.
+  O comportamento é o do artigo (o preço sobe com ρ e com os saltos), mas os números do artigo não se reproduzem: com ρ = 0 a PIDE do artigo dá 10,243 e o valor exato é 8,302 (difusão σ = 0,12 com saltos VG, como na eq. 31; só com os saltos VG seria 6,793; confirmado no PDF a 03/12/2026), e na coluna F–S os valores para ρ = 0,1 e 0,2 são quase iguais. A legenda da Tabela 1 diz ρ = 0,001, mas a coluna F–S é igual à de ρ = 0,2 da Tabela 2.
 - **Aplicação ao StockList:** o investidor grande é quem segue a previsão. Com a estratégia "manter até ao alvo", ∂S φ = 0 enquanto se espera e a PIDE volta a ser linear; o efeito fica na entrada e na saída. Comprar D dólares sobe o log-preço a = ρ D, o preço médio de compra fica e^{a/2} acima do fecho, a venda começa quando o preço sem a nossa ordem chega a ln(1,05) − a/2 e acaba em ln(1,05) + a/2. Uma só PIDE por modelo dá a curva P(máximo ≥ y) para y de 0% a 20%, de onde saem a probabilidade de vender tudo e a fração esperada vendida para qualquer tamanho.
 - **ρ por ação:** medida de Amihud (mediana de |retorno| / volume em dólares, 60 dias). **Spread:** Corwin–Schultz (máximos e mínimos de dois dias seguidos), um custo que o modelo do artigo não tem. Com impacto ≥ 5% o modelo de impacto permanente deixa de valer (comprar e vender daria lucro) e a posição aparece como "grande demais".
 - **Backtest (02/12/2026, 25 608 previsões):**
@@ -261,7 +261,7 @@ Pedido do André (02/12/2026): pesquisar rapidamente a série de qualquer ação
   7. Monte Carlo, com o Merton exato e uma ponte browniana, e o VG por diferença de Gamas, com limites inferior e superior.
 
   Há JSON e CSV para validar fora do site.
-- **Referências:** 19 entradas (DOI, arXiv ou SSRN) e, em cada uma, onde é usada no StockList. A secção "Dados e software" foi retirada a pedido do André (02/12/2026); as licenças do hyparquet e do fzstd continuam em `site/vendor/`. Os PDFs partilhados com a sessão da cloud não estão no repositório: as referências vêm dos comentários do código e foram confirmadas online, com os DOI todos verificados.
+- **Referências:** 19 entradas (DOI, arXiv ou SSRN) e, em cada uma, onde é usada no StockList. A secção "Dados e software" foi retirada a pedido do André (02/12/2026); as licenças do hyparquet e do fzstd continuam em `site/vendor/`. As referências foram confirmadas online, com os DOI todos verificados. A numeração foi conferida a 03/12/2026 nos PDFs do ramo `claude/gifted-dirac-ywo6kd` (`docs/artigos/`).
 - **`site/levy.js`:** tradução do `levy.py` em JavaScript.
   - Verosimilhança do Merton: mistura de Poisson truncada em k = 6.
   - Verosimilhança do VG: densidade com K_ν por trapézios na representação integral (DLMF 10.32.9).
@@ -274,7 +274,7 @@ Pedido do André (02/12/2026): pesquisar rapidamente a série de qualquer ação
   - com os mesmos parâmetros, a PIDE coincide até 1e−13 e a CDF do VG até 3e−13 (contra `scipy.quad`);
   - na calibração, o JS chega a uma verosimilhança igual ou maior em todas as ações. O L-BFGS-B do Python às vezes para antes do máximo: MTRI no VG (5,28 em ln L), BEN e ATLC no Merton (≈ 1,1);
   - no site, com a origem no último dia, a média da PIDE bate com o `previsao.json` a 4 casas (AAPL, sessões 1 a 10).
-- **Os artigos aplicados a cada ação (02/12/2026).** Os PDFs não estão acessíveis. Os três artigos foram lidos nas versões do arXiv (2003.03851v1, 2207.11568v1, 1901.06467v1), e as citações do código conferem. Cada página de ação tem um cartão "Os artigos aplicados a esta ação", calculado no browser com os parâmetros calibrados até à origem escolhida:
+- **Os artigos aplicados a cada ação (02/12/2026).** Os três artigos foram lidos nas versões do arXiv (2003.03851v1, 2207.11568v1, 1901.06467v1) e conferidos a 03/12/2026 nos PDFs dos autores (`docs/artigos/` no ramo `claude/gifted-dirac-ywo6kd`). A numeração é a mesma, e as citações do código e do cartão conferem. Cada página de ação tem um cartão "Os artigos aplicados a esta ação", calculado no browser com os parâmetros calibrados até à origem escolhida:
   - **A. Cruz e Ševčovič (2020).**
     - PIDE (16) com os coeficientes da ação.
     - Medida de Merton (eq. 5), escrita na forma da Definição 2.1 (eq. 4) com igualdade: α = 0, D± = m/δ², μ = 1/(2δ²), C0 = λe^{−m²/(2δ²)}/(δ√(2π)). A Observação 2 do capítulo põe D± = 0, o que com m ≠ 0 só vale para μ < 1/(2δ²).

@@ -443,7 +443,7 @@
         '<div class="ps-tw"><table class="ps-t"><thead><tr><th>ρ</th><th class="dir">Frey–Stremme</th><th class="dir">Frey–Stremme com saltos (VG)</th><th class="dir">Artigo: F–S</th><th class="dir">Artigo: F–S com saltos</th></tr></thead><tbody>' +
         [['0', '4,777 (exato 4,784)', '8,302 (exato 8,302)', '4,784', '10,243'], ['0,1', '6,752', '10,325', '5,294', '11,000'], ['0,2', '8,199', '11,819', '5,327', '11,828'], ['0,3', '9,167', '13,071', '6,804', '12,767']]
           .map(function (r) { return '<tr><td data-l="ρ">' + r[0] + '</td><td data-l="Frey–Stremme" class="dir">' + r[1] + '</td><td data-l="Com saltos" class="dir">' + r[2] + '</td><td data-l="Artigo F–S" class="dir">' + r[3] + '</td><td data-l="Artigo com saltos" class="dir">' + r[4] + '</td></tr>'; }).join('') +
-        '</tbody></table></div><p class="ps-small ps-mut">Put europeia com S = K = 100, T = 1, r = 0, σ = 0,12 e Variance Gamma θ = −0,33, κ = 0,16 (os parâmetros da secção 5). Os valores do artigo com saltos e de Frey–Stremme não se reproduzem a partir dos parâmetros indicados: com ρ = 0 a PIDE do artigo dá 10,243 e o valor exato é 8,302; o artigo aproxima o integral por uma expansão de Taylor de 1.ª ordem e não diz como limita a cobertura perto da maturidade.</p>' : '') +
+        '</tbody></table></div><p class="ps-small ps-mut">Put europeia com S = K = 100, T = 1, r = 0, σ = 0,12 e Variance Gamma θ = −0,33, κ = 0,16 (os parâmetros da secção 5). Os valores do artigo com saltos e de Frey–Stremme não se reproduzem a partir dos parâmetros indicados: com ρ = 0 a Tabela 1 do artigo dá 10,243 para S = 100, e o valor exato da PIDE (31) com a difusão σ = 0,12 e os saltos VG é 8,302 (só com os saltos VG seria 6,793); o artigo aproxima o integral por uma expansão de Taylor de 1.ª ordem e não diz como limita a cobertura perto da maturidade.</p>' : '') +
       '<h2>Cuidados</h2><div class="ps-aviso">Isto é uma análise estatística do passado, não uma recomendação de investimento.</div><ul>' +
       '<li>Quase todas são small caps muito voláteis, em que +5% numa semana é frequente; o máximo do dia pode não ser executável.</li>' +
       '<li>Testam-se cerca de ' + num(D.resumo.acoes_total) + ' ações × 260 combinações: algumas passam o filtro por acaso.</li>' +
@@ -994,7 +994,7 @@
     desenharTex(raiz);
     desenharArtigos();
   };
-  /* página da ação: os três artigos aplicados a esta ação (lidos nas versões do arXiv a 02/12/2026) */
+  /* página da ação: os três artigos aplicados a esta ação (numeração conferida a 03/12/2026 nos PDFs dos autores; igual à do arXiv v1) */
   var mediana = function (a) { var b = a.filter(isFinite).sort(function (x, y) { return x - y; }), n = b.length; return n ? (n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2) : NaN; };
   var E1 = function (s) {   // integral exponencial E1(s) = ∫_1^∞ e^(−s z)/z dz, s > 0: série para s ≤ 1, fração contínua de Lentz para s > 1
     if (s <= 1) { var soma = 0, t = 1; for (var k = 1; k < 80; k++) { t *= -s / k; soma += t / k; if (Math.abs(t / k) < 1e-18) break; } return -0.5772156649015329 - Math.log(s) - soma; }
@@ -1059,7 +1059,7 @@
     var secA = function (n, titulo, corpo) { return '<details class="ps-det ps-sec" open><summary><span class="ps-sec-n">' + n + '</span>' + titulo + '</summary><div class="ps-texto">' + corpo + '</div></details>'; };
     var arx = function (id, txt) { return '<a href="https://arxiv.org/abs/' + id + '" target="_blank" rel="noopener">' + (txt || 'arXiv:' + id) + '</a>'; };
     var T = texNum, sr = Math.sqrt(252);
-    var h = '<p class="ps-small ps-mut">Parâmetros calibrados com os 250 retornos até ' + e(dataPT(S.d[o])) + ' (secções 2 e 3 dos cálculos), por sessão. A numeração das equações, definições e teoremas é a das versões do arXiv (' + arx('2003.03851', '2003.03851v1') + ', ' + arx('2207.11568', '2207.11568v1') + ', ' + arx('1901.06467', '1901.06467v1') + '), lidas a 2/12/2026; nas versões publicadas pode ser diferente.</p>';
+    var h = '<p class="ps-small ps-mut">Parâmetros calibrados com os 250 retornos até ' + e(dataPT(S.d[o])) + ' (secções 2 e 3 dos cálculos), por sessão. A numeração das equações, definições e teoremas foi conferida a 3/12/2026 nos PDFs dos autores (versões de 2022) e é igual à das versões do arXiv (' + arx('2003.03851', '2003.03851v1') + ', ' + arx('2207.11568', '2207.11568v1') + ', ' + arx('1901.06467', '1901.06467v1') + ').</p>';
 
     // A. Cruz e Ševčovič (2020)
     h += secA('A', 'Cruz e Ševčovič (2020): a PIDE em espaços de potencial de Bessel',
@@ -1177,7 +1177,7 @@
         'Secção 3.2: o processo Variance Gamma, a sua medida de Lévy ν(z) = e<sup>Az−B|z|</sup>/(κ|z|), a admissibilidade e a deriva neutra ao risco (levy.calibrar_vg, levy.prob_toque_vg, levy.deriva_vg).') +
       ref('J. M. T. S. Cruz e D. Ševčovič (2018). <i>Option Pricing in Illiquid Markets with Jumps</i>. Applied Mathematical Finance, 25(4), 395–415.', '10.1080/1350486X.2019.1585267', arx('1901.06467'),
         'Modelo de Frey–Stremme com saltos (um investidor grande mexe o preço), a PIDE não linear e o esquema semi-implícito (levy.put_fs_pide). No site, dá o efeito da liquidez na execução: a entrada sobe o preço ρ·D e a venda no alvo exige +ρ·D/2.') + '</ol>' +
-      '<p class="ps-small ps-mut">Os números de secções, equações, definições e teoremas citados no código, nesta página e na página de cada ação foram conferidos a 2/12/2026 com as versões do arXiv (2003.03851v1, 2207.11568v1, 1901.06467v1); nas versões publicadas a numeração pode ser diferente. A data de publicação do primeiro artigo é 2020 (o código dizia 2022).</p>' +
+      '<p class="ps-small ps-mut">Os números de secções, equações, definições e teoremas citados no código, nesta página e na página de cada ação foram conferidos a 3/12/2026 nos PDFs dos autores dos três artigos (versões de 2022) e são iguais aos das versões do arXiv (2003.03851v1, 2207.11568v1, 1901.06467v1). A data de publicação do primeiro artigo é 2020 (o código dizia 2022).</p>' +
       '<h2>Modelos clássicos</h2><ol start="4">' +
       ref('R. C. Merton (1976). <i>Option pricing when underlying stock returns are discontinuous</i>. Journal of Financial Economics, 3(1–2), 125–144.', '10.1016/0304-405X(76)90022-2', '', 'Modelo de difusão com saltos normais e fórmula fechada da put (levy.put_merton_fechada), usada na validação.') +
       ref('D. B. Madan, P. P. Carr e E. C. Chang (1998). <i>The Variance Gamma Process and Option Pricing</i>. European Finance Review, 2(1), 79–105.', '10.1023/A:1009703431535', '', 'Densidade do VG com K<sub>ν</sub> (calibração) e representação como diferença de dois processos Gama (Monte Carlo da página de cada ação).') +
