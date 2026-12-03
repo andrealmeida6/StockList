@@ -9,7 +9,8 @@ Ações ativas dos EUA (`AllSTK.xlsx`) e o histórico diário dos preços desde 
 3. Para cada plano, atualiza o ficheiro de `docs/` relacionado com o tema. Cria um novo só se não existir nenhum.
 4. **O Supabase fica como está.** O projeto CCP (`liaaiosykesmmfrvausv`) é partilhado com o SABI e o Portal BASE. O StockList só lê e escreve dados no schema `stocklist` e no bucket `stocklist`. Não alteres estrutura, chaves, configuração nem exposição da API sem o André combinar antes.
 5. **A base de dados do CCP nunca passa dos 500 MB.** Mantém os travões do `scripts/precos.py` (450 MB no total, 50 MB no `stocklist`, 900 MB no Storage). O histórico vai para ficheiros Parquet no Storage, não para tabelas.
-6. **Trabalho pesado corre no GitHub Actions**, não no Codespace, que tem pouca RAM e é partilhado. Mexe neste repositório com `gh api` em vez de o clonar, ou com um clone pequeno no scratchpad.
+6. **Os PDFs dos artigos ficam no repositório privado `andrealmeida6/StockList-artigos`**, nunca neste, que é público, porque têm direitos de autor. O site mostra as fórmulas e as referências, com um link "PDF (acesso restrito)" para esse repositório; o acesso dá-se por convite no GitHub.
+7. **Trabalho pesado corre no GitHub Actions**, não no Codespace, que tem pouca RAM e é partilhado. Mexe neste repositório com `gh api` em vez de o clonar, ou com um clone pequeno no scratchpad.
 
 ## Estrutura
 
@@ -21,4 +22,4 @@ Ações ativas dos EUA (`AllSTK.xlsx`) e o histórico diário dos preços desde 
 | `powerbi/` | `stk_v2.pbix` |
 | `docs/` | Planos e documentação |
 | `index.html`, `site/` | Site do GitHub Pages (layout adaptado do ON). Dados em `site/dados/`: `oportunidades.json` (`scripts/semanas_5pct.py --json`), `previsao.json` e `backtest_previsao.json` (`scripts/previsao_5pct.py`) |
-| `scripts/levy.py` | Modelos de Lévy (Merton e Variance Gamma), solver da PIDE e modelo de Frey–Stremme com saltos (mercado ilíquido), dos artigos de Cruz, Ševčovič e coautores (2018 e 2022) |
+| `scripts/levy.py` | Modelos de Lévy (Merton e Variance Gamma), solver da PIDE e modelo de Frey–Stremme com saltos (mercado ilíquido), dos artigos de Cruz, Ševčovič e coautores (2018, 2020 e 2022; PDFs em `andrealmeida6/StockList-artigos`) |

@@ -994,6 +994,10 @@
     desenharTex(raiz);
     desenharArtigos();
   };
+  /* PDFs dos artigos: repositório privado andrealmeida6/StockList-artigos. O link só abre o PDF a quem tiver acesso no GitHub (convite); os outros veem 404 e têm o arXiv. */
+  var PDF_ARTIGOS = { bessel: '2020-cruz-sevcovic-pide-bessel-potential-spaces.pdf', capitulo: '2022-cruz-grossinho-sevcovic-udeani-linear-nonlinear-pides-finance.pdf', iliquido: '2018-cruz-sevcovic-option-pricing-illiquid-markets-jumps.pdf' };
+  var pdfArtigo = function (k, txt) { return '<a href="https://github.com/andrealmeida6/StockList-artigos/blob/main/' + PDF_ARTIGOS[k] + '" target="_blank" rel="noopener" title="Repositório privado no GitHub: abre só para quem tiver acesso">' + (txt || 'PDF (acesso restrito)') + '</a>'; };
+
   /* página da ação: os três artigos aplicados a esta ação (numeração conferida a 03/12/2026 nos PDFs dos autores; igual à do arXiv v1) */
   var mediana = function (a) { var b = a.filter(isFinite).sort(function (x, y) { return x - y; }), n = b.length; return n ? (n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2) : NaN; };
   var E1 = function (s) {   // integral exponencial E1(s) = ∫_1^∞ e^(−s z)/z dz, s > 0: série para s ≤ 1, fração contínua de Lentz para s > 1
@@ -1059,7 +1063,7 @@
     var secA = function (n, titulo, corpo) { return '<details class="ps-det ps-sec" open><summary><span class="ps-sec-n">' + n + '</span>' + titulo + '</summary><div class="ps-texto">' + corpo + '</div></details>'; };
     var arx = function (id, txt) { return '<a href="https://arxiv.org/abs/' + id + '" target="_blank" rel="noopener">' + (txt || 'arXiv:' + id) + '</a>'; };
     var T = texNum, sr = Math.sqrt(252);
-    var h = '<p class="ps-small ps-mut">Parâmetros calibrados com os 250 retornos até ' + e(dataPT(S.d[o])) + ' (secções 2 e 3 dos cálculos), por sessão. A numeração das equações, definições e teoremas foi conferida a 3/12/2026 nos PDFs dos autores (versões de 2022) e é igual à das versões do arXiv (' + arx('2003.03851', '2003.03851v1') + ', ' + arx('2207.11568', '2207.11568v1') + ', ' + arx('1901.06467', '1901.06467v1') + ').</p>';
+    var h = '<p class="ps-small ps-mut">Parâmetros calibrados com os 250 retornos até ' + e(dataPT(S.d[o])) + ' (secções 2 e 3 dos cálculos), por sessão. A numeração das equações, definições e teoremas foi conferida a 3/12/2026 nos PDFs dos autores (versões de 2022) e é igual à das versões do arXiv (' + arx('2003.03851', '2003.03851v1') + ', ' + arx('2207.11568', '2207.11568v1') + ', ' + arx('1901.06467', '1901.06467v1') + '). PDFs, com acesso restrito: ' + pdfArtigo('bessel', 'Cruz e Ševčovič (2020)') + ', ' + pdfArtigo('capitulo', 'Cruz, Grossinho, Ševčovič e Udeani (2022)') + ' e ' + pdfArtigo('iliquido', 'Cruz e Ševčovič (2018)') + '.</p>';
 
     // A. Cruz e Ševčovič (2020)
     h += secA('A', 'Cruz e Ševčovič (2020): a PIDE em espaços de potencial de Bessel',
@@ -1171,13 +1175,13 @@
     return '<div class="ps-pag"><header class="ps-pag-head"><h1>Referências</h1><p>Os artigos em que assentam os modelos do site e as fontes de cada método numérico. Em cada referência diz-se onde é usada.</p></header>' +
       '<section class="ps-card"><div class="ps-card-body ps-texto ps-ref">' +
       '<h2>Artigos de base</h2><ol>' +
-      ref('J. M. T. S. Cruz e D. Ševčovič (2020). <i>On solutions of a partial integro-differential equation in Bessel potential spaces with applications in option pricing models</i>. Japan Journal of Industrial and Applied Mathematics, 37, 697–721.', '10.1007/s13160-020-00414-2', arx('2003.03851'),
+      ref('J. M. T. S. Cruz e D. Ševčovič (2020). <i>On solutions of a partial integro-differential equation in Bessel potential spaces with applications in option pricing models</i>. Japan Journal of Industrial and Applied Mathematics, 37, 697–721.', '10.1007/s13160-020-00414-2', arx('2003.03851') + ' · ' + pdfArtigo('bessel'),
         'PIDE linear para ativos com saltos de Lévy, em x = ln(S/K), com medidas de Lévy admissíveis (a de Merton é uma delas). É a equação que dá a probabilidade de tocar o alvo (levy.prob_toque) e a put europeia usada para validar o solver contra a fórmula de Merton.') +
-      ref('J. M. T. S. Cruz, M. R. Grossinho, D. Ševčovič e C. I. Udeani (2022). <i>Linear and Nonlinear Partial Integro-Differential Equations arising from Finance</i>. Pré-publicação, q-fin.MF.', null, arx('2207.11568'),
+      ref('J. M. T. S. Cruz, M. R. Grossinho, D. Ševčovič e C. I. Udeani (2022). <i>Linear and Nonlinear Partial Integro-Differential Equations arising from Finance</i>. Pré-publicação, q-fin.MF.', null, arx('2207.11568') + ' · ' + pdfArtigo('capitulo'),
         'Secção 3.2: o processo Variance Gamma, a sua medida de Lévy ν(z) = e<sup>Az−B|z|</sup>/(κ|z|), a admissibilidade e a deriva neutra ao risco (levy.calibrar_vg, levy.prob_toque_vg, levy.deriva_vg).') +
-      ref('J. M. T. S. Cruz e D. Ševčovič (2018). <i>Option Pricing in Illiquid Markets with Jumps</i>. Applied Mathematical Finance, 25(4), 395–415.', '10.1080/1350486X.2019.1585267', arx('1901.06467'),
+      ref('J. M. T. S. Cruz e D. Ševčovič (2018). <i>Option Pricing in Illiquid Markets with Jumps</i>. Applied Mathematical Finance, 25(4), 395–415.', '10.1080/1350486X.2019.1585267', arx('1901.06467') + ' · ' + pdfArtigo('iliquido'),
         'Modelo de Frey–Stremme com saltos (um investidor grande mexe o preço), a PIDE não linear e o esquema semi-implícito (levy.put_fs_pide). No site, dá o efeito da liquidez na execução: a entrada sobe o preço ρ·D e a venda no alvo exige +ρ·D/2.') + '</ol>' +
-      '<p class="ps-small ps-mut">Os números de secções, equações, definições e teoremas citados no código, nesta página e na página de cada ação foram conferidos a 3/12/2026 nos PDFs dos autores dos três artigos (versões de 2022) e são iguais aos das versões do arXiv (2003.03851v1, 2207.11568v1, 1901.06467v1). A data de publicação do primeiro artigo é 2020 (o código dizia 2022).</p>' +
+      '<p class="ps-small ps-mut">Os números de secções, equações, definições e teoremas citados no código, nesta página e na página de cada ação foram conferidos a 3/12/2026 nos PDFs dos autores dos três artigos (versões de 2022) e são iguais aos das versões do arXiv (2003.03851v1, 2207.11568v1, 1901.06467v1). Os PDFs estão num repositório privado do GitHub: o link "PDF (acesso restrito)" abre o documento a quem tiver acesso, dado por convite; para os outros o GitHub mostra "404", e as versões públicas estão no arXiv. A data de publicação do primeiro artigo é 2020 (o código dizia 2022).</p>' +
       '<h2>Modelos clássicos</h2><ol start="4">' +
       ref('R. C. Merton (1976). <i>Option pricing when underlying stock returns are discontinuous</i>. Journal of Financial Economics, 3(1–2), 125–144.', '10.1016/0304-405X(76)90022-2', '', 'Modelo de difusão com saltos normais e fórmula fechada da put (levy.put_merton_fechada), usada na validação.') +
       ref('D. B. Madan, P. P. Carr e E. C. Chang (1998). <i>The Variance Gamma Process and Option Pricing</i>. European Finance Review, 2(1), 79–105.', '10.1023/A:1009703431535', '', 'Densidade do VG com K<sub>ν</sub> (calibração) e representação como diferença de dois processos Gama (Monte Carlo da página de cada ação).') +
