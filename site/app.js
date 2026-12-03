@@ -10,7 +10,7 @@
 (function () {
   'use strict';
 
-  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, pq: '', pmin: '0', pord: 'p10', plim: 100, ppreco: '1', ppos: '10000' };
+  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, pq: '', plim: 100 };
   var main = document.getElementById('conteudo');
   var DIAS = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'];
 
@@ -259,7 +259,7 @@
   };
 
   /* --- previsão (modelo de Lévy) ----------------------------------------- */
-  var PV = null, PVI = {};
+  var PV = null, PVI = {}, SC = null, SCI = {};
   var pp = function (x) { return Math.round(x * 100) + '%'; };
   var preco = function (x) { return new Intl.NumberFormat('pt-PT', x < 1 ? { maximumSignificantDigits: 3 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(x); };
   var corP = function (x) { return x >= 0.7 ? 'ok' : x >= 0.4 ? 'info' : ''; };
@@ -332,7 +332,7 @@
   };
   var cartaoPrevisao = function (x) {
     return '<section class="ps-card ps-mt"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Previsão: +' + Math.round(PV.alvo * 100) + '% em até ' + PV.horizonte + ' sessões</h2>' +
-      '<div class="ps-sp"><span class="ps-chip ' + corP(x.p[PV.horizonte - 1]) + '">' + pp(x.p[PV.horizonte - 1]) + ' em ' + PV.horizonte + ' sessões</span><span class="ps-chip">' + pp(x.p[4]) + ' em 5</span></div></div>' +
+      '<div class="ps-sp"><span class="ps-chip ' + corP(x.p[PV.horizonte - 1]) + '">' + pp(x.p[PV.horizonte - 1]) + ' em ' + PV.horizonte + ' sessões</span><span class="ps-chip">' + pp(x.p[4]) + ' em 5</span>' + (SCI[x.s] && SCI[x.s].score != null ? '<span class="ps-chip" title="' + e(tipScore(SCI[x.s])) + '">Score do modelo ' + pct(SCI[x.s].score, 1) + '</span>' : '') + '</div></div>' +
       '<div class="ps-grid2"><div class="ps-card-body">' + curva(x.p) + '<p class="ps-mut ps-small">Probabilidade de o máximo do dia chegar a ' + preco(x.alvo) + ' USD (fecho de ' + e(fmt(deStr(PV.data))) + ' + ' + Math.round(PV.alvo * 100) + '%) até cada sessão, pela média dos modelos de Lévy de Merton e Variance Gamma, calibrados nos últimos ' + PV.janela + ' dias.</p></div>' +
       '<div class="ps-card-body"><div class="ps-kpis k2">' +
         '<div class="ps-kpi"><span>Fecho</span><b>' + preco(x.fecho) + ' USD</b><small>alvo ' + preco(x.alvo) + ' USD</small></div>' +
@@ -400,45 +400,54 @@
     return s;
   };
 
+  /* score do modelo por ação (site/dados/score_previsao.json, scripts/score_previsao.py) */
+  var fmtN = function (v, c) { return v == null ? '—' : v.toFixed(c).replace('.', ','); };
+  var tipScore = function (o, sym) {
+    if (!o) return SC ? 'Sem score: ' + (SC.sem_score && SC.sem_score[sym] || 'não foi possível avaliar a ação') : 'O score ainda não foi calculado';
+    if (o.score == null) return o.n + ' previsões passadas: são precisas pelo menos ' + SC.min_testes;
+    return 'Erro-padrão ≈ ±' + fmtN(o.score_ep * 100, 1) + '%. Brier do modelo ' + fmtN(o.brier, 3) + ', da frequência histórica ' + fmtN(o.brier_freq, 3) +
+      '. Previsto ' + pp(o.p_media) + ' em média, real ' + pp(o.taxa_real) + '. AUC ' + fmtN(o.auc, 2) + '. ' + o.n + ' previsões de ' + fmt(deStr(o.desde)) + ' a ' + fmt(deStr(o.ate)) + '.';
+  };
   var linhasPrev = function () {
-    var q = U.pq.trim().toLowerCase(), min = +U.pmin / 100, pmin = +U.ppreco, k = PV.horizonte - 1;
-    var l = PV.acoes.filter(function (x) {
-      return x.p[k] >= min && x.fecho >= pmin && (!q || (x.s + ' ' + (x.nome || '') + ' ' + (x.ind || '')).toLowerCase().indexOf(q) >= 0);
-    });
-    var D = +U.ppos, tudo = function (x) { var ex = execucao(x, D); return !ex ? -2 : ex.grande ? -1 : ex.tudo; };
-    var ord = { p10: function (a, b) { return b.p[k] - a.p[k]; }, p5: function (a, b) { return b.p[4] - a.p[4]; },
-      tudo: function (a, b) { return tudo(b) - tudo(a); }, dv: function (a, b) { return (b.dv || 0) - (a.dv || 0); },
-      emp: function (a, b) { return b.emp - a.emp; }, vol: function (a, b) { return a.vol - b.vol; } }[U.pord];
-    l.sort(ord);
+    var q = U.pq.trim().toLowerCase(), k = PV.horizonte - 1;
+    var l = PV.acoes.filter(function (x) { return !q || (x.s + ' ' + (x.nome || '') + ' ' + (x.ind || '')).toLowerCase().indexOf(q) >= 0; });
+    var sc = function (x) { var o = SCI[x.s]; return o && o.score != null ? o.score : -Infinity; };
+    l.sort(function (a, b) { return sc(b) - sc(a) || b.p[k] - a.p[k]; });
     var total = l.length;
     if (!(window.TABELAS && TABELAS.precisaTodas('prev'))) l = l.slice(0, U.plim);   // com filtros do cabeçalho, todas as linhas
-    if (!total) return '<tr><td colspan="11" class="ps-vazio">Nenhuma ação com estes filtros.</td></tr>';
+    if (!total) return '<tr><td colspan="9" class="ps-vazio">Nenhuma ação com esta pesquisa.</td></tr>';
     return l.map(function (x) {
+      var o = SCI[x.s], s = o && o.score != null ? o.score : null;
       return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Ação"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a>' + (IDX_S[x.s] ? ' <span class="ps-chip rev" title="Também tem oportunidades sazonais">sazonal</span>' : '') + '</td>' +
         '<td data-l="Empresa">' + e(x.nome || x.s) + '</td><td data-l="Indústria">' + e(industriaDe(x.s, x.ind)) + '</td><td data-l="Mercado">' + e(mercadoDe(x.s)) + '</td>' +
-        '<td data-l="Fecho" class="dir"' + dn(x.fecho) + '>' + preco(x.fecho) + '</td><td data-l="Alvo +' + Math.round(PV.alvo * 100) + '%" class="dir"' + dn(x.alvo) + '>' + preco(x.alvo) + '</td>' +
-        '<td data-l="Até 5 sessões" class="dir"' + dn(x.p[4] * 100) + '>' + pp(x.p[4]) + '</td><td data-l="Até ' + PV.horizonte + ' sessões" class="dir"' + dn(x.p[k] * 100) + '><span class="ps-chip ' + corP(x.p[k]) + '">' + pp(x.p[k]) + '</span></td>' +
-        '<td data-l="Vender tudo (posição)" class="dir"' + (tudo(x) >= 0 ? dn(tudo(x) * 100) : '') + '>' + celExec(x, D) + '</td>' +
-        '<td data-l="Volume/dia" class="dir"' + dn(x.dv) + '>' + dolares(x.dv) + '</td><td data-l="Spread" class="dir"' + dn(x.spread == null ? null : x.spread * 100) + '>' + pctS(x.spread, 1) + '</td></tr>';
-    }).join('') + (total > l.length ? '<tr><td colspan="11" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisPrev">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
+        '<td data-l="Score" class="dir' + (s == null ? '' : s > 0 ? ' ps-pos' : ' ps-neg') + '"' + dn(s == null ? null : s * 100) + ' title="' + e(tipScore(o, x.s)) + '">' + (s == null ? '—' : pct(s, 1)) + '</td>' +
+        '<td data-l="Brier" class="dir"' + dn(o ? o.brier : null) + '>' + fmtN(o && o.brier, 3) + '</td>' +
+        '<td data-l="Previsões testadas" class="dir"' + dn(o ? o.n : null) + '>' + (o ? o.n : '—') + '</td>' +
+        '<td data-l="Prob. +' + Math.round(PV.alvo * 100) + '% hoje" class="dir"' + dn(x.p[k] * 100) + '>' + pp(x.p[k]) + '</td>' +
+        '<td data-l="Fecho" class="dir"' + dn(x.fecho) + '>' + preco(x.fecho) + '</td></tr>';
+    }).join('') + (total > l.length ? '<tr><td colspan="9" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisPrev">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
   };
 
   Paginas.previsao = function () {
     if (!PV) return '<div class="ps-pag"><div class="ps-card ps-vazio">A previsão ainda não está disponível.</div></div>';
-    var k = PV.horizonte - 1, ps = PV.acoes.map(function (x) { return x.p[k]; }), bt = PV.backtest;
-    var n50 = ps.filter(function (v) { return v >= 0.5; }).length, n80 = ps.filter(function (v) { return v >= 0.8; }).length;
-    var n80i = PV.acoes.filter(function (x) { return x.p[k] >= 0.8 && x.dv != null && x.dv < 1e6; }).length;
-    var liq = bt && bt.liquidez;
-    var mods = bt ? ['media', 'rn', 'vg', 'aic', 'bs', 'emp', 'const'].filter(function (c) { return bt.modelos[c]; }).map(function (c) { return [c, bt.modelos[c]]; }) : [];
-    var opMin = [0, 30, 50, 70, 80].map(function (v) { return '<option value="' + v + '"' + (String(v) === U.pmin ? ' selected' : '') + '>' + (v ? 'Pelo menos ' + v + '%' : 'Qualquer probabilidade') + '</option>'; }).join('');
-    var opOrd = [['p10', 'Maior prob. em ' + PV.horizonte + ' sessões'], ['tudo', 'Maior prob. de vender tudo'], ['p5', 'Maior prob. em 5 sessões'], ['dv', 'Maior volume diário'], ['vol', 'Menor volatilidade']]
-      .map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === U.pord ? ' selected' : '') + '>Ordenar: ' + x[1] + '</option>'; }).join('');
+    var a = Math.round(PV.alvo * 100), nsc = Object.keys(SCI).filter(function (s) { return SCI[s].score != null; }).length;
     return '<div class="ps-pag"><header class="ps-pag-head"><h1>Previsão</h1>' +
-      '<p>Probabilidade de cada ação chegar a +' + Math.round(PV.alvo * 100) + '% sobre o fecho de ' + e(fmt(deStr(PV.data))) + ' em até ' + PV.horizonte + ' sessões, com dois modelos de Lévy, Merton (difusão com saltos) e Variance Gamma (só saltos, de atividade infinita), dos trabalhos de Cruz, Grossinho, Ševčovič e Udeani, calibrados ação a ação. Mostra-se a média dos dois.</p></header>' +
-      '<div class="ps-kpis"><div class="ps-kpi"><span>Ações analisadas</span><b>' + num(PV.acoes.length) + '</b><small>com pelo menos ' + PV.janela + ' dias de cotações</small></div>' +
-        '<div class="ps-kpi"><span>Com 50% ou mais</span><b>' + num(n50) + '</b><small>em ' + PV.horizonte + ' sessões</small></div>' +
-        '<div class="ps-kpi"><span>Com 80% ou mais</span><b>' + num(n80) + '</b><small>em ' + PV.horizonte + ' sessões; ' + num(n80i) + ' negoceiam menos de 1 M USD por dia</small></div>' +
-        (bt ? '<div class="ps-kpi"><span>Acerto no backtest</span><b>' + pp(bt.taxa_real) + '</b><small>real, contra ' + pp((bt.modelos.media || bt.modelos.rn).media) + ' previsto</small></div>' : '') + '</div>' +
+      '<p>As ' + num(PV.acoes.length) + ' ações com previsão, ordenadas pelo score do modelo: quanto melhor o modelo previu a ação no passado, mais acima fica. Clique numa linha para abrir a ação.</p>' +
+      (SC ? '<details class="ps-det"><summary>Como se calcula o score</summary><p class="ps-small ps-mut"><b>Score</b> = 1 − Brier do modelo ÷ Brier da frequência histórica, em previsões passadas a cada ' + SC.passo + ' sessões nos últimos ' + String(SC.anos).replace('.', ',') + ' anos, cada uma só com os ' + SC.janela + ' dias anteriores. ' +
+          'Cada previsão é a probabilidade de chegar a +' + a + '% em até ' + SC.horizonte + ' sessões, e o Brier é a média de (probabilidade − resultado)², com resultado 1 ou 0. A frequência histórica é a fração das janelas de ' + SC.horizonte + ' sessões do ano anterior em que a ação tocou +' + a + '%. ' +
+          'Positivo: o modelo previu melhor do que essa frequência; negativo: pior. ' + num(nsc) + ' ações têm score (são precisas ' + SC.min_testes + ' previsões); o rato sobre o score mostra o erro-padrão e os outros números. Cálculo de ' + e(fmt(deStr(SC.gerado))) + '.</p></details>'
+        : '<p class="ps-small ps-mut">O score ainda não foi calculado. Até lá, a tabela ordena pela probabilidade de hoje.</p>') +
+      '</header>' +
+      '<section class="ps-card"><div class="ps-filtros"><input class="ps-in" id="ps-pq" type="search" placeholder="Pesquisar ação, empresa ou indústria" aria-label="Pesquisar" data-f="pq" value="' + e(U.pq) + '"></div>' +
+      '<div class="ps-tw"><table class="ps-t" data-tab="prev" data-parcial><thead><tr><th>Ação</th><th>Empresa</th><th>Indústria</th><th>Mercado</th><th class="dir" title="1 − Brier do modelo ÷ Brier da frequência histórica">Score</th><th class="dir" title="Média de (probabilidade − resultado)² nas previsões passadas. Menor é melhor">Brier</th><th class="dir">Previsões testadas</th><th class="dir" title="Probabilidade de chegar a +' + a + '% em até ' + PV.horizonte + ' sessões, a partir do fecho de ' + e(fmt(deStr(PV.data))) + '">Prob. +' + a + '% hoje</th><th class="dir">Fecho</th></tr></thead>' +
+      '<tbody data-corpo-prev>' + linhasPrev() + '</tbody></table></div></section></div>';
+  };
+
+  /* backtest agregado da previsão (estava na página Previsão; passou para o Método a 03/12/2026) */
+  var analisePrevisao = function () {
+    var bt = PV.backtest, liq = bt && bt.liquidez;
+    var mods = bt ? ['media', 'rn', 'vg', 'aic', 'bs', 'emp', 'const'].filter(function (c) { return bt.modelos[c]; }).map(function (c) { return [c, bt.modelos[c]]; }) : [];
+    return ''.concat(
       (bt ? '<section class="ps-card ps-mt"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Fiabilidade do modelo</h2><span class="ps-mut ps-small">' + num(bt.amostras) + ' previsões passadas de ' + num(bt.acoes) + ' ações, 2011–2026</span></div>' +
         '<div class="ps-grid2"><div class="ps-card-body">' + calibracao(bt.calibracao) + '<p class="ps-mut ps-small">Cada ponto junta 10% das previsões: quanto mais perto da diagonal, mais a probabilidade prevista bate com o que aconteceu.</p></div>' +
         '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Modelo</th><th class="dir">Brier</th><th class="dir">Média prevista</th></tr></thead><tbody>' +
@@ -454,14 +463,8 @@
         liq.perfil.map(function (x, i) { return '<tr><td data-l="Decil">' + (i + 1) + 'º</td><td data-l="Prob." class="dir">' + pp(x.previsto) + '</td><td data-l="Volume mediano" class="dir">' + dolares(x.volume_mediano) + '</td><td data-l="&lt; 1 M USD/dia" class="dir">' + pp(x['ilíquidas']) + '</td><td data-l="Spread" class="dir">' + pctS(x.spread, 1) + '</td></tr>'; }).join('') +
         '</tbody></table></div><div class="ps-tw"><table class="ps-t"><thead><tr><th>Posição</th><th class="dir">Vender tudo (prev. / real)</th><th class="dir">Retorno sem custos</th><th class="dir">Com impacto e spread</th></tr></thead><tbody>' +
         liq.posicoes.map(function (x) { return '<tr><td data-l="Posição">' + dolares(x.posicao) + '</td><td data-l="Vender tudo" class="dir">' + pp(x.p_tudo_prev) + ' / ' + pp(x.p_tudo_real) + '</td><td data-l="Retorno sem custos" class="dir">' + pct(x.ret_sem_custos, 2) + '</td><td data-l="Com impacto e spread" class="dir">' + pct(x.ret_com_custos, 2) + '</td></tr>'; }).join('') +
-        '</tbody></table><p class="ps-mut ps-small" style="padding:8px 4px 0">Retorno médio por operação no backtest, com a estratégia compra no fecho e vende a +' + Math.round(PV.alvo * 100) + '% ou ao fim de ' + PV.horizonte + ' sessões. Só entram as posições com impacto estimado abaixo de ' + Math.round(PV.alvo * 100) + '%.</p></div></div></section>' : '') +
-      '<section class="ps-card ps-mt"><div class="ps-filtros"><input class="ps-in" id="ps-pq" type="search" placeholder="Pesquisar ação, empresa ou indústria" aria-label="Pesquisar" data-f="pq" value="' + e(U.pq) + '">' +
-      '<select class="ps-sel" id="ps-ppreco" data-f="ppreco" aria-label="Preço mínimo">' + [['0', 'Qualquer preço'], ['1', 'Preço ≥ 1 USD'], ['5', 'Preço ≥ 5 USD'], ['20', 'Preço ≥ 20 USD']].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === U.ppreco ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>' +
-      '<select class="ps-sel" id="ps-ppos" data-f="ppos" aria-label="Tamanho da posição">' + [['0', 'Sem impacto'], ['1000', 'Posição de 1 000 USD'], ['10000', 'Posição de 10 000 USD'], ['50000', 'Posição de 50 000 USD'], ['100000', 'Posição de 100 000 USD']].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === U.ppos ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>' +
-      '<select class="ps-sel" id="ps-pmin" data-f="pmin" aria-label="Probabilidade mínima">' + opMin + '</select><select class="ps-sel" id="ps-pord" data-f="pord" aria-label="Ordenar">' + opOrd + '</select></div>' +
-      '<div class="ps-tw"><table class="ps-t ps-t-larga" data-tab="prev" data-parcial><thead><tr><th>Ação</th><th>Empresa</th><th>Indústria</th><th>Mercado</th><th class="dir">Fecho</th><th class="dir">Alvo +' + Math.round(PV.alvo * 100) + '%</th><th class="dir">Até 5 sessões</th><th class="dir">Até ' + PV.horizonte + ' sessões</th><th class="dir" title="Probabilidade de vender a posição toda a +' + Math.round(PV.alvo * 100) + '% sobre o preço médio de compra, com o impacto da própria ordem">Vender tudo</th><th class="dir">Volume/dia</th><th class="dir">Spread</th></tr></thead>' +
-      '<tbody data-corpo-prev>' + linhasPrev() + '</tbody></table></div></section>' +
-      '<div class="ps-aviso ps-mt">A probabilidade vem sobretudo da volatilidade e dos saltos de cada ação: o modelo diz quão provável é um toque em +' + Math.round(PV.alvo * 100) + '%, não para onde a ação vai. As mais prováveis são, em geral, as mais arriscadas, e podem tocar também −' + Math.round(PV.alvo * 100) + '% ou mais.</div></div>';
+        '</tbody></table><p class="ps-mut ps-small" style="padding:8px 4px 0">Retorno médio por operação no backtest, com a estratégia compra no fecho e vende a +' + Math.round(PV.alvo * 100) + '% ou ao fim de ' + PV.horizonte + ' sessões. Só entram as posições com impacto estimado abaixo de ' + Math.round(PV.alvo * 100) + '%.</p></div></div></section>' : '')
+    );
   };
 
   Paginas.metodo = function () {
@@ -502,7 +505,7 @@
       '<li>Como um feriado no dia de entrada conta como falha, as semanas com feriados (Natal, Ano Novo, Páscoa) praticamente não aparecem; a semana 52, que dominava antes desta regra, saiu toda.</li>' +
       '<li>A análise sazonal não entra com custos nem com spread; na Previsão estimam-se o spread e o impacto da própria ordem.</li>' +
       '<li>Antes de usar, convém um teste fora da amostra: escolher com 2010–2020 e ver se continuam a acertar em 2021–2026.</li></ul>' +
-      '</div></section></div>';
+      '</div></section>' + (PV ? analisePrevisao() : '') + '</div>';
   };
 
   var ICONES = {
@@ -1347,7 +1350,7 @@
       return;
     }
     U[f] = v;
-    if (f === 'pq' || f === 'pmin' || f === 'pord' || f === 'ppreco' || f === 'ppos') { U.plim = 100; var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); return; }
+    if (f === 'pq') { U.plim = 100; var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); return; }
     var c = main.querySelector('[data-corpo]'); if (c) c.innerHTML = linhasOps();
     redesenharTl();
   });
@@ -1383,8 +1386,9 @@
     if (D) { render(); return; }
     main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio">A carregar…</div></div>';
     var ler = function (u) { return fetch(u, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); };
-    Promise.all([ler('site/dados/oportunidades.json'), ler('site/dados/previsao.json').catch(function () { return null; })]).then(function (res) {
-      D = res[0]; PV = res[1];
+    Promise.all([ler('site/dados/oportunidades.json'), ler('site/dados/previsao.json').catch(function () { return null; }), ler('site/dados/score_previsao.json').catch(function () { return null; })]).then(function (res) {
+      D = res[0]; PV = res[1]; SC = res[2] && res[2].acoes && Object.keys(res[2].acoes).length ? res[2] : null;   // o ficheiro vazio quer dizer que ainda não correu
+      if (SC) Object.keys(SC.acoes).forEach(function (s) { var o = {}; SC.campos.forEach(function (c, i) { o[c] = SC.acoes[s][i]; }); SCI[s] = o; });
       D.oportunidades.forEach(function (o) { (IDX[o.w + '-' + o.d] = IDX[o.w + '-' + o.d] || []).push(o); IDX_S[o.s] = true; });
       Object.keys(IDX).forEach(function (k) { IDX[k].sort(function (a, b) { return b.anos - a.anos || b.gmin - a.gmin; }); });
       if (PV) PV.acoes.forEach(function (x) { PVI[x.s] = x; });
