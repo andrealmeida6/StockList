@@ -31,6 +31,12 @@ Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volum
 - **Carga completa feita** (01/12/2026, ~32 min no GitHub Actions):
   - 5 569 de 5 570 ações OK; a única sem dados foi `GTER-A`, que dá 404 no Yahoo;
   - 14,8 milhões de linhas, de 04/01/2010 a 01/12/2026.
+- **Verificação dos dados (03/12/2026):**
+  - **Novembro completo:** os 20 dias de bolsa estão todos (26/11 é Thanksgiving). 5 535 ações têm os 20 dias, e 16 que começaram a cotar em novembro estão completas desde o primeiro dia. Numa amostra de 30 ações, os 600 fechos de novembro são iguais aos do Yahoo à data da verificação, sem diferença nenhuma.
+  - **01/12 está incompleto:** a carga correu das 17:37 às 18:10 UTC (12:37–13:10 em Nova Iorque), com a bolsa aberta. A linha de 01/12 é um preço a meio da sessão (por exemplo, SMXT 7,06 contra o fecho de 8,02) e só tem 5 345 ações. O workflow, quando ativo, corre às 22:30 UTC, depois do fecho.
+  - **Lacunas reais (o Yahoo tem os dias, a carga não os trouxe):** RMTX, VESI e YFOR só têm a linha de 01/12 em todo o histórico; QSPC (cotada desde 24/11) não tem os 4 dias de novembro; VABK faltam 20/11 a 30/11 (6 dias); SGRX faltam 11, 12 e 16/11; KALA e TGL falta 16/11. São 75 dias-ação, 0,07% de novembro.
+  - **Não são lacunas:** em AIRI, COSM, DFSC, EMBJ, GNS, JZ, MKDW, NCT, CASK e TOPS os dias em falta também não existem no Yahoo (negociação suspensa).
+  - **Correção:** uma carga completa refaz o histórico de todas as ações e corrige tudo. Precisa do workflow em `.github/workflows/` e dos secrets `SUPABASE_DB_URL` e `SUPABASE_SECRET_KEY` no StockList. O Codespace tem `SUPABASE_DB_URL`, mas não `SUPABASE_SECRET_KEY`.
 - **Espaço depois da carga:**
 
   | Onde | Uso | Limite |
