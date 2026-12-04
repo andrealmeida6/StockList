@@ -248,3 +248,44 @@ python scripts/validar_levy_ref.py dados ref.json KO AAPL TSLA && node scripts/v
 ```
 
 As sementes são fixas (11 no Merton e 13 no VG), e `ORIGEM` fixa a data de origem. Por isso os números repetem-se, desde que os 251 fechos até essa data não mudem. O `res.json` guarda os fechos usados (`fechos`), e o `verificar_js.js` calibra o JS nesses mesmos fechos.
+
+## 7. Indicadores de previsão fora da amostra (04/12/2026)
+
+O André pediu os indicadores habituais em econometria aplicada (MAPE e outros), na Análise empírica e na tabela da Previsão. Calculam-se no mesmo backtest do score, em `scripts/score_previsao.py`: origens a cada 10 sessões nos últimos 5 anos (≈ 127 por ação), cada uma calibrada só com os 250 retornos até à origem, horizonte H = 10 sessões, média de Merton e VG em medida neutra ao risco, como no site.
+
+### Definições
+
+Em cada origem t, y<sub>t</sub> = ln(S<sub>t+H</sub>/S<sub>t</sub>), e F é a distribuição prevista de y<sub>t</sub>: a mistura (F<sub>Merton</sub> + F<sub>VG</sub>)/2. As duas são misturas de normais (Poisson no Merton, nós da Gama no VG, como em `distMerton` e `distVG` de `site/levy.js`), por isso F também é.
+
+| Indicador | Definição | Referência |
+| --- | --- | --- |
+| Previsão pontual | Ŝ<sub>t</sub> = S<sub>t</sub> e<sup>F⁻¹(0,5)</sup> (a mediana, a linha do gráfico) | passeio aleatório Ŝ<sub>t</sub> = S<sub>t</sub> |
+| MAPE | média de \|S<sub>t+H</sub> − Ŝ<sub>t</sub>\| / S<sub>t+H</sub> | o mesmo para o passeio aleatório |
+| RMSE | √ média de ((S<sub>t+H</sub> − Ŝ<sub>t</sub>)/S<sub>t</sub>)² | |
+| U de Theil (U2) | √(Σ((S<sub>t+H</sub> − Ŝ<sub>t</sub>)/S<sub>t</sub>)² / Σ((S<sub>t+H</sub> − S<sub>t</sub>)/S<sub>t</sub>)²) | 1 = passeio aleatório (Theil, 1966) |
+| Cobertura 50% e 90% | fração de y<sub>t</sub> nos intervalos centrais de F | teste de Kupiec (1995), LR ~ χ²(1) |
+| CRPS | ∫(F(x) − 1{x ≥ y<sub>t</sub>})² dx, em fórmula fechada para misturas de normais (Grimit et al., 2006) | normal N(−σ̂²H/2, σ̂²H), σ̂ dos mesmos 250 retornos (Black–Scholes neutro ao risco); skill = 1 − CRPS/CRPS<sub>normal</sub> |
+| Diebold–Mariano | média(d)/(dp(d)/√n), d<sub>t</sub> = CRPS<sub>t</sub> − CRPS<sub>normal,t</sub> | sem correção HAC: com origens a cada 10 sessões e H = 10 as janelas não se sobrepõem (Diebold e Mariano, 1995) |
+| Brier, skill e AUC | os do score (secção 1) | frequência histórica da ação |
+
+### Verificação
+
+- **CRPS da mistura:** a fórmula fechada coincide com ∫(F − 1)² dx por quadratura adaptativa a ≤ 2 × 10<sup>−15</sup>, numa mistura de 173 componentes (Merton e VG com κ = 1,2) e em quatro valores de y. O mesmo para a normal.
+- **JS contra Python:** o `levy.js` (`crpsMistura`, `crpsNormal`, `kupiec`, `indicadores`) dá os mesmos valores que o `score_previsao.py` a ≤ 10<sup>−15</sup> no CRPS e exatamente no teste de Kupiec.
+- **Avaliação no browser contra o Python:** no KO, as 25 origens mais recentes (01/12/2025 a 13/11/2026) avaliadas no browser, com a calibração do JS, coincidem com o Python nas mesmas datas em todos os indicadores, nas casas mostradas: MAPE 2,96% (passeio aleatório 2,95%), RMSE 3,88%, U = 1,014, cobertura 48% e 88% (Kupiec p = 0,84 e 0,75), CRPS 0,0210 contra 0,0210, DM = 0,50.
+
+### Piloto (4 ações, 127 origens de 05/11/2021 a 13/11/2026)
+
+| Ação | MAPE | MAPE passeio aleatório | U de Theil | Cobertura 50% | Cobertura 90% | Skill CRPS | DM | Skill Brier |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| KO | 2,53% | 2,53% | 1,005 | 51% | 87% | +0,07% | −0,42 | −2,5% |
+| AAPL | 3,84% | 3,83% | 1,004 | 50% | 92% | +0,72% | −4,09 | +1,4% |
+| NVDA | 7,64% | 7,57% | 1,015 | 54% | 91% | −0,01% | +0,03 | −5,6% |
+| TSLA | 8,89% | 8,92% | 1,005 | 50% | 90% | +0,18% | −1,67 | +2,9% |
+
+### Leitura
+
+1. **A previsão pontual é, por construção, o passeio aleatório.** Em medida neutra ao risco, E[S<sub>t+H</sub>] = S<sub>t</sub>, e a mediana fica ligeiramente abaixo (≈ −σ²H/2 mais o efeito da assimetria). Por isso o MAPE coincide com o do passeio aleatório e o U de Theil fica em 1,00–1,02. Um U ligeiramente acima de 1 é o custo dessa pequena deriva negativa da mediana. Não é um defeito do modelo, é a hipótese de mercado eficiente: o MAPE e o U não medem o que o modelo acrescenta, e não servem para comparar ações (o MAPE é sobretudo a volatilidade da ação).
+2. **Os intervalos estão bem calibrados:** coberturas de 50–54% e 87–92%, e o teste de Kupiec não rejeita a cobertura nominal em nenhuma das quatro ações.
+3. **Contra a normal, o ganho na distribuição é pequeno mas pode ser significativo:** skill CRPS entre −0,01% e +0,7%. No AAPL o teste de Diebold–Mariano rejeita a igualdade (DM = −4,1): o modelo de Lévy é sistematicamente, embora pouco, melhor do que Black–Scholes. Nas outras três ações a diferença não é significativa a 5%. É o esperado a 10 sessões: pela soma de 10 retornos, a distribuição já se aproxima da normal, e o ganho das caudas e dos saltos dilui-se.
+4. **O número que o site publica é a probabilidade de +5%,** avaliada pelo Brier. Por isso a tabela da Previsão ordena pelo skill Brier, e os outros indicadores ficam como colunas que também ordenam.

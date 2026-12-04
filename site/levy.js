@@ -294,6 +294,7 @@
       F: function (x) { var s = 0; for (var i = 0; i < pw.length; i++) s += pw[i] * Phi((x - mu[i]) / sd[i]); return s; },
       media: (w + p.lam * p.m) * k, dp: Math.sqrt((p.sigma * p.sigma + p.lam * (p.m * p.m + p.delta * p.delta)) * k),
       termos: pw.length, massa: massa,
+      comp: { w: pw.map(function (v) { return v / massa; }), mu: mu, sd: sd },   // mistura de normais (para o CRPS)
       // E[e^{X_k}] em fórmula fechada (= 1 em medida neutra ao risco)
       eExp: Math.exp(k * (w + p.sigma * p.sigma / 2 + p.lam * (Math.exp(p.m + p.delta * p.delta / 2) - 1)))
     };
@@ -318,8 +319,53 @@
       F: function (x) { var s = 0; for (var i = 0; i < w.length; i++) s += w[i] * Phi((x - mu[i]) / sd[i]); return s; },
       media: (c + q.theta) * k, dp: Math.sqrt((q.sigma * q.sigma + q.theta * q.theta * q.kappa) * k),
       nos: w.length, passo: h, massa: massa, eExp: eExp / massa,
+      comp: { w: w, mu: mu, sd: sd },
       eExpFechada: Math.exp(c * k) * Math.pow(1 - q.theta * q.kappa - q.sigma * q.sigma * q.kappa / 2, -k / q.kappa)
     };
+  }
+
+  /* CRPS(F, y) = ∫ (F(x) − 1{x ≥ y})² dx (Gneiting e Raftery, 2007). Para uma mistura de normais há fórmula fechada
+     (Grimit et al., 2006): Σ w_i A(y − μ_i, σ_i) − ½ Σ_i Σ_j w_i w_j A(μ_i − μ_j, √(σ_i² + σ_j²)), com
+     A(m, s) = E|N(m, s²)| = m (2Φ(m/s) − 1) + 2 s φ(m/s). Igual a crps_mistura() em scripts/score_previsao.py. */
+  function absNormal(m, s) { var z = m / s; return m * (2 * Phi(z) - 1) + 2 * s * Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI); }
+  function juntarComp(a, b) {   // mistura com peso 1/2 de cada uma (o modelo "média" do site)
+    return { w: a.w.map(function (v) { return v / 2; }).concat(b.w.map(function (v) { return v / 2; })), mu: a.mu.concat(b.mu), sd: a.sd.concat(b.sd) };
+  }
+  function crpsMistura(c, y) {
+    var n = c.w.length, t1 = 0, t2 = 0, i, j;
+    for (i = 0; i < n; i++) {
+      t1 += c.w[i] * absNormal(y - c.mu[i], c.sd[i]);
+      for (j = i + 1; j < n; j++) t2 += c.w[i] * c.w[j] * absNormal(c.mu[i] - c.mu[j], Math.sqrt(c.sd[i] * c.sd[i] + c.sd[j] * c.sd[j]));
+      t2 += c.w[i] * c.w[i] * c.sd[i] / Math.sqrt(Math.PI);   // diagonal: ½ w_i² A(0, σ_i√2) = w_i² σ_i/√π
+    }
+    return t1 - t2;   // t2 = ½ ΣΣ: os pares i < j uma vez e a diagonal com metade
+  }
+  // CRPS da normal N(m, s²) em y: s [z(2Φ(z) − 1) + 2φ(z) − 1/√π]
+  function crpsNormal(m, s, y) { return absNormal(y - m, s) - s / Math.sqrt(Math.PI); }
+
+  /* Indicadores de previsão em várias origens, iguais a indicadores() de scripts/score_previsao.py.
+     pts: [{s0, s1, q: quantis de ln(S1/S0) em 5, 25, 50, 75 e 95%, y = ln(S1/S0), crps, crpsN}].
+     Previsão pontual Ŝ = S0 e^{q50} (a mediana); passeio aleatório Ŝ = S0. */
+  function kupiec(x, n, alfa) {   // valor-p do teste de Kupiec (1995): LR ~ χ²(1), P(χ²₁ > LR) = erfc(√(LR/2))
+    if (!n) return null;
+    var ah = x / n, ll0 = (n - x) * Math.log(1 - alfa) + x * Math.log(alfa);
+    var ll1 = (x < n ? (n - x) * Math.log(1 - ah) : 0) + (x > 0 ? x * Math.log(ah) : 0);
+    return erfc(Math.sqrt(Math.max(-2 * (ll0 - ll1), 0) / 2));
+  }
+  function indicadores(pts) {
+    var n = pts.length, sA = 0, sR = 0, e2 = 0, r2 = 0, d50 = 0, d90 = 0, cr = 0, cn = 0, ds = [];
+    if (!n) return null;
+    pts.forEach(function (o) {
+      var prev = o.s0 * Math.exp(o.q[2]), em = (o.s1 - prev) / o.s0, er = (o.s1 - o.s0) / o.s0;
+      sA += Math.abs(o.s1 - prev) / o.s1; sR += Math.abs(o.s1 - o.s0) / o.s1; e2 += em * em; r2 += er * er;
+      if (o.y >= o.q[1] && o.y <= o.q[3]) d50++;
+      if (o.y >= o.q[0] && o.y <= o.q[4]) d90++;
+      cr += o.crps; cn += o.crpsN; ds.push(o.crps - o.crpsN);
+    });
+    var md = (cr - cn) / n, sd = n > 1 ? Math.sqrt(ds.reduce(function (s, v) { return s + (v - md) * (v - md); }, 0) / (n - 1)) : 0;
+    return { n: n, mape: sA / n, mape_rw: sR / n, rmse: Math.sqrt(e2 / n), theil_u: r2 > 0 ? Math.sqrt(e2 / r2) : null,
+      cob50: d50 / n, cob90: d90 / n, kupiec50: kupiec(n - d50, n, 0.5), kupiec90: kupiec(n - d90, n, 0.1),
+      crps: cr / n, crps_normal: cn / n, crps_skill: cn > 0 ? 1 - cr / cn : null, dm: sd > 0 ? md / (sd / Math.sqrt(n)) : null };
   }
 
   // Quantil por bisseção: F(x) = p, em [média − 40 dp, média + 40 dp], até |intervalo| < 1e-12.
@@ -599,6 +645,15 @@
       var r = retornos(d.fechos);
       return { r: r, resumo: resumo(r), merton: calibrarMerton(r), vg: calibrarVG(r) };
     }
+    if (tipo === 'avaliar') {
+      // uma origem do backtest da análise empírica: calibra nos 250 retornos até t e avalia a distribuição de
+      // ln(S_{t+H}/S_t) da média de Merton e VG (medida neutra ao risco) no valor real d.y
+      var rr = retornos(d.fechos), rs = resumo(rr), pa = calibrarMerton(rr), qa = calibrarVG(rr);
+      var Ma = distMerton(pa, derivaMerton(pa, 'rn'), d.H), Va = distVG(qa, derivaVG(qa, 'rn'), d.H), ca = juntarComp(Ma.comp, Va.comp);
+      var Fa = function (x) { return 0.5 * (Ma.F(x) + Va.F(x)); }, cA = 0.5 * (Ma.media + Va.media), sA = Math.max(Ma.dp, Va.dp) + Math.abs(Ma.media - Va.media);
+      var sg = rs.dp * Math.sqrt(d.H);
+      return { q: d.probs.map(function (pr) { return quantil(Fa, pr, cA, sA); }), pit: Fa(d.y), crps: crpsMistura(ca, d.y), crpsN: crpsNormal(-sg * sg / 2, sg, d.y) };
+    }
     wM = derivaMerton(p, d.modo); wV = derivaVG(q, d.modo);
     if (tipo === 'prever') {
       var dias = [];
@@ -609,9 +664,9 @@
         var qs = function (F, c, s) { return d.probs.map(function (pr) { return quantil(F, pr, c, s); }); };
         dias.push({
           k: k,
-          merton: { q: qs(DM.F, DM.media, DM.dp), media: DM.media, dp: DM.dp, eExp: DM.eExp, termos: DM.termos, massa: DM.massa, pit: xr == null ? null : DM.F(xr) },
-          vg: { q: qs(DV.F, DV.media, DV.dp), media: DV.media, dp: DV.dp, eExp: DV.eExp, eExpFechada: DV.eExpFechada, nos: DV.nos, passo: DV.passo, massa: DV.massa, pit: xr == null ? null : DV.F(xr) },
-          media: { q: qs(FX, cX, sX), media: cX, eExp: 0.5 * (DM.eExp + DV.eExpFechada), pit: xr == null ? null : FX(xr) }
+          merton: { crps: xr == null ? null : crpsMistura(DM.comp, xr), q: qs(DM.F, DM.media, DM.dp), media: DM.media, dp: DM.dp, eExp: DM.eExp, termos: DM.termos, massa: DM.massa, pit: xr == null ? null : DM.F(xr) },
+          vg: { crps: xr == null ? null : crpsMistura(DV.comp, xr), q: qs(DV.F, DV.media, DV.dp), media: DV.media, dp: DV.dp, eExp: DV.eExp, eExpFechada: DV.eExpFechada, nos: DV.nos, passo: DV.passo, massa: DV.massa, pit: xr == null ? null : DV.F(xr) },
+          media: { q: qs(FX, cX, sX), media: cX, eExp: 0.5 * (DM.eExp + DV.eExpFechada), pit: xr == null ? null : FX(xr), crps: xr == null ? null : crpsMistura(juntarComp(DM.comp, DV.comp), xr) }
         });
       }
       return { wM: wM, wV: wV, dias: dias };
@@ -637,7 +692,7 @@
     lgamma: lgamma, erfc: erfc, Phi: Phi, logBesselK: logBesselK, mediana: mediana, retornos: retornos, resumo: resumo,
     nelderMead: nelderMead, MERTON: MERTON, VG: VG, nllMerton: nllMerton, nllVG: nllVG, logdensVG: logdensVG,
     calibrarMerton: calibrarMerton, calibrarVG: calibrarVG, derivaMerton: derivaMerton, derivaVG: derivaVG,
-    distMerton: distMerton, distVG: distVG, quantil: quantil, pideMerton: pideMerton, pideVG: pideVG, grelhaVG: grelhaVG, pesosVG: pesosVG,
+    distMerton: distMerton, distVG: distVG, quantil: quantil, crpsMistura: crpsMistura, crpsNormal: crpsNormal, indicadores: indicadores, kupiec: kupiec, juntarComp: juntarComp, pideMerton: pideMerton, pideVG: pideVG, grelhaVG: grelhaVG, pesosVG: pesosVG,
     curvaToque: curvaToque, interp: interp, gerador: gerador, mcMerton: mcMerton, mcVG: mcVG, tarefa: tarefa
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Levy;
