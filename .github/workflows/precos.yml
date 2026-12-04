@@ -3,6 +3,9 @@
 # bucket stocklist e dados pequenos no schema stocklist. Não mexe em mais nada do Supabase.
 # Travões: não grava se a base de dados passar dos 450 MB ou o schema stocklist dos 50 MB (o limite do plano
 # gratuito é 500 MB), nem se o Storage passar dos 900 MB. Uma carga completa demora ~33 min (01/12/2026).
+# Ativo desde 04/12/2026 (antes estava em ci/workflows/, que o GitHub não lê). Precisa dos secrets SUPABASE_DB_URL e
+# SUPABASE_SECRET_KEY em Settings -> Secrets and variables -> Actions. O agendamento só corre depois do fecho (22:30 UTC);
+# a pedido, com modo completo, só depois das 21:00 UTC (a carga a meio da sessão grava uma linha do dia incompleta).
 name: StockList (preços diários)
 on:
   schedule:

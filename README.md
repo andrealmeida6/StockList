@@ -9,7 +9,7 @@ Lista das ações ativas nas bolsas dos EUA e histórico diário dos preços des
 | [AllSTK.xlsx](AllSTK.xlsx) | 5 570 ações ativas (Symbol, Company Name, Industry, Market Cap, Exchange), atualizado a 01/12/2026 |
 | [scripts/precos.py](scripts/precos.py) | Descarrega o histórico do Yahoo Finance e grava no Supabase |
 | [scripts/atualizar_allstk.py](scripts/atualizar_allstk.py) | Atualiza o `AllSTK.xlsx` (stockanalysis.com + diretório oficial do Nasdaq) |
-| [ci/workflows/precos.yml](ci/workflows/precos.yml) | Workflow do `precos.py` (dias úteis às 22:30 UTC e a pedido). Só corre depois de passar para `.github/workflows/` |
+| [.github/workflows/precos.yml](.github/workflows/precos.yml) | Workflow do `precos.py`: carga diária nos dias úteis às 22:30 UTC e a pedido (precisa dos secrets `SUPABASE_DB_URL` e `SUPABASE_SECRET_KEY`) |
 | [scripts/baixar_anos.py](scripts/baixar_anos.py) | Descarrega os Parquet anuais do Storage para as análises |
 | [scripts/semanas_5pct.py](scripts/semanas_5pct.py) | Oportunidades sazonais: +5% em menos de 5 dias na mesma semana do ano, em todos os anos do histórico, com os valores de entrada e de saída |
 | [scripts/previsao_5pct.py](scripts/previsao_5pct.py) | Probabilidade de +5% em até 10 sessões (modelos de Lévy), backtest e liquidez |

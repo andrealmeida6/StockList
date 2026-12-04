@@ -5,8 +5,8 @@
 # (Actions -> "Previsão, backtest e score" -> Run workflow).
 #   previsao: descarrega os anos, refaz o backtest (≈ 1 h 30 a 2 h em 4 núcleos) e a previsão de hoje (≈ 20 min);
 #   parte:    20 partes do score em paralelo (≈ 2 h cada, em 4 núcleos; ≈ 0,9 s de CPU por previsão, 04/12/2026);
-#   juntar:   junta o score, faz um commit no main com os três ficheiros e pede um build do Pages.
-# Para ativar: mover este ficheiro para .github/workflows/score.yml (o GitHub só corre o que está aí).
+#   juntar:   instala o Python e as dependências, junta o score, faz um commit no main com os três ficheiros e pede
+#             um build do Pages (sem o Python, a execução de 04/12/2026 falhou aqui com "No module named 'numpy'").
 name: Previsão, backtest e score
 
 on:
@@ -74,6 +74,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
       - uses: actions/download-artifact@v4
         with:
           pattern: parte-*
