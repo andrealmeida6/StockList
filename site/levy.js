@@ -122,12 +122,19 @@
     }
     var fv = simp.map(function (x) { aval++; return f(x); });
     var comb = function (a, b, t) { return proj(a.map(function (v, k) { return v + t * (b[k] - v); })); };
+    var fRef = Infinity;
     for (it = 0; it < maxIter; it++) {
       var ord = fv.map(function (v, k) { return k; }).sort(function (a, b) { return fv[a] - fv[b]; });
       simp = ord.map(function (k) { return simp[k]; }); fv = ord.map(function (k) { return fv[k]; });
+      // Estagnação: em 300 iterações o melhor valor não desceu 1e−8 relativo (num pico da cúspide do VG o simplex
+      // anda ao nível do ulp de c e os valores nunca convergem no critério de baixo).
+      if (it % 300 === 0) { if (fRef - fv[0] < 1e-8 * (1 + Math.abs(fv[0]))) break; fRef = fv[0]; }
       var tam = 0;
       for (i = 1; i <= n; i++) for (j = 0; j < n; j++) tam = Math.max(tam, Math.abs(simp[i][j] - simp[0][j]));
       if (fv[n] - fv[0] < 1e-10 * (1 + Math.abs(fv[0])) && tam < 1e-7) break;
+      // Simplex colapsado: num pico da cúspide do VG (c igual a um retorno observado, κ > 1) ln L muda ~1e−6 a cada
+      // ulp de c, por isso o critério dos valores nunca se cumpria e gastava todas as iterações.
+      if (tam < 1e-10) break;
       var c = new Array(n).fill(0);
       for (i = 0; i < n; i++) for (j = 0; j < n; j++) c[j] += simp[i][j] / n;
       var xr = comb(c, simp[n], -alfa), fr = f(xr); aval++;
@@ -152,11 +159,19 @@
     for (k = 0; k < 8; k++) {
       var s = nelderMead(f, r.x, passo.map(function (p) { return p * (k ? 0.1 : 1); }), lo, hi, 4000);
       iter += s.iter; aval += s.aval;
-      var melhorou = s.f < r.f - 1e-10;
+      var melhorou = s.f < r.f - 1e-8 * (1 + Math.abs(r.f));   // reinicia só se ganhou mais do que 1e−8 relativo (num pico da cúspide do VG ganhava sempre um pouco)
       if (s.f < r.f) r = s;
       if (!melhorou) break;
     }
     return { x: r.x, f: r.f, iter: iter, aval: aval, reinicios: k + 1 };
+  }
+  // Polimento final nos parâmetros naturais, com limites de caixa (como o _polir do levy.py): na
+  // parametrização transformada o passo efetivo anula-se perto dos limites (λ → 0,5, κ → 0,02 ou 1,5) e a
+  // procura pode parar antes do máximo. Os limites naturais são a imagem exata dos transformados.
+  function polir(fNat, x0, f0, lo, hi) {
+    var x = x0.map(function (v, i) { return Math.min(hi[i], Math.max(lo[i], v)); });
+    var r = minimizar(fNat, x, x.map(function (v, i) { return Math.max(0.05 * Math.abs(v), 1e-4 * (hi[i] - lo[i])); }), lo, hi);
+    return { x: r.f < f0 ? r.x : x, f: Math.min(r.f, f0), melhorou: f0 - r.f, iter: r.iter, aval: r.aval };
   }
 
   /* --- Merton: calibração ------------------------------------------------------
@@ -165,7 +180,9 @@
      Parâmetros transformados t = (t0..t4): μ = t0, σ = e^{t1}, λ = 0,5 / (1 + e^{-t2}), m = t3, δ = 0,005 + e^{t4}. */
   var MERTON = {
     lo: [-0.05, Math.log(1e-4), -12, -0.5, -8], hi: [0.05, Math.log(0.5), 8, 0.5, 0.5],
-    par: function (t) { return { mu: t[0], sigma: Math.exp(t[1]), lam: 0.5 / (1 + Math.exp(-t[2])), m: t[3], delta: 0.005 + Math.exp(t[4]) }; }
+    par: function (t) { return { mu: t[0], sigma: Math.exp(t[1]), lam: 0.5 / (1 + Math.exp(-t[2])), m: t[3], delta: 0.005 + Math.exp(t[4]) }; },
+    t: function (p) { return [p.mu, Math.log(p.sigma), Math.log(p.lam / (0.5 - p.lam)), p.m, Math.log(p.delta - 0.005)]; },
+    loN: [-0.05, 1e-4, 0.5 / (1 + Math.exp(12)), -0.5, 0.005 + Math.exp(-8)], hiN: [0.05, 0.5, 0.5 / (1 + Math.exp(-8)), 0.5, 0.005 + Math.exp(0.5)]
   };
   function nllMerton(r, p) {
     var K = 6, lw = [], mk = [], vk = [], ck = [], k, i, ll = 0;
@@ -184,17 +201,22 @@
   function calibrarMerton(r) {
     var med = mediana(r), s0 = Math.max(1.4826 * mediana(r.map(function (v) { return Math.abs(v - med); })), 1e-3);
     var f = function (t) { return nllMerton(r, MERTON.par(t)); };
-    // os 3 arranques do Python (δ0 = 3 s0) e 4 extra para saltos raros e grandes (δ0 = s0), porque a
-    // verosimilhança de Merton tem muitas vezes dois modos: muitos saltos pequenos ou poucos saltos grandes.
-    var arranques = [[0.05, 0, 3], [0.02, -2 * s0, 3], [0.02, 2 * s0, 3], [0.01, -5 * s0, 1], [0.01, 5 * s0, 1], [0.005, -10 * s0, 1], [0.005, 10 * s0, 1]].map(function (a, i) {
+    // os mesmos 8 arranques do levy.py: 3 com δ0 = 3 s0, 4 para saltos raros e grandes (δ0 = s0) e 1 com
+    // λ0 = 0,4, porque a verosimilhança de Merton tem muitas vezes vários modos (muitos saltos pequenos,
+    // poucos saltos grandes, e às vezes uma mistura de duas normais com λ no limite de 0,5).
+    var arranques = [[0.05, 0, 3], [0.02, -2 * s0, 3], [0.02, 2 * s0, 3], [0.01, -5 * s0, 1], [0.01, 5 * s0, 1], [0.005, -10 * s0, 1], [0.005, 10 * s0, 1], [0.4, 0, 1]].map(function (a, i) {
       var t0 = [med, Math.log(s0), Math.log(a[0] / (0.5 - a[0])), Math.max(-0.45, Math.min(0.45, a[1])), Math.log(Math.max(a[2] * s0 - 0.005, 1e-3))];
       if (i < 3) t0[4] = Math.log(3 * s0);
       var res = minimizar(f, t0, [0.5 * s0, 0.3, 1, s0, 0.3], MERTON.lo, MERTON.hi);
-      return { t0: t0, lam0: a[0], m0: a[1], python: i < 3, t: res.x, nll: res.f, iter: res.iter, aval: res.aval };
+      return { t0: t0, lam0: a[0], m0: a[1], t: res.x, nll: res.f, iter: res.iter, aval: res.aval };
     });
     var b = arranques.reduce(function (a, x) { return x.nll < a.nll ? x : a; });
-    var p = MERTON.par(b.t);
-    p.nll = b.nll; p.n = r.length; p.t = b.t; p.arranques = arranques; p.med = med; p.s0 = s0;
+    var p0 = MERTON.par(b.t);
+    var pl = polir(function (x) { return nllMerton(r, { mu: x[0], sigma: x[1], lam: x[2], m: x[3], delta: x[4] }); },
+      [p0.mu, p0.sigma, p0.lam, p0.m, p0.delta], b.nll, MERTON.loN, MERTON.hiN);
+    var p = { mu: pl.x[0], sigma: pl.x[1], lam: pl.x[2], m: pl.x[3], delta: pl.x[4] };
+    p.nll = pl.f; p.n = r.length; p.t = MERTON.t(p); p.arranques = arranques; p.med = med; p.s0 = s0;
+    p.polimento = { nllAntes: b.nll, melhorou: pl.melhorou, iter: pl.iter };
     return p;
   }
 
@@ -205,12 +227,18 @@
      Parâmetros transformados: c = t0, σ = e^{t1}, θ = t2, κ = 0,02 + 1,48 / (1 + e^{-t3}). */
   var VG = {
     lo: [-0.05, Math.log(1e-4), -0.3, -8], hi: [0.05, Math.log(0.5), 0.3, 8],
-    par: function (t) { return { c: t[0], sigma: Math.exp(t[1]), theta: t[2], kappa: 0.02 + 1.48 / (1 + Math.exp(-t[3])) }; }
+    par: function (t) { return { c: t[0], sigma: Math.exp(t[1]), theta: t[2], kappa: 0.02 + 1.48 / (1 + Math.exp(-t[3])) }; },
+    t: function (q) { return [q.c, Math.log(q.sigma), q.theta, Math.log((q.kappa - 0.02) / (1.5 - q.kappa))]; },
+    loN: [-0.05, 1e-4, -0.3, 0.02 + 1.48 / (1 + Math.exp(8))], hiN: [0.05, 0.5, 0.3, 0.02 + 1.48 / (1 + Math.exp(-8))]
   };
+  // Piso de |x − c| na densidade do VG, igual ao levy.py: abaixo de 1e−10 a densidade fica igual a f(c ± 1e−10), que
+  // difere do limite f(c) num relativo de (1e−10 g/σ²)^{2ν} (1,2e−3 com κ ≈ 1,5). Com a densidade exata, o vértice dos
+  // picos da verosimilhança (c igual a um retorno observado, κ > 1) é inatingível e o Nelder–Mead persegue-o sem fim.
+  var VG_EPS = 1e-10;
   function logdensVG(r, q) {
     var s = q.sigma, th = q.theta, k = q.kappa, ordem = 1 / k - 0.5, g = Math.sqrt(th * th + 2 * s * s / k);
     var cte = Math.log(2) - (Math.log(k) / k + 0.5 * LN2PI + Math.log(s) + lgamma(1 / k));
-    var x = r - q.c, ax = Math.max(Math.abs(x), 1e-10), y = ax * g / (s * s);
+    var x = r - q.c, ax = Math.max(Math.abs(x), VG_EPS), y = ax * g / (s * s);   // piso em |x − c| (regularização da cúspide, como no Python)
     return cte + th * x / (s * s) + ordem * (Math.log(ax) - Math.log(g)) + Math.max(logBesselK(ordem, y), -690.8);
   }
   function nllVG(r, q) {
@@ -222,14 +250,20 @@
     var med = mediana(r), n = r.length, m = r.reduce(function (a, v) { return a + v; }, 0) / n;
     var s0 = Math.max(Math.sqrt(r.reduce(function (a, v) { return a + (v - m) * (v - m); }, 0) / n), 1e-3);
     var f = function (t) { return nllVG(r, VG.par(t)); };
-    var arranques = [0.2, 0.8].map(function (k0) {
-      var t0 = [med, Math.log(s0), 0, Math.log((k0 - 0.02) / (1.5 - k0))];
+    // c0 = mediana e média (como no Python): a mediana de uma ação pouco líquida é muitas vezes um retorno repetido (0),
+    // em cima de um pico da cúspide do VG.
+    var arranques = [[med, 0.2], [med, 0.8], [m, 0.2], [m, 0.8]].map(function (a) {
+      var c0 = a[0], k0 = a[1], t0 = [c0, Math.log(s0), 0, Math.log((k0 - 0.02) / (1.5 - k0))];
       var res = minimizar(f, t0, [0.5 * s0, 0.3, 0.5 * s0, 1], VG.lo, VG.hi);
-      return { t0: t0, kappa0: k0, t: res.x, nll: res.f, iter: res.iter, aval: res.aval };
+      return { t0: t0, c0: c0, kappa0: k0, t: res.x, nll: res.f, iter: res.iter, aval: res.aval };
     });
     var b = arranques.reduce(function (a, x) { return x.nll < a.nll ? x : a; });
-    var q = VG.par(b.t);
-    q.nll = b.nll; q.n = r.length; q.t = b.t; q.arranques = arranques; q.med = med; q.s0 = s0;
+    var q0 = VG.par(b.t);
+    var pl = polir(function (x) { return nllVG(r, { c: x[0], sigma: x[1], theta: x[2], kappa: x[3] }); },
+      [q0.c, q0.sigma, q0.theta, q0.kappa], b.nll, VG.loN, VG.hiN);
+    var q = { c: pl.x[0], sigma: pl.x[1], theta: pl.x[2], kappa: pl.x[3] };
+    q.nll = pl.f; q.n = r.length; q.t = VG.t(q); q.arranques = arranques; q.med = med; q.media = m; q.s0 = s0;
+    q.polimento = { nllAntes: b.nll, melhorou: pl.melhorou, iter: pl.iter };
     return q;
   }
 
@@ -297,9 +331,10 @@
 
   /* --- PIDE da probabilidade de toque (porta de levy.prob_toque e levy.prob_toque_vg) ---
      u_τ = a u_xx + ω u_x + ∫ [u(x+z) − u(x)] ν(dz) em x < b, u = 1 em x ≥ b, u(0, x) = 0.
-     u(k, x) = P(max_{s ≤ k} X_s ≥ b − x). Grelha: h ≈ 0,004 com a barreira num nó, dt = 0,05 sessões,
-     domínio inferior max(0,6; 8 dp). Merton: difusão implícita e integral explícito (IMEX).
-     VG: saltos pequenos (|z| < h/2) como difusão, os restantes num integral implícito. */
+     u(k, x) = P(max_{s ≤ k} X_s ≥ b − x). dt = 0,05 sessões, barreira num nó.
+     Merton: h ≈ 0,002, domínio inferior max(0,6; 8 dp), difusão implícita e integral explícito (IMEX).
+     VG: saltos pequenos (|z| < h/2) como difusão, os restantes num integral implícito; h ≈ 0,002 e h/2,
+     domínio inferior max(0,3; 5 dp), extrapolação de Richardson (ver pideVG). */
   function tridiag(sub, dia, sup, rhs) {   // Thomas: sub[i] liga i a i−1, sup[i] liga i a i+1
     var n = dia.length, c = new Float64Array(n), d = new Float64Array(n), i;
     c[0] = sup[0] / dia[0]; d[0] = rhs[0] / dia[0];
@@ -316,7 +351,7 @@
     return { nb: nb, h: h, baixo: baixo, n: baixo + nb };
   }
   function pideMerton(p, w, dias, barreira, h, dt) {
-    h = h || 0.004; dt = dt || 0.05;
+    h = h || 0.002; dt = dt || 0.05;
     var a = p.sigma * p.sigma / 2, c = w, lam = p.lam, m = p.m, d = p.delta;
     var sd = Math.sqrt(dias * (p.sigma * p.sigma + lam * (m * m + d * d)));
     var G = grelha(barreira, h, sd); h = G.h;
@@ -392,11 +427,40 @@
     for (i = n - 1; i >= 0; i--) { var s2 = x[i], r2 = i * n; for (j = i + 1; j < n; j++) s2 -= M[r2 + j] * x[j]; x[i] = s2 / M[r2 + i]; }
     return x;
   }
-  function pideVG(q, c, dias, barreira, h, dt) {
-    h = h || 0.004; dt = dt || 0.05;
+  // Grelha do VG (como levy.grelha_vg): domínio [−L, b) com L = max(0,3; 5 dp a `dias` sessões), barreira
+  // num nó, passo h = 0,002 ou (L + b)/600 se for maior (no máximo 600 nós na grelha grossa).
+  var VG_H = 0.002, VG_NMAX = 600;
+  function grelhaVG(q, dias, barreira, h, nmax) {
     var sd = Math.sqrt(dias * (q.sigma * q.sigma + q.theta * q.theta * q.kappa + q.theta * q.theta));
-    var G = grelha(barreira, h, sd); h = G.h;
-    var n = G.n, nb = G.nb, baixo = G.baixo, kmax = baixo + nb + Math.ceil(1.5 / h), i, j;
+    var L = Math.max(0.3, 5 * sd);
+    if (nmax) h = Math.max(h, (L + barreira) / nmax);
+    var nb = Math.max(Math.ceil(barreira / h), 4); h = barreira / nb;
+    var baixo = Math.ceil(L / h);
+    return { nb: nb, h: h, baixo: baixo, n: baixo + nb, L: L };
+  }
+  // Como levy.prob_toque_vg. O VG tem variação finita e, com c < 0, só passa a barreira por saltos; a
+  // difusão dos saltos pequenos (|z| < h/2) deixa-o "deslizar" até ela: erro de 1.ª ordem em h, por excesso.
+  // Por isso resolve-se em h e em h/2 e usa-se u = 2 u_{h/2} − u_h nos nós da grelha grossa (Richardson).
+  // Com simples = true devolve só o esquema na grelha h (sem Richardson e sem a regra dos 600 nós).
+  function pideVG(q, c, dias, barreira, h, dt, simples) {
+    h = h || VG_H; dt = dt || 0.05;
+    var G = grelhaVG(q, dias, barreira, h, simples ? 0 : VG_NMAX);
+    var R = resolverVG(q, c, dias, G.nb, G.baixo, G.h, dt), U = R.U, F = null, k, i;
+    if (!simples) {
+      F = resolverVG(q, c, dias, 2 * G.nb, 2 * G.baixo, G.h / 2, dt);
+      U = [];
+      for (k = 0; k < dias; k++) {
+        var v = new Float64Array(G.n);
+        for (i = 0; i < G.n; i++) v[i] = Math.min(1, Math.max(0, 2 * F.U[k][2 * i] - R.U[k][i]));
+        U.push(v);
+      }
+    }
+    return { p: U.map(function (u) { return u[G.baixo]; }), x: R.x, U: U, grelha: G, dt: dt, b: barreira, kmax: R.kmax, varPeq: R.varPeq, medPeq: R.medPeq, total: R.total,
+      richardson: !simples, UGrossa: R.U, UFina: F ? F.U.map(function (u) { var v = new Float64Array(G.n); for (var i = 0; i < G.n; i++) v[i] = u[2 * i]; return v; }) : null,
+      nFina: F ? F.x.length : null, kmaxFina: F ? F.kmax : null, varPeqFina: F ? F.varPeq : null, totalFina: F ? F.total : null };
+  }
+  function resolverVG(q, c, dias, nb, baixo, h, dt) {
+    var n = baixo + nb, kmax = baixo + nb + Math.ceil(1.5 / h), i, j;
     var P = pesosVG(q, h, kmax), a = Math.max(P.varPeq / 2, 1e-12), dTot = c + P.medPeq;
     var cum = new Float64Array(kmax + 1), total = 0;
     for (i = kmax - 1; i >= 0; i--) cum[i] = cum[i + 1] + P.wpos[i];
@@ -411,7 +475,7 @@
       fonte[i] = dt * cum[Math.min(kmax, Math.max(0, nb - (i - baixo) - 1))];
     }
     fonte[n - 1] += dt * (a / (h * h) + dTot / (2 * h));
-    var piv = luFator(M, n), u = new Float64Array(n), passos = Math.round(1 / dt), out = [], U = [];
+    var piv = luFator(M, n), u = new Float64Array(n), passos = Math.round(1 / dt), U = [];
     for (var k = 0; k < dias; k++) {
       for (var s = 0; s < passos; s++) {
         var rhs = new Float64Array(n);
@@ -419,9 +483,9 @@
         u = luResolver(M, piv, n, rhs);
         for (i = 0; i < n; i++) u[i] = Math.min(1, Math.max(0, u[i]));
       }
-      out.push(u[baixo]); U.push(Float64Array.from(u));
+      U.push(Float64Array.from(u));
     }
-    return { p: out, x: x, U: U, grelha: G, dt: dt, b: barreira, kmax: kmax, varPeq: P.varPeq, medPeq: P.medPeq, total: total };
+    return { x: x, U: U, kmax: kmax, varPeq: P.varPeq, medPeq: P.medPeq, total: total };
   }
   // Como levy.curva_toque: uma só PIDE com a barreira no nível mais alto; o nível y lê-se em x = b − y
   // (incrementos independentes), por interpolação linear com u = 1 no nó da barreira.
@@ -487,7 +551,7 @@
       for (var k = 0; k < dias && dia < 0; k++) {
         var nS = R.poisson(p.lam), tempos = [];
         for (var j = 0; j < nS; j++) tempos.push(R.u());
-        tempos.sort(); tempos.push(1);
+        tempos.sort(function (a, b) { return a - b; }); tempos.push(1);   // sem comparador ordenaria como texto
         var t0 = 0;
         for (j = 0; j < tempos.length; j++) {
           var L = tempos[j] - t0; t0 = tempos[j];
@@ -554,7 +618,11 @@
     }
     if (tipo === 'pide') {
       var cm = curvaToque(p, 'merton', wM, d.dias, d.niveis), cv = curvaToque(q, 'vg', wV, d.dias, d.niveis), i = d.iAlvo;
+      // as duas grelhas do VG no alvo, para mostrar a extrapolação de Richardson
+      var PV = cv.pide, xx = Array.from(PV.x).concat([PV.b]), yA = d.niveis[i];
+      var noAlvo = function (Us) { return Us ? Us.map(function (u) { return interp(PV.b - yA, xx, Array.from(u).concat([1])); }) : null; };
       return { wM: wM, wV: wV, pm: cm.curvas.map(function (c) { return c[i]; }), pv: cv.curvas.map(function (c) { return c[i]; }),
+        pvGrossa: noAlvo(PV.UGrossa), pvFina: noAlvo(PV.UFina), gVfina: { n: PV.nFina, h: PV.grelha.h / 2, kmax: PV.kmaxFina, varPeq: PV.varPeqFina, total: PV.totalFina },
         curvaM: cm.curvas[d.dias - 1], curvaV: cv.curvas[d.dias - 1], b: cm.pide.b,
         gM: cm.pide.grelha, gV: cv.pide.grelha, dt: cm.pide.dt, kmax: cv.pide.kmax, varPeq: cv.pide.varPeq, medPeq: cv.pide.medPeq, total: cv.pide.total };
     }
@@ -569,7 +637,7 @@
     lgamma: lgamma, erfc: erfc, Phi: Phi, logBesselK: logBesselK, mediana: mediana, retornos: retornos, resumo: resumo,
     nelderMead: nelderMead, MERTON: MERTON, VG: VG, nllMerton: nllMerton, nllVG: nllVG, logdensVG: logdensVG,
     calibrarMerton: calibrarMerton, calibrarVG: calibrarVG, derivaMerton: derivaMerton, derivaVG: derivaVG,
-    distMerton: distMerton, distVG: distVG, quantil: quantil, pideMerton: pideMerton, pideVG: pideVG, pesosVG: pesosVG,
+    distMerton: distMerton, distVG: distVG, quantil: quantil, pideMerton: pideMerton, pideVG: pideVG, grelhaVG: grelhaVG, pesosVG: pesosVG,
     curvaToque: curvaToque, interp: interp, gerador: gerador, mcMerton: mcMerton, mcVG: mcVG, tarefa: tarefa
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Levy;

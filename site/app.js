@@ -107,47 +107,58 @@
   /* --- páginas ------------------------------------------------------------ */
   var Paginas = {};
 
+  /* Início (04/12/2026, pedido do André): visão geral de todas as análises, e não só das oportunidades sazonais;
+     o calendário das oportunidades fica à direita. */
   Paginas.inicio = function () {
-    var h = hoje(), semAtual = isoSemana(h).sem, prox = proximas(12);
-    var estaSemana = D.oportunidades.filter(function (o) { return o.w === semAtual; });
-    var top = D.oportunidades.slice().sort(function (a, b) { return b.anos - a.anos || b.gmin - a.gmin; }).slice(0, 8);
-    var p0 = prox[0];
+    var h = hoje(), prox = proximas(6), p0 = prox[0];
+    var k = PV ? PV.horizonte - 1 : 0, alvo = PV ? Math.round(PV.alvo * 100) : 5;
+    var nPrev = PV ? PV.acoes.length : 0, n50 = PV ? PV.acoes.filter(function (x) { return x.p[k] >= 0.5; }).length : 0;
+    var comScore = Object.keys(SCI).filter(function (s) { return SCI[s].score != null; });
+    var nAcoes = SIMB ? SIMB.length : D.resumo.acoes_total;
+    var analise = function (ic, titulo, txt, num1, leg1, href, cta) {
+      return '<a class="ps-an" href="' + href + '"><span class="ps-ic">' + ic + '</span><div class="ps-an-txt"><b>' + titulo + '</b><span>' + txt + '</span></div>' +
+        '<div class="ps-an-num"><b>' + num1 + '</b><small>' + leg1 + '</small></div><span class="ps-an-cta">' + cta + ' →</span></a>';
+    };
+    var maisProvaveis = PV ? '<section class="ps-card"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Mais prováveis de +' + alvo + '% em ' + PV.horizonte + ' sessões <small class="ps-mut ps-small">preço ≥ 1 USD</small></h2><a class="ps-btn" href="' + rota('previsao') + '">Ver previsão</a></div>' +
+      '<ul class="ps-list">' + PV.acoes.filter(function (x) { return x.fecho >= 1; }).slice().sort(function (a, b) { return b.p[k] - a.p[k]; }).slice(0, 6).map(function (x) {
+        return '<li><a class="ps-row" href="' + rota('acao/' + encodeURIComponent(x.s)) + '"><span class="ps-row-ico"><b>' + Math.round(x.p[k] * 100) + '</b><small>%</small></span>' +
+          '<div class="ps-row-txt"><b><i class="ps-mono ps-sym">' + e(x.s) + '</i> · ' + e(x.nome || x.s) + '</b><span>Fecho ' + preco(x.fecho) + ' USD → alvo ' + preco(x.alvo) + ' USD · ' + pp(x.p[4]) + ' em 5 sessões · volatilidade ' + pp(x.vol) + '</span></div></a></li>';
+      }).join('') + '</ul><p class="ps-mut ps-small ps-ini-nota">Probabilidade de o máximo tocar o alvo, não uma previsão de subida: as ações mais prováveis de tocar +' + alvo + '% são, pela mesma razão (a volatilidade), as mais prováveis de tocar −' + alvo + '%.</p></section>' : '';
+    var melhorPrevistas = comScore.length ? '<section class="ps-card"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>Onde o modelo previu melhor</h2><a class="ps-btn" href="' + rota('previsao') + '">Ver todas</a></div>' +
+      '<ul class="ps-list">' + comScore.sort(function (a, b) { return SCI[b].score - SCI[a].score; }).slice(0, 6).map(function (sym) {
+        var o = SCI[sym], x = PVI[sym];
+        return '<li><a class="ps-row" href="' + rota('acao/' + encodeURIComponent(sym)) + '" title="' + e(tipScore(o, sym)) + '"><span class="ps-row-ico"><b>' + Math.round(o.score * 100) + '</b><small>score</small></span>' +
+          '<div class="ps-row-txt"><b><i class="ps-mono ps-sym">' + e(sym) + '</i> · ' + e(x && x.nome || nome(sym)) + '</b><span>Brier ' + fmtN(o.brier, 3) + ' contra ' + fmtN(o.brier_freq, 3) + ' da frequência histórica · ' + o.n + ' previsões testadas' + (x ? ' · hoje ' + pp(x.p[k]) : '') + '</span></div></a></li>';
+      }).join('') + '</ul></section>' : '';
+    var proximasOps = '<section class="ps-card"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>Próximas oportunidades sazonais</h2><a class="ps-btn" href="' + rota('oportunidades') + '">Ver todas</a></div>' +
+      (prox.length ? '<ul class="ps-list">' + prox.map(function (p) {
+        var eHoje = isoStr(p.dt) === isoStr(h);
+        return '<li class="ps-row"><span class="ps-row-ico' + (eHoje ? ' hoje' : '') + '"><b>' + p.dt.getUTCDate() + '</b><small>' + e(fmt(p.dt, { month: 'short' }).replace('.', '')) + '</small></span>' +
+          '<div class="ps-row-txt"><b>' + e(fmt(p.dt, { weekday: 'long' })) + (eHoje ? ' · hoje' : '') + ' · semana ' + isoSemana(p.dt).sem + '</b><span>Alvo até ' + e(fmt(fimJanela(p.dt), { day: 'numeric', month: 'short' })) + '</span>' +
+          '<div class="ps-tickers">' + p.ops.map(function (o) { return tk(o); }).join('') + '</div></div></li>';
+      }).join('') + '</ul>' : '<div class="ps-vazio">Sem oportunidades nos próximos meses.</div>') + '</section>';
     return '<section class="ps-hero ps-fundo-marca">' +
       '<svg class="ps-hero-fx" aria-hidden="true"><defs><pattern id="ps-grelha" width="64" height="64" patternUnits="userSpaceOnUse"><rect x="6" y="6" width="52" height="52" rx="8"/></pattern></defs><rect width="100%" height="100%" fill="url(#ps-grelha)"/></svg>' +
       '<div class="ps-hero-in"><div>' +
-        '<h1>Oportunidades sazonais</h1>' +
-        '<div class="ps-hero-ola">Ações que, numa dada semana do ano, subiram ' + Math.round(D.criterios.ganho * 100) + '% sobre o preço de abertura em menos de ' + D.criterios.sessoes + ' dias, em todos os anos do histórico, sem exceções.</div>' +
-        '<span class="ps-hero-ciclo">Histórico 2010 – ' + e(fmt(deStr(D.dados_ate))) + ' · ' + num(D.resumo.acoes_total) + ' ações analisadas</span>' +
+        '<h1>StockList</h1>' +
+        '<div class="ps-hero-ola">O histórico diário das ações dos EUA desde 2010, lido de duas formas: a estatística descritiva, o que se repetiu no passado, e os modelos de Lévy (Merton e Variance Gamma), a probabilidade do que pode acontecer nas próximas ' + (PV ? PV.horizonte : 10) + ' sessões, com todos os cálculos à vista.</div>' +
+        '<span class="ps-hero-ciclo">Dados até ' + e(fmt(deStr(D.dados_ate))) + ' · ' + num(nAcoes) + ' ações</span>' +
       '</div><div class="ps-glass">' +
-        '<a class="ps-gk ps-gk-ok" href="' + rota('oportunidades') + '"><div class="ps-gk-l"><i></i>Ações</div><div class="ps-gk-v">' + D.resumo.acoes + '</div></a>' +
-        '<a class="ps-gk ps-gk-rev" href="' + rota('oportunidades') + '"><div class="ps-gk-l"><i></i>Combinações semana/dia</div><div class="ps-gk-v">' + D.resumo.combinacoes + '</div></a>' +
-        '<div class="ps-gk"><div class="ps-gk-l"><i></i>Semana ' + semAtual + ' (esta semana)</div><div class="ps-gk-v">' + estaSemana.length + '<small>oportunidades</small></div></div>' +
-        '<div class="ps-gk ps-gk-err"><div class="ps-gk-l"><i></i>Com ' + D.criterios.min_historico + '+ anos de histórico</div><div class="ps-gk-v">' + num(D.resumo.acoes_historico) + '<small>ações</small></div></div>' +
-        (p0 ? '<a class="ps-gk dest" href="#" data-a="irDia" data-v="' + isoStr(p0.dt) + '"><div><div class="ps-gk-l"><i></i>Próxima oportunidade</div><div class="ps-gk-v dia">' + e(fmt(p0.dt, { weekday: 'long', day: 'numeric', month: 'long' })) + '</div>' +
+        '<a class="ps-gk ps-gk-ok" href="' + rota('pesquisa') + '"><div class="ps-gk-l"><i></i>Ações com histórico</div><div class="ps-gk-v">' + num(nAcoes) + '</div></a>' +
+        (PV ? '<a class="ps-gk ps-gk-rev" href="' + rota('previsao') + '"><div class="ps-gk-l"><i></i>Com previsão hoje</div><div class="ps-gk-v">' + num(nPrev) + '</div></a>' +
+          '<a class="ps-gk" href="' + rota('previsao') + '"><div class="ps-gk-l"><i></i>Prob. +' + alvo + '% ≥ 50% em ' + PV.horizonte + ' sessões</div><div class="ps-gk-v">' + num(n50) + '<small>ações</small></div></a>' : '') +
+        '<a class="ps-gk ps-gk-err" href="' + rota('oportunidades') + '"><div class="ps-gk-l"><i></i>Oportunidades sazonais</div><div class="ps-gk-v">' + D.resumo.combinacoes + '<small>em ' + D.resumo.acoes + ' ações</small></div></a>' +
+        (p0 ? '<a class="ps-gk dest" href="#" data-a="irDia" data-v="' + isoStr(p0.dt) + '"><div><div class="ps-gk-l"><i></i>Próxima oportunidade sazonal</div><div class="ps-gk-v dia">' + e(fmt(p0.dt, { weekday: 'long', day: 'numeric', month: 'long' })) + '</div>' +
           '<div class="ps-small" style="margin-top:6px;opacity:.85">' + p0.ops.map(function (o) { return e(o.s); }).join(', ') + '</div></div><span class="ps-gk-cta">Ver no calendário</span></a>' : '') +
       '</div></div></section>' +
       '<div class="ps-wrap"><div class="ps-ini"><div class="ps-ini-esq">' +
-        '<section class="ps-card dock"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>Próximas oportunidades</h2><a class="ps-btn" href="' + rota('oportunidades') + '">Ver todas</a></div>' +
-          (prox.length ? '<ul class="ps-list">' + prox.map(function (p) {
-            var eHoje = isoStr(p.dt) === isoStr(h);
-            return '<li class="ps-row"><span class="ps-row-ico' + (eHoje ? ' hoje' : '') + '"><b>' + p.dt.getUTCDate() + '</b><small>' + e(fmt(p.dt, { month: 'short' }).replace('.', '')) + '</small></span>' +
-              '<div class="ps-row-txt"><b>' + e(fmt(p.dt, { weekday: 'long' })) + (eHoje ? ' · hoje' : '') + ' · semana ' + isoSemana(p.dt).sem + '</b><span>Alvo até ' + e(fmt(fimJanela(p.dt), { day: 'numeric', month: 'short' })) + '</span>' +
-              '<div class="ps-tickers">' + p.ops.map(function (o) { return tk(o); }).join('') + '</div></div></li>';
-          }).join('') + '</ul>' : '<div class="ps-vazio">Sem oportunidades nos próximos meses.</div>') +
-        '</section>' +
-        (PV ? '<section class="ps-card"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Mais prováveis em ' + PV.horizonte + ' sessões <small class="ps-mut ps-small">preço ≥ 1 USD</small></h2><a class="ps-btn" href="' + rota('previsao') + '">Ver previsão</a></div>' +
-          '<ul class="ps-list">' + PV.acoes.filter(function (x) { return x.fecho >= 1; }).slice(0, 6).map(function (x) {
-            return '<li><a class="ps-row" href="' + rota('acao/' + encodeURIComponent(x.s)) + '"><span class="ps-row-ico"><b>' + Math.round(x.p[PV.horizonte - 1] * 100) + '</b><small>%</small></span>' +
-              '<div class="ps-row-txt"><b><span class="ps-mono">' + e(x.s) + '</span> · ' + e(x.nome || x.s) + '</b><span>Fecho ' + num(x.fecho) + ' → alvo ' + num(x.alvo) + ' · ' + pp(x.p[4]) + ' em 5 sessões · volatilidade ' + pp(x.vol) + '</span></div></a></li>';
-          }).join('') + '</ul></section>' : '') +
-        '<section class="ps-card"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>As mais consistentes</h2><span class="ps-mut ps-small">mais anos seguidos a acertar</span></div>' +
-          '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Ação</th><th>Semana</th><th>Entrada</th><th class="dir">Anos</th><th class="dir">Pior ano</th><th class="dir">Média</th><th>Próxima</th></tr></thead><tbody>' +
-          top.map(function (o) {
-            var p = proxima(o, h);
-            return '<tr class="liga" data-ir="acao/' + e(o.s) + '"><td data-l="Ação"><a href="' + rota('acao/' + encodeURIComponent(o.s)) + '">' + e(o.s) + '</a> <span class="ps-mut ps-small">' + e(nome(o.s)) + '</span></td>' +
-              '<td data-l="Semana">' + o.w + '</td><td data-l="Entrada">' + DIAS[o.d] + '</td><td data-l="Anos" class="dir">' + o.anos + '</td><td data-l="Pior ano" class="dir ps-pos"' + dn(o.gmin * 100) + '>' + pct(o.gmin) + '</td>' +
-              '<td data-l="Média" class="dir"' + dn(o.gmed * 100) + '>' + pct(o.gmed) + '</td><td data-l="Próxima">' + (p ? e(fmt(p)) : '—') + '</td></tr>';
-          }).join('') + '</tbody></table></div></section>' +
+        '<section class="ps-card dock"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>As análises</h2></div><div class="ps-an-g">' +
+          analise(ICONES.gota, 'Pesquisa e página de cada ação', 'Qualquer ação pelo símbolo ou pelo nome: a série diária, a estatística descritiva por semana e dia, e a previsão contra o real a partir de qualquer data, com os cálculos.', num(nAcoes), 'ações', rota('pesquisa'), 'Pesquisar') +
+          (PV ? analise(ICONES.alvo, 'Previsão com modelos de Lévy', 'Probabilidade de tocar +' + alvo + '% em até ' + PV.horizonte + ' sessões, pela média de Merton e Variance Gamma calibrados nos últimos 250 dias, e o score de quão bem o modelo previu cada ação.', num(nPrev), 'ações hoje', rota('previsao'), 'Ver a previsão') : '') +
+          analise(ICONES.cal, 'Oportunidades sazonais', 'Semanas do ano em que a ação subiu +' + Math.round(D.criterios.ganho * 100) + '% sobre a abertura em menos de ' + D.criterios.sessoes + ' sessões, em todos os anos do histórico, sem exceções.', String(D.resumo.combinacoes), 'combinações', rota('oportunidades'), 'Ver as oportunidades') +
+          analise(ICONES.estrela, 'Método e validação', 'As fórmulas, os artigos aplicados, o backtest da previsão (Brier) e a verificação matemática independente de cada número.', PV && PV.backtest ? num(PV.backtest.amostras) : '—', 'previsões no backtest', rota('metodo'), 'Ler o método') +
+        '</div></section>' +
+        maisProvaveis + melhorPrevistas + proximasOps +
       '</div><div data-bloco="calendario">' + calendario() + '</div></div></div>';
   };
 
@@ -905,7 +916,8 @@
     o.series.forEach(function (sr, j) {
       if (sr.tipo === 'banda') return;
       linhas.push(j);
-      s += '<path class="gr-linha ' + sr.cls + '" d="' + caminho(sr.y) + '"/>';
+      s += '<path class="gr-linha ' + sr.cls + (sr.traco ? ' gr-tr' : '') + '" d="' + caminho(sr.y) + '"/>';
+      if (sr.marcas && (W - pe - pd) / Math.max(1, n - 1) >= 10) for (var im = sr.marcaDe || 0; im < n; im++) if (sr.y[im] != null && isFinite(sr.y[im])) s += '<circle class="gr-mk ' + sr.cls + '" r="4" cx="' + X(im).toFixed(1) + '" cy="' + Y(sr.y[im]).toFixed(1) + '"/>';
       if (o.rotulos && sr.rotulo) { for (var i = n - 1; i >= 0; i--) if (sr.y[i] != null && isFinite(sr.y[i])) { rot.push({ x: X(i), y: Y(sr.y[i]), t: estreito && sr.curto ? sr.curto : sr.rotulo, cls: 'gr-rot' }); break; } }
     });
     // rótulos diretos à direita (séries e linhas horizontais), afastados pelo menos 14 px, dentro da área do gráfico
@@ -1057,7 +1069,8 @@
   var desenharPrevisao = function () {
     var E = EST, S = E.S, P = E.P, R = resultados(), d = R.dist;
     if (!d) return;
-    var o = P.origem, i0 = Math.max(0, o - CONTEXTO), n = o + P.H - i0 + 1, S0 = S.c[o], mod = P.modelo;
+    var larg = larguraGraf('prev-real'), ctx = larg < 560 ? 12 : CONTEXTO;   // no telemóvel, menos contexto antes da origem
+    var o = P.origem, i0 = Math.max(0, o - ctx), n = o + P.H - i0 + 1, S0 = S.c[o], mod = P.modelo;
     var fut = o + P.H >= S.n ? diasUteis(S.d[S.n - 1], o + P.H - S.n + 1) : [];
     var data = function (j) { var i = i0 + j; return i < S.n ? S.d[i] : fut[i - S.n]; };
     var real = [], med = [], q05 = [], q25 = [], q75 = [], q95 = [];
@@ -1068,22 +1081,28 @@
       var q = k === 0 ? [0, 0, 0, 0, 0] : d.dias[k - 1][mod].q;
       q05.push(S0 * Math.exp(q[0])); q25.push(S0 * Math.exp(q[1])); med.push(S0 * Math.exp(q[2])); q75.push(S0 * Math.exp(q[3])); q95.push(S0 * Math.exp(q[4]));
     }
-    var nomeMod = { media: 'média de Merton e VG', merton: 'Merton', vg: 'Variance Gamma' }[mod], alvo = alvoSite();
+    var nomeMod = { media: 'média de Merton e VG', merton: 'Merton', vg: 'Variance Gamma' }[mod], alvo = alvoSite(), bandas = !!P.bandas;
     var gp = main.querySelector('[data-campo="graf-prev"]');
     gp.style.opacity = 1;
-    gp.innerHTML = '<div class="ps-leg" aria-hidden="true"><span><i class="gr-real"></i>Real (fecho)</span><span><i class="gr-prev"></i>Previsão: mediana</span><span><i class="r gr-b50"></i>Intervalo de 50%</span><span><i class="r gr-b90"></i>Intervalo de 90%</span><span><i class="gr-alvo"></i>Alvo +' + Math.round(alvo * 100) + '%</span></div>' +
+    // por omissão só duas linhas: o real e a previsão (mediana); os intervalos aparecem com o botão
+    var series = (bandas ? [{ tipo: 'banda', cls: 'gr-b90', y: q05, y2: q95 }, { tipo: 'banda', cls: 'gr-b50', y: q25, y2: q75 }] : [])
+      .concat([{ cls: 'gr-real', y: real, rotulo: 'Real' }, { cls: 'gr-prev', y: med, rotulo: 'Previsão', traco: true, marcas: P.H <= 20, marcaDe: o - i0 + 1 }]);
+    gp.innerHTML = '<div class="ps-leg-l"><div class="ps-leg" aria-hidden="true"><span><i class="gr-real"></i>Real (fecho)</span><span><i class="gr-prev tr"></i>Previsão (mediana do modelo)</span>' +
+      (bandas ? '<span><i class="r gr-b50"></i>Intervalo de 50%</span><span><i class="r gr-b90"></i>Intervalo de 90%</span>' : '') +
+      '<span><i class="gr-alvo"></i>Alvo +' + Math.round(alvo * 100) + '%</span></div>' +
+      '<button type="button" class="ps-btn ps-btn-s" data-a="bandas" aria-pressed="' + bandas + '">' + (bandas ? 'Esconder' : 'Mostrar') + ' os intervalos de 50% e 90%</button></div>' +
       grafico('prev', {
-        n: n, alto: 320, rotulos: true, largura: larguraGraf('prev-real'), aria: 'Preço real e previsão (' + nomeMod + ') de ' + E.sym + ' a partir de ' + S.d[o] + ', ' + P.H + ' sessões',
-        series: [{ tipo: 'banda', cls: 'gr-b90', y: q05, y2: q95 }, { tipo: 'banda', cls: 'gr-b50', y: q25, y2: q75 }, { cls: 'gr-real', y: real, rotulo: 'Real' }, { cls: 'gr-prev', y: med, rotulo: 'Mediana prevista', curto: 'Mediana' }],
+        n: n, alto: 320, rotulos: true, largura: larg, aria: 'Preço real e previsão (' + nomeMod + ', mediana) de ' + E.sym + ' a partir de ' + S.d[o] + ', ' + P.H + ' sessões',
+        series: series,
         hlinhas: [{ y: S0 * (1 + alvo), cls: 'gr-alvo', rotulo: 'Alvo +' + Math.round(alvo * 100) + '%', curto: '+' + Math.round(alvo * 100) + '%' }], vlinhas: [{ i: o - i0, rotulo: 'Origem' }],
         xRotulo: function (j) { return dataPT(data(j), true); },
         tooltip: function (j) {
           var k = i0 + j - o, h = '<div class="ps-tip-d">' + e(dataPT(data(j))) + (k > 0 ? ' · sessão ' + k : k === 0 ? ' · origem' : '') + (i0 + j >= S.n ? ' (futuro)' : '') + '</div>';
           if (real[j] != null) h += linhaTip('gr-real', 'real', preco(real[j]) + ' USD');
           if (med[j] != null) {
-            h += linhaTip('gr-prev', 'mediana', preco(med[j]) + ' USD');
+            h += linhaTip('gr-prev', 'previsão (mediana)', preco(med[j]) + ' USD');
             if (k > 0) {
-              h += '<div class="ps-tip-x">50%: ' + preco(q25[j]) + ' a ' + preco(q75[j]) + '<br>90%: ' + preco(q05[j]) + ' a ' + preco(q95[j]);
+              h += '<div class="ps-tip-x">' + (real[j] != null ? 'Real face à previsão: ' + pct(real[j] / med[j] - 1, 2) + '<br>' : '') + '50%: ' + preco(q25[j]) + ' a ' + preco(q75[j]) + '<br>90%: ' + preco(q05[j]) + ' a ' + preco(q95[j]);
               var u = d.dias[k - 1][mod].pit; if (u != null) h += '<br>Quantil do real: u = ' + nf(u, 3);
               h += '</div>';
             }
@@ -1091,8 +1110,8 @@
           return h;
         }
       }) +
-      '<p class="ps-small ps-mut">Calibração com os 250 retornos até ' + e(dataPT(S.d[o])) + ' (inclusive): nada depois da origem entra no modelo. ' +
-      (P.modo === 'rn' ? 'Em medida neutra ao risco com r = 0 a média prevista é o próprio preço da origem (E[S<sub>t+k</sub>] = S<sub>t</sub>); a mediana fica ligeiramente abaixo e as bandas mostram a incerteza.' : 'Medida histórica: a deriva é a estimada nos 250 retornos (μ no Merton, c no Variance Gamma).') + '</p>';
+      '<p class="ps-small ps-mut">A linha da previsão é a mediana da distribuição prevista do fecho em cada sessão: o preço que o modelo dá como igualmente provável de ficar acima ou abaixo. Calibração com os 250 retornos até ' + e(dataPT(S.d[o])) + ' (inclusive): nada depois da origem entra no modelo. ' +
+      (P.modo === 'rn' ? 'Em medida neutra ao risco com r = 0 a média prevista é o próprio preço da origem (E[S<sub>t+k</sub>] = S<sub>t</sub>) e a mediana fica ligeiramente abaixo: o modelo não prevê a direção, só a incerteza, que os intervalos de 50% e 90% mostram.' : 'Medida histórica: a deriva é a estimada nos 250 retornos (μ no Merton, c no Variance Gamma).') + '</p>';
     // indicadores
     var K = Math.min(P.H, S.n - 1 - o), dentro50 = 0, dentro90 = 0;
     for (var k2 = 1; k2 <= K; k2++) { var x = d.dias[k2 - 1][mod], xr = Math.log(S.c[o + k2] / S0); if (xr >= x.q[1] && xr <= x.q[3]) dentro50++; if (xr >= x.q[0] && xr <= x.q[4]) dentro90++; }
@@ -1138,10 +1157,10 @@
       '<p>Maximiza-se ln L em parâmetros transformados, com caixa de limites:</p>' +
       tex('\\mu=t_0,\\quad \\sigma=e^{t_1},\\quad \\lambda=\\frac{0{,}5}{1+e^{-t_2}},\\quad m=t_3,\\quad \\delta=0{,}005+e^{t_4}', true) +
       tex('t_0\\in[-0{,}05;\\,0{,}05],\\ t_1\\in[\\ln 10^{-4};\\,\\ln 0{,}5],\\ t_2\\in[-12;\\,8],\\ t_3\\in[-0{,}5;\\,0{,}5],\\ t_4\\in[-8;\\,0{,}5]', true) +
-      '<p>Arranques: os 3 do Python (com s<sub>0</sub> = 1,4826 · mediana|r − mediana(r)| = ' + nf(pm.s0) + ' e δ<sub>0</sub> = 0,005 + 3s<sub>0</sub>) e 4 extra para saltos raros e grandes (δ<sub>0</sub> = s<sub>0</sub>), porque esta verosimilhança tem muitas vezes dois modos. Otimizador: Nelder–Mead adaptativo com reinícios (o Python usa L-BFGS-B); fica o melhor.</p>' +
-      tab(['Arranque', 'λ<sub>0</sub>', 'm<sub>0</sub>', 'ln L final', 'Avaliações'], pm.arranques.map(function (a, i) { return [(i + 1) + (a.python ? ' (Python)' : ' (extra)'), nf(a.lam0, 3), nf(a.m0, 4), nl(a.nll) + (a.nll === pm.nll ? ' ✓' : ''), num(a.aval)]; })) +
+      '<p>Arranques, os mesmos 8 do Python: 3 com δ<sub>0</sub> = 0,005 + 3s<sub>0</sub> (s<sub>0</sub> = 1,4826 · mediana|r − mediana(r)| = ' + nf(pm.s0) + '), 4 para saltos raros e grandes (δ<sub>0</sub> = s<sub>0</sub>) e 1 com λ<sub>0</sub> = 0,4. Esta verosimilhança tem muitas vezes vários máximos, às vezes nos limites: saltos raros e quase pontuais (δ → 0,005) ou uma mistura de duas normais (λ → 0,5). Otimizador: Nelder–Mead adaptativo com reinícios (o Python usa L-BFGS-B); fica o melhor, e no fim um polimento nos parâmetros naturais (μ, σ, λ, m, δ), com os mesmos limites, porque na parametrização transformada o passo efetivo se anula perto deles' + (pm.polimento ? ' (aqui melhorou ln L em ' + nf(Math.max(pm.polimento.melhorou, 0), 6) + ')' : '') + '.</p>' +
+      tab(['Arranque', 'λ<sub>0</sub>', 'm<sub>0</sub>', 'ln L final', 'Avaliações'], pm.arranques.map(function (a, i) { return [i + 1, nf(a.lam0, 3), nf(a.m0, 4), nl(a.nll) + (pm.polimento && a.nll === pm.polimento.nllAntes ? ' ✓' : ''), num(a.aval)]; })) +
       tab(['Parâmetro', 'Por sessão', 'Anualizado', naData ? 'Python, previsao.json' : 'Python'], anM) +
-      '<p><b>ln L = ' + nl(pm.nll) + '</b>, AIC = 2·5 − 2 ln L = ' + nf(2 * 5 + 2 * pm.nll, 7) + '.' + (naData ? ' A coluna do Python vem do site (anualizada e arredondada); quando o Nelder–Mead encontra uma verosimilhança maior do que o L-BFGS-B, os valores diferem.' : ' A coluna do Python só existe para a origem ' + (PV ? e(dataPT(PV.data)) : '—') + ', a data da previsão publicada.') + '</p>', true);
+      '<p><b>ln L = ' + nl(pm.nll) + '</b>, AIC = 2·5 − 2 ln L = ' + nf(2 * 5 + 2 * pm.nll, 7) + '.' + (naData ? ' A coluna do Python vem do site (anualizada e arredondada). Os dois otimizadores chegam ao mesmo máximo nos testes; se um ficar num máximo local diferente, os valores diferem.' : ' A coluna do Python só existe para a origem ' + (PV ? e(dataPT(PV.data)) : '—') + ', a data da previsão publicada.') + '</p>', true);
 
     // 3. Variance Gamma
     var g = Math.sqrt(q.theta * q.theta + 2 * q.sigma * q.sigma / q.kappa), A = q.theta / (q.sigma * q.sigma), B = g / (q.sigma * q.sigma);
@@ -1152,8 +1171,12 @@
       '<p>K<sub>ν</sub> calcula-se pela representação integral (DLMF 10.32.9) com a regra dos trapézios, de convergência exponencial (erro relativo < 10<sup>−14</sup> contra scipy.special.kve):</p>' +
       tex('K_\\nu(z)=\\int_0^\\infty e^{-z\\cosh u}\\cosh(\\nu u)\\,du', true) +
       tex('c=t_0,\\quad \\sigma=e^{t_1},\\quad \\theta=t_2,\\quad \\kappa=0{,}02+\\frac{1{,}48}{1+e^{-t_3}};\\qquad t_0\\in[-0{,}05;\\,0{,}05],\\ t_1\\in[\\ln 10^{-4};\\,\\ln 0{,}5],\\ t_2\\in[-0{,}3;\\,0{,}3],\\ t_3\\in[-8;\\,8]', true) +
-      '<p>κ fica em [0,02; 1,5]: acima de 2 a densidade é infinita na origem e os retornos nulos das ações pouco líquidas tornariam ln L ilimitada. Arranques do Python: κ<sub>0</sub> = 0,2 e 0,8, com s<sub>0</sub> = desvio-padrão = ' + nf(q.s0) + '.</p>' +
-      tab(['Arranque', 'κ<sub>0</sub>', 'ln L final', 'Avaliações'], q.arranques.map(function (a, i) { return [i + 1, nf(a.kappa0, 2), nl(a.nll) + (a.nll === q.nll ? ' ✓' : ''), num(a.aval)]; })) +
+      '<p>κ fica em [0,02; 1,5]: acima de 2 a densidade é infinita na origem e os retornos nulos das ações pouco líquidas tornariam ln L ilimitada. Entre 1 e 2 a densidade tem uma cúspide em x = c (≈ 1 − C|x − c|<sup>2/κ − 1</sup>): ln L deixa de ser suave em c e, com preços discretos (retornos repetidos, por exemplo nulos), tem picos com c igual a um retorno observado. Um pico desses é um artefacto da discretização, não um ajuste melhor. Por isso a densidade é calculada com |x − c| ≥ 10<sup>−10</sup>, como no Python: o topo de cada pico fica plano nessa largura, muito abaixo da resolução dos preços, e os otimizadores convergem. Quatro arranques (como no Python): c<sub>0</sub> = mediana (' + nf(q.med, 5) + ') e média (' + nf(q.media, 5) + ') dos retornos, cada um com κ<sub>0</sub> = 0,2 e 0,8, s<sub>0</sub> = desvio-padrão = ' + nf(q.s0) + ' e θ<sub>0</sub> = 0. A média entra porque, nas ações pouco líquidas, a mediana é muitas vezes um retorno repetido (0), em cima de um pico. No fim, polimento nos parâmetros naturais' + (q.polimento ? ' (melhorou ln L em ' + nf(Math.max(q.polimento.melhorou, 0), 6) + ')' : '') + '.</p>' +
+      tab(['Arranque', 'c<sub>0</sub>', 'κ<sub>0</sub>', 'ln L final', 'Avaliações'], q.arranques.map(function (a, i) { return [i + 1, nf(a.c0, 5), nf(a.kappa0, 2), nl(a.nll) + (q.polimento && a.nll === q.polimento.nllAntes ? ' ✓' : ''), num(a.aval)]; })) +
+      (function () {   // o máximo é um pico da cúspide? (κ > 1 e c igual a um retorno observado)
+        var dmin = c.r && c.r.length ? Math.min.apply(null, c.r.map(function (v) { return Math.abs(v - q.c); })) : 1;
+        return q.kappa > 1 && dmin < 1e-7 ? '<p class="ps-aviso"><b>Atenção:</b> aqui c = ' + nf(q.c) + ' coincide com um retorno observado (distância ' + nf(dmin, 2) + ') e κ = ' + nf(q.kappa, 4) + ' > 1: este máximo é um pico da cúspide, um artefacto dos preços discretos. O Python (previsao.json) fica no máximo suave, por isso os parâmetros e a probabilidade do VG podem diferir um pouco (ver docs/verificacao-previsao.md, secção 5).</p>' : '';
+      })() +
       tab(['Parâmetro', 'Por sessão', 'Anualizado', naData ? 'Python, previsao.json' : 'Python'], [['c (deriva)', nf(q.c), nf(q.c * 252) + ' /ano', '—'], ['σ', nf(q.sigma), nf(q.sigma * Math.sqrt(252)) + ' /√ano', naData ? nf(pv.vg.sigma, 4) : '—'], ['θ', nf(q.theta), '', naData ? nf(pv.vg.theta, 4) : '—'], ['κ', nf(q.kappa), '', naData ? nf(pv.vg.kappa, 3) : '—'], ['ν = 1/κ − 1/2', nf(1 / q.kappa - 0.5), '', '—']]) +
       '<p><b>ln L = ' + nl(q.nll) + '</b>, AIC = 2·4 − 2 ln L = ' + nf(2 * 4 + 2 * q.nll, 7) + ' (Merton: ' + nf(2 * 5 + 2 * pm.nll, 7) + '; o menor AIC é ' + (2 * 4 + 2 * q.nll < 2 * 5 + 2 * pm.nll ? 'o do Variance Gamma' : 'o de Merton') + '). Medida de Lévy do VG, admissível com α = 1 e D<sub>±</sub> = A ± B:</p>' +
       tex('\\nu(dz)=\\frac{e^{Az-B|z|}}{\\kappa|z|}\\,dz,\\qquad A=\\frac{\\theta}{\\sigma^2}=' + texNum(A) + ',\\quad B=\\frac{g}{\\sigma^2}=' + texNum(B), true), true);
@@ -1203,10 +1226,12 @@
         '<p>Como em levy.curva_toque, resolve-se uma só vez com a barreira em b = ln 1,2 (o alvo mais alto da curva de 0% a 20%) e lê-se cada alvo em x = b − y, por interpolação linear (u = 1 no nó da barreira). No Merton, ν(dz) = λ φ(z; m, δ²) dz e a deriva é ω; no VG, ν é a da secção 3 e a deriva c<sup>*</sup>.</p>' +
         '<ul><li><b>Merton (IMEX, Cruz e Ševčovič 2018):</b> grelha h = b/' + pide.gM.nb + ' = ' + nf(pide.gM.h, 6) + ', de −' + pide.gM.baixo + 'h = ' + nf(-pide.gM.baixo * pide.gM.h, 5) + ' (max(0,6; 8 desvios-padrão a ' + hs + ' sessões)) até b: ' + pide.gM.n + ' nós; dt = ' + nf(pide.dt, 2) + ' sessões (' + Math.round(1 / pide.dt) + ' passos por sessão). Difusão implícita (diferenças centradas) e integral explícito, com W<sub>ij</sub> = λ[Φ((x<sub>j</sub> − x<sub>i</sub> − m + h/2)/δ) − Φ((x<sub>j</sub> − x<sub>i</sub> − m − h/2)/δ)] e os saltos que passam a barreira a contar como toque:</li></ul>' +
         tex('\\Big(I-\\Delta t\\big(\\tfrac{\\sigma^2}{2}D_2+\\omega D_1\\big)\\Big)u^{j+1}=u^{j}+\\Delta t\\big(Wu^{j}+a-\\lambda u^{j}\\big)', true) +
-        '<ul><li><b>Variance Gamma (totalmente implícito):</b> ' + pide.gV.n + ' nós (h = ' + nf(pide.gV.h, 6) + '). Os saltos pequenos (|z| < h/2) entram como difusão com variância ∫z²ν(dz) = ' + nf(pide.varPeq, 4) + '; os restantes, célula a célula até ' + pide.kmax + 'h, com pesos que preservam o 2.º momento de cada célula (a diferença no 1.º momento, ' + nf(pide.medPeq, 4) + ', vai para a deriva). Intensidade total dos saltos na grelha: ' + nf(pide.total, 5) + ' por sessão, por isso o integral também é implícito (fatorização LU uma vez, ' + Math.round(hs / pide.dt) + ' resoluções).</li></ul>' +
+        '<ul><li><b>Variance Gamma (totalmente implícito, com extrapolação de Richardson):</b> duas grelhas, h = b/' + pide.gV.nb + ' = ' + nf(pide.gV.h, 6) + ' (' + pide.gV.n + ' nós, de −' + nf(pide.gV.baixo * pide.gV.h, 4) + ' = max(0,3; 5 desvios-padrão a ' + hs + ' sessões) até b; h = 0,002, ou mais se a grelha passasse de 600 nós) e h/2 (' + (pide.gVfina ? pide.gVfina.n : 2 * pide.gV.n) + ' nós). Em cada uma, os saltos pequenos (|z| < h/2) entram como difusão com variância ∫z²ν(dz) = ' + nf(pide.varPeq, 4) + ' (grelha h); os restantes, célula a célula até ' + pide.kmax + 'h, com pesos que preservam o 2.º momento de cada célula (a diferença no 1.º momento, ' + nf(pide.medPeq, 4) + ', vai para a deriva). Intensidade total dos saltos na grelha h: ' + nf(pide.total, 5) + ' por sessão, por isso o integral também é implícito (fatorização LU uma vez por grelha, ' + Math.round(hs / pide.dt) + ' resoluções).</li></ul>' +
+        '<p>Porquê duas grelhas: o VG tem variação finita e, com a deriva c<sup>*</sup> < 0, só passa a barreira por saltos. A difusão que substitui os saltos pequenos deixa-o "deslizar" até ela, o que dá um erro de 1.ª ordem em h, sempre por excesso (com h = 0,004 eram até 1,4 p.p. a mais do que o Monte Carlo). A extrapolação de Richardson elimina esse termo:</p>' +
+        tex('u=2\\,u^{(h/2)}-u^{(h)}' + (pide.pvGrossa && pide.pvFina ? '\\qquad\\text{aqui, a }+' + Math.round(alvo * 100) + '\\%\\text{ em ' + hs + ' sessões: }\\ 2\\times ' + texNum(pide.pvFina[hs - 1], 5) + '-' + texNum(pide.pvGrossa[hs - 1], 5) + '=' + texNum(2 * pide.pvFina[hs - 1] - pide.pvGrossa[hs - 1], 5) : ''), true) +
         tab(cab6, linhas6, 'ps-t-larga') +
         (naData && !mle ? '<p class="ps-small">A coluna "Site (Python)" é a probabilidade publicada (previsao.json, 4 casas). As diferenças vêm só dos parâmetros: com os mesmos parâmetros, esta PIDE e a do Python coincidem até 10<sup>−13</sup> (testado em 40 ações).</p>' : '') +
-        '<p><b>Verificação independente por Monte Carlo.</b> No Merton a simulação do máximo contínuo é exata: em cada sessão sorteia-se o número de saltos e os instantes; entre saltos o preço é browniano e a probabilidade de tocar a barreira nesse troço, dados os extremos x<sub>0</sub>, x<sub>1</sub> < b, é exp(−2(b − x<sub>0</sub>)(b − x<sub>1</sub>)/(σ²L)) (ponte browniana). O VG simula-se como diferença de dois processos Gama (Madan, Carr e Chang, 1998), com ' + (mc ? mc.M : 100) + ' subpassos por sessão: o valor no fim de cada subpasso dá um limite inferior (monitorização discreta) e o valor no início mais o salto positivo do subpasso dá um majorante. Nos testes, a PIDE do Merton bate com o Monte Carlo; a do VG, com esta grelha (h ≈ 0,004), fica até cerca de 1 ponto percentual acima e aproxima-se do Monte Carlo quando se refina a grelha (h = 0,002 e 0,001).</p>' +
+        '<p><b>Verificação independente por Monte Carlo.</b> No Merton a simulação do máximo contínuo é exata: em cada sessão sorteia-se o número de saltos e os instantes; entre saltos o preço é browniano e a probabilidade de tocar a barreira nesse troço, dados os extremos x<sub>0</sub>, x<sub>1</sub> < b, é exp(−2(b − x<sub>0</sub>)(b − x<sub>1</sub>)/(σ²L)) (ponte browniana). O VG simula-se como diferença de dois processos Gama (Madan, Carr e Chang, 1998), com ' + (mc ? mc.M : 100) + ' subpassos por sessão: o valor no fim de cada subpasso dá um limite inferior (monitorização discreta) e o valor no início mais o salto positivo do subpasso dá um majorante. Nos testes (docs/verificacao-previsao.md, 6 ações), a PIDE do Merton fica dentro de cerca de 1 erro-padrão do Monte Carlo exato e a do VG, com a extrapolação de Richardson, a menos de 0,1 p.p. do enquadramento do Monte Carlo.</p>' +
         (mc ? '<p class="ps-small ps-mut">Monte Carlo com semente ' + mc.seed + ': ' + num(mc.N) + ' trajetórias no Merton e ' + num(mc.Nvg) + ' no VG; ± é o erro-padrão.</p>' : '<p><button type="button" class="ps-btn" data-a="correrMC">Correr o Monte Carlo (cerca de 10 s)</button></p>');
     }
     h += sec(6, 'Probabilidade de tocar +' + Math.round(alvo * 100) + '% (a PIDE do site)', corpo6, true);
@@ -1323,7 +1348,7 @@
       '<p>No VG (σ = 0 em (16): só saltos), os dois lados do integral são integrais de Frullani:</p>' +
       tex('\\int(e^z-1)\\,\\nu(dz)=\\frac1\\kappa\\ln\\frac{B-A}{B-A-1}+\\frac1\\kappa\\ln\\frac{A+B}{A+B+1}=' + T(V.compMais) + (V.compMenos < 0 ? T(V.compMenos) : '+' + T(V.compMenos)) + '=' + T(V.comp), true) +
       tex('-c^{*}=-\\frac1\\kappa\\ln\\Big(1-\\theta\\kappa-\\frac{\\sigma^2\\kappa}{2}\\Big)=' + T(-V.gama) + '\\qquad(\\text{diferença } ' + T(V.comp + V.gama, 2) + ')', true) +
-      '<p><b>8. Discretização.</b> A secção 6 do artigo usa o esquema de Cruz e Ševčovič (2018) com Δx = 0,01, Δt = 0,005 (T = 1 ano) e x ∈ [−4, 4]. Aqui, em sessões: ' + (pide ? 'Merton com h = ' + nf(pide.gM.h, 5) + ' (' + pide.gM.n + ' nós), VG com h = ' + nf(pide.gV.h, 5) + ' (' + pide.gV.n + ' nós) e Δt = ' + nf(pide.dt, 3) : 'a calcular') + '. Com esta grelha a PIDE do VG dá cerca de 1 p.p. a mais do que o Monte Carlo, e converge ao refinar.</p>');
+      '<p><b>8. Discretização.</b> A secção 6 do artigo usa o esquema de Cruz e Ševčovič (2018) com Δx = 0,01, Δt = 0,005 (T = 1 ano) e x ∈ [−4, 4]. Aqui, em sessões: ' + (pide ? 'Merton com h = ' + nf(pide.gM.h, 5) + ' (' + pide.gM.n + ' nós), VG com h = ' + nf(pide.gV.h, 5) + ' e h/2 (' + pide.gV.n + ' e ' + (pide.gVfina ? pide.gVfina.n : 2 * pide.gV.n) + ' nós) e Δt = ' + nf(pide.dt, 3) : 'a calcular') + '. No VG a difusão dos saltos pequenos dá um erro de 1.ª ordem em h, por excesso; a extrapolação de Richardson das duas grelhas deixa-o abaixo de 0,1 p.p. contra Monte Carlo (ver a secção 6 da página de cada ação).</p>');
 
     // B. Cruz, Grossinho, Ševčovič e Udeani (2022)
     h += secA('B', 'Cruz, Grossinho, Ševčovič e Udeani (2022): os modelos da secção 3.2',
@@ -1490,6 +1515,11 @@
     serieEscala: function (v) { if (EST) { EST.log = v === '1'; desenharSerie(); } },
     serieCSV: function () { if (EST) serieCSV(); },
     origem: function (v) { if (EST) mudarOrigem(EST.S.n - 1 + (+v)); },
+    bandas: function () {
+      if (!EST) return;
+      EST.P.bandas = !EST.P.bandas; desenharPrevisao();
+      var b = main.querySelector('[data-a="bandas"]'); if (b) b.focus({ preventScroll: true });
+    },
     correrMC: function () { if (EST) correrMC(); },
     calcJSON: function () { if (EST) calcJSON(); }
   };

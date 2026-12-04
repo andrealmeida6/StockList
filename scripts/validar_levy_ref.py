@@ -9,10 +9,12 @@ Uso:
   python scripts/validar_levy_ref.py <pasta com acoes/<T>.parquet ou -> ref.json AAPL KO TSLA ...
   (com "-", descarrega os acoes/<T>.parquet do Storage público do Supabase; só lê)
 
-Resultado a 02/12/2026, 40 ações: a função objetivo coincide (|Δ ln L| < 1e−9), a PIDE com os mesmos
-parâmetros coincide até 1e−13 e a CDF do VG até 3e−13. Na calibração o JS chega sempre a uma
-verosimilhança igual ou maior: o L-BFGS-B do Python às vezes para antes do máximo (MTRI no VG,
-5,28 em ln L; BEN e ATLC no Merton, ≈ 1,1).
+Resultado a 04/12/2026 (9 ações: KO AAPL TSLA AXTI CAPR XXII MTRI BEN ATLC, com os mesmos 8 arranques no Merton e
+4 no VG nos dois lados): a função objetivo coincide (|Δ ln L| < 3e−11), a PIDE com os mesmos parâmetros coincide até
+4e−13 e a CDF do VG até 1,4e−13. Na calibração coincidem (|Δ ln L| < 1e−6), exceto no VG das ações com κ ≈ 1,5 e
+retornos repetidos (CAPR 0,037, MTRI 0,081): aí o Nelder–Mead do JS chega ao vértice de um pico da cúspide (c igual a
+um retorno observado) e o L-BFGS-B do Python fica junto dele (ver docs/verificacao-previsao.md).
+A 02/12/2026, antes destas correções, o Python ficava às vezes abaixo (MTRI no VG 5,28; BEN e ATLC no Merton ≈ 1,1).
 """
 import io
 import json

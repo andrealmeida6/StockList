@@ -2,7 +2,7 @@
 
 Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volume) desde 2010 das ações ativas dos EUA, atualizado sozinho. Serve o Power BI ([powerbi/stk_v2.pbix](../powerbi/stk_v2.pbix)) e um site.
 
-## Continuar noutra sessão (estado a 02/12/2026)
+## Continuar noutra sessão (estado a 04/12/2026)
 
 - **Código:** tudo no `main`. O branch `claude/gifted-dirac-ywo6kd` foi juntado a 02/12/2026.
 - **Instalar:** `pip install -r scripts/requirements.txt` (numpy, pandas, pyarrow, scipy, requests, openpyxl, psycopg).
@@ -10,11 +10,12 @@ Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volum
 - **Dados para as análises:** `python scripts/baixar_anos.py <pasta>` descarrega `anos/2010.parquet` a `anos/2026.parquet` (≈ 170 MB).
 - **Regenerar os dados do site:**
   - `python scripts/semanas_5pct.py <pasta> semanas.csv --json site/dados/oportunidades.json` (≈ 10 s);
-  - `N_BT=400 AMOSTRAS=amostras.parquet python scripts/previsao_5pct.py backtest <pasta> site/dados/backtest_previsao.json` (≈ 30 min em 4 núcleos; as amostras não estão no repositório);
-  - `python scripts/previsao_5pct.py previsao <pasta> site/dados/previsao.json site/dados/backtest_previsao.json` (≈ 4,5 min);
-  - score por ação: no Actions, workflow "Score da previsão" (`score.yml`, ≈ 40 min). À mão: `python scripts/score_previsao.py parte <i> <n> parte_i.json` para cada parte e depois `python scripts/score_previsao.py juntar <pasta>`; para testar, `python scripts/score_previsao.py acoes teste.json AAPL KO`;
+  - `N_BT=400 AMOSTRAS=amostras.parquet python scripts/previsao_5pct.py backtest <pasta> site/dados/backtest_previsao.json` (≈ 1 h 30 em 4 núcleos desde 04/12/2026; as amostras não estão no repositório);
+  - `python scripts/previsao_5pct.py previsao <pasta> site/dados/previsao.json site/dados/backtest_previsao.json` (≈ 15 min em 4 núcleos);
+  - previsão, backtest e score por ação de uma vez: no Actions, workflow "Previsão, backtest e score" (`score.yml`, ≈ 1 h 30 a 2 h; grava os três JSON, faz commit no `main` e pede um build do Pages). Score à mão: `python scripts/score_previsao.py parte <i> <n> parte_i.json` para cada parte e depois `python scripts/score_previsao.py juntar <pasta>`; para testar, `python scripts/score_previsao.py acoes teste.json AAPL KO`;
   - `python scripts/simbolos_site.py` grava `site/dados/simbolos.json`, a lista da Pesquisa. Lê `stocklist.cargas` com `SUPABASE_DB_URL` (só leitura) ou um JSON passado como argumento.
 - **Validar o `site/levy.js` contra o `levy.py`:** `python scripts/validar_levy_ref.py - ref.json AAPL KO TSLA` e depois `node scripts/validar_levy.js ref.json`.
+- **Verificação matemática da previsão** (04/12/2026, para revisão externa): [docs/verificacao-previsao.md](verificacao-previsao.md). Refazer com `python scripts/verificar_previsao.py <pasta com <T>.parquet> res.json KO AAPL ...` e `node scripts/verificar_js.js site/levy.js res.json` (≈ 2 a 4 min por ação).
 - **Utilizadores do login:** `andreborges`, `jose.cruz` e `joao.martins`, sem password (lista `UTILIZADORES` no `site/app.js`).
 - **Testar o site:** `python3 -m http.server 8765 --bind 127.0.0.1 &` e depois `NODE_PATH=$(npm root -g) node scripts/testar_site.js`. O teste cobre o login, as 7 páginas, os valores de entrada e saída da CAPR, a pesquisa, o gráfico da previsão da AAPL e o telemóvel.
 - **Site publicado:** página privada no claude.ai, https://claude.ai/artifact/9Qc4AepVH5sj6R24hyvNR3 (login `andreborges`). Para atualizar: `python scripts/publicar_artifact.py <saida.html>` e publicar com a ferramenta Artifact nesse URL, com os ficheiros de `site/` (o cabeçalho do script tem a lista). Numa sessão nova, ler primeiro o artifact. Ficou na versão anterior a 02/12/2026 à tarde: não tem a Pesquisa, as Referências, a previsão contra o real nem a regra de todos os anos. O site de referência é o GitHub Pages.
@@ -24,9 +25,9 @@ Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volum
   2. O workflow diário está em `ci/workflows/precos.yml`, mas o GitHub só corre o que está em `.github/workflows/`. Mover pela interface web do GitHub ou com um token com permissão de workflows.
   3. Atualizar a previsão todos os dias (juntar ao workflow).
   4. Segurança: Supabase Auth com RLS (plano combinado, por fazer; mexe no Supabase, por isso confirmar com o André antes). O login atual é só uma porta no browser. Com o site público, os nomes dos utilizadores veem-se no `site/app.js` e os JSON de `site/dados/` abrem-se diretamente.
-  5. Python: levar para o `levy.py` os 4 pontos de partida extra do Merton que o `levy.js` usa, e uma grelha mais fina ou extrapolação na PIDE do Variance Gamma (ver "Site: pesquisa, previsão contra o real e cálculos").
+  5. ~~Arranques do Merton e PIDE do VG no Python~~ Resolvido a 04/12/2026 (ver "Verificação matemática da previsão"): os mesmos 8 arranques no Merton e 4 no VG, no Python e no JS, com polimento nos parâmetros naturais; PIDE do VG com extrapolação de Richardson. O `backtest_previsao.json` e o `score_previsao.json` só ficam com o código novo quando o workflow do pendente 7 correr.
   6. ~~PDFs dos artigos~~ Resolvido a 03/12/2026, por decisão do André. Os PDFs estão no repositório **privado** `andrealmeida6/StockList-artigos`, com um README do que se usou de cada artigo. São versões dos autores: os dois artigos foram compilados a 1/08/2022 e o capítulo é o arXiv 2207.11568v1. O site mostra as fórmulas e as referências, e cada artigo tem um link "PDF (acesso restrito)". O GitHub só abre o PDF a quem foi convidado para esse repositório (Settings → Collaborators); os outros veem 404 e têm o arXiv. O ramo público `claude/gifted-dirac-ywo6kd` ainda tem os PDFs em `docs/artigos/` (o resto já está no `main`); falta apagá-lo em github.com/andrealmeida6/StockList/branches. Todas as citações do site foram conferidas nestes PDFs, e a numeração é igual à do arXiv v1. Não pôr os PDFs neste repositório, que é público.
-  7. **Score da previsão por ação:** mover `ci/workflows/score.yml` para `.github/workflows/score.yml` (no GitHub: abrir o ficheiro, editar, mudar o nome para `.github/workflows/score.yml` e fazer commit) e correr em Actions → "Score da previsão" → Run workflow. Não precisa de secrets.
+  7. **Previsão, backtest e score por ação:** mover `ci/workflows/score.yml` para `.github/workflows/score.yml`. No GitHub: abrir https://github.com/andrealmeida6/StockList/edit/main/ci/workflows/score.yml, mudar o nome no campo do caminho para `.github/workflows/score.yml` e fazer commit. Corre sozinho com esse commit (e depois em Actions → "Previsão, backtest e score" → Run workflow). Não precisa de secrets. O token do Codespace não tem a permissão `workflow`, por isso não se faz daqui. Até lá, a tabela da Previsão ordena pela probabilidade de hoje; com o score, ordena pelas ações que o modelo melhor previu.
 
 ## Estado a 01/12/2026
 
@@ -190,7 +191,7 @@ Só a CAPR (semana 3, sexta) acertou nos 17 anos de 2010 a 2026; a LIQT (semana 
 
 `index.html` na raiz e `site/` (`estilo.css`, `app.js`, `dados/oportunidades.json`). O layout (cabeçalho, hero, cartões, calendário e navegação de telemóvel) foi copiado e adaptado do `global.css` do ON, com cores e marca próprias; o ON não foi alterado.
 
-- **Início:** indicadores, próximas oportunidades e calendário. Cada dia do calendário mostra as ações cuja semana ISO e dia de entrada coincidem com esse dia (pontos por número de anos: 10–11, 12–14, 15+).
+- **Início (desde 04/12/2026, pedido do André: "uma coisa mais ampla com as análises que agora temos, mas manter o calendário"):** apresenta o StockList como um todo, com os indicadores das três análises (ações com histórico, com previsão, com p ≥ 50%, oportunidades sazonais) e a próxima oportunidade. Segue-se o cartão "As análises" (Pesquisa e página da ação, Previsão, Oportunidades sazonais, Método e validação), as mais prováveis de +5% em 10 sessões, "Onde o modelo previu melhor" (só quando houver score) e as próximas oportunidades. O calendário fica à direita, e no telemóvel aparece primeiro. A tabela "As mais consistentes" saiu do Início (está nas Oportunidades). Cada dia do calendário mostra as ações cuja semana ISO e dia de entrada coincidem com esse dia (pontos por número de anos: 10–11, 12–14, 15+).
 - **Pesquisa:** as 5 569 ações com histórico, por símbolo, nome ou indústria (ver a secção "Site: pesquisa, previsão contra o real e cálculos").
 - **Oportunidades:** as 53 combinações (antes 79), com pesquisa, filtro por dia de entrada e ordenação. A coluna "Anos" mostra anos com acerto / anos do histórico.
 - **Ação (`#acao-XXX`):** qualquer ação da Pesquisa. Mostra a série de preços, a previsão contra o real e os cálculos, e cada combinação sazonal com o valor de entrada, o valor de saída, o dia da saída, o ganho máximo e a sessão do +5% em cada ano.
@@ -211,23 +212,23 @@ Aplicação do artigo de J. Cruz e D. Ševčovič, "On solutions of a partial in
 - **PIDE:** a do artigo, com o esquema de Cruz & Ševčovič (2018): difusão implícita, integral explícito. Com uma barreira em ln(1,05), a solução é a probabilidade de o máximo tocar fecho × 1,05 até cada sessão (1 a 10). Medida neutra ao risco, como no artigo.
 - **Validação do solver:** sem saltos difere da fórmula fechada em menos de 0,3 p.p.; a put europeia com os parâmetros da secção 6 do artigo bate com a fórmula de Merton (≈ 0,01 em 100); com saltos bate com Monte Carlo (≈ 1 p.p., a diferença esperada da monitorização discreta). A coluna de Black-Scholes da Tabela 1 do artigo foi calculada com σ = 0,12 e não 0,23 (confirmado pelo terceiro artigo, que usa σ = 0,12 e dá o mesmo 4,78444); as colunas com saltos não se reproduzem a partir dos parâmetros indicados.
 - **Backtest (01/12/2026):** 25 608 previsões em datas passadas de 398 ações (2011–2026), cada uma só com dados até essa data. Taxa real 46,8%, prevista 45,5%. Brier: modelo do artigo 0,2163; frequência histórica da ação 0,2210; Black-Scholes sem saltos 0,2222; taxa média 0,2490. Calibração por decis entre 1 e 3 p.p. da diagonal.
-- **Previsão a 01/12/2026:** 5 037 ações com 250+ dias; 3 156 com p ≥ 50% e 47 com p ≥ 80% em 10 sessões. Quase todas as do topo são ações de poucos dólares e muito voláteis.
+- **Previsão a 01/12/2026 (regenerada a 04/12/2026 com o código verificado):** 5 037 ações com 250+ dias; 3 059 com p ≥ 50% e 16 com p ≥ 80% em 10 sessões (antes 3 108 e 17). Mediana da mudança −0,5 p.p., sobretudo no VG (ver [docs/verificacao-previsao.md](verificacao-previsao.md)). Quase todas as do topo são ações de poucos dólares e muito voláteis.
 - **Limite:** a probabilidade vem da volatilidade e dos saltos; não é uma previsão de direção. As mais prováveis de tocar +5% também são as mais prováveis de tocar −5%.
-- **Atualizar:** `python scripts/previsao_5pct.py backtest <pasta anos/> site/dados/backtest_previsao.json` (≈ 30 min em 4 núcleos, com os dois modelos e a liquidez; com `AMOSTRAS=caminho.parquet` grava as amostras) e `python scripts/previsao_5pct.py previsao <pasta anos/> site/dados/previsao.json site/dados/backtest_previsao.json` (≈ 4,5 min).
+- **Atualizar:** `python scripts/previsao_5pct.py backtest <pasta anos/> site/dados/backtest_previsao.json` (≈ 1 h 30 em 4 núcleos, com os dois modelos e a liquidez; com `AMOSTRAS=caminho.parquet` grava as amostras) e `python scripts/previsao_5pct.py previsao <pasta anos/> site/dados/previsao.json site/dados/backtest_previsao.json` (≈ 15 min).
 - **Score por ação (03/12/2026, `scripts/score_previsao.py`).** Pedido do André: saber em que ações o modelo prevê melhor e ordenar por isso.
   - Para cada ação, em datas de origem a cada 10 sessões nos últimos 5 anos (ancoradas na última sessão completa), calcula-se p_t como no `previsao_5pct.py` (mesmas funções, média de Merton e VG, só com os 250 retornos até t), e y_t = 1 se o máximo dos high das 10 sessões seguintes chegou a fecho × 1,05. As janelas de resultado não se sobrepõem.
   - Score = 1 − BS/BS_f, com BS = média de (p_t − y_t)² e BS_f o Brier da frequência histórica f_t (fração das janelas de 10 sessões dos 250 dias até t em que a ação tocou +5%, a regra simples que só usa o passado). Positivo: o modelo previu melhor do que essa frequência. Mínimo de 30 previsões.
   - Grava também o erro-padrão aproximado (dp de (p−y)² − (f−y)², a dividir por √n·BS_f; supõe previsões independentes, por isso é um mínimo), o score contra a climatologia da ação, 1 − BS/(ȳ(1−ȳ)), a AUC, a média prevista e a taxa real.
   - A última sessão de cada ação fica de fora (a carga de 01/12 apanhou-a com a bolsa aberta). Lê `acoes/<T>.parquet` do Storage público, sem credenciais.
   - **Piloto (03/12, 12 ações, 127 previsões cada):** os scores ficam entre −5% e +4% (GME +3,5%, TSLA +2,7%, MSFT +2,6%, KO −2,1%, JNJ −3,6%, NVDA −5,2%), com erro-padrão de 2 a 4 pontos. Contra a climatologia da ação quase todos dão ≤ 0, e a AUC fica entre 0,43 e 0,64. O modelo acerta o nível (prevê a probabilidade pela volatilidade), mas quase não distingue as semanas boas das más dentro de cada ação, e a medida neutra ao risco subestima a taxa real (por exemplo, KO 11% previsto contra 17% real). As diferenças entre ações são, em grande parte, ruído.
-  - **Custo:** ≈ 0,34 s por previsão num núcleo; ≈ 5 000 ações × 127 previsões ≈ 47 horas de núcleo. Não cabe no Codespace: corre no GitHub Actions (`ci/workflows/score.yml`, 20 partes em paralelo, ≈ 40 min, sem secrets), que junta tudo em `site/dados/score_previsao.json`, faz commit no `main` e pede um build do Pages. Até correr, o ficheiro está vazio e o site ordena pela probabilidade de hoje.
+  - **Custo:** ≈ 0,9 s por previsão num núcleo desde 04/12/2026 (era 0,34 s; mais arranques na calibração e PIDE do VG em duas grelhas); ≈ 5 000 ações × 127 previsões ≈ 160 horas de núcleo. Não cabe no Codespace: corre no GitHub Actions (`ci/workflows/score.yml`, 20 partes em paralelo, ≈ 2 h, sem secrets), que junta tudo em `site/dados/score_previsao.json`, faz commit no `main` e pede um build do Pages. Até correr, o ficheiro está vazio e o site ordena pela probabilidade de hoje.
 
 ### Variance Gamma e carteira (capítulo de Cruz, Grossinho, Ševčovič e Udeani, 2022)
 
 Aplicação de "Linear and Nonlinear Partial Integro-Differential Equations arising from Finance" (arXiv 2207.11568):
 
 - **Secção 3.2, Variance Gamma:** segundo modelo de Lévy, só com saltos e de atividade infinita (medida admissível com α = 1). Calibração por máxima verosimilhança com a densidade em Bessel K (κ limitado a [0,02; 1,5], porque com κ > 2 a densidade é infinita no centro e os retornos nulos das ações pouco líquidas tornavam a verosimilhança ilimitada). Deriva neutra ao risco c = (1/κ) ln(1 − θκ − σ²κ/2), a eq. 17 do capítulo.
-- **PIDE do Variance Gamma:** os saltos abaixo de h/2 entram como difusão (variância ∫ z² ν); os restantes num integral **implícito** (a intensidade total é enorme, o esquema explícito do Merton ficava instável), com pesos que preservam a variância de cada célula da grelha. Validado contra Monte Carlo por subordinação Gama (≈ 1 p.p.), converge ao refinar a grelha e tende para o Black-Scholes quando κ → 0.
+- **PIDE do Variance Gamma:** os saltos abaixo de h/2 entram como difusão (variância ∫ z² ν); os restantes num integral **implícito** (a intensidade total é enorme, o esquema explícito do Merton ficava instável), com pesos que preservam a variância de cada célula da grelha. A difusão dos saltos pequenos dá um viés de 1.ª ordem por excesso (o VG tem variação finita e não chega à barreira por deslizamento). Desde 04/12/2026 usa-se a extrapolação de Richardson u = 2u<sup>(h/2)</sup> − u<sup>(h)</sup> com h = 0,002 (no máximo 600 nós na grelha grossa). Contra Monte Carlo por diferença de Gamas, o erro fica abaixo de ≈ 0,3 p.p. (antes, +0,4 a +1,4 p.p. com h = 0,004). Ver [docs/verificacao-previsao.md](verificacao-previsao.md).
 - **Backtest (02/12/2026, as mesmas 25 608 previsões):** Brier Merton 0,2163, VG 0,2163, melhor AIC por ação 0,2164, **média dos dois 0,2159** (a melhor, por pouco). O VG ajusta melhor (AIC) em 54% dos casos. A previsão diária passou a usar a média (`MODELO=media`).
 - **Estratégia "compra no fecho, vende a +5% ou ao fim de 10 sessões":** retorno médio ≈ 0 em todos os decis da probabilidade (+0,04% por operação no total; −0,42% no decil mais alto). A mediana é +5% nos decis altos, mas as perdas quando não toca compensam. É o que a teoria prevê num mercado sem arbitragem.
 - **Secção 7, carteira (Markowitz/HJB):** não aplicada. O problema α(φ) = min −μᵀθ + φ/2 θᵀΣθ precisa de retornos esperados μ; o backtest mostra μ ≈ 0 para estas operações, por isso a otimização só minimizaria a variância e não acrescenta nada à pergunta do +5%. Fica para quando houver um sinal com retorno esperado positivo.
@@ -304,10 +305,11 @@ Pedido do André (02/12/2026): pesquisar rapidamente a série de qualquer ação
 - **`site/levy.js`:** tradução do `levy.py` em JavaScript.
   - Verosimilhança do Merton: mistura de Poisson truncada em k = 6.
   - Verosimilhança do VG: densidade com K_ν por trapézios na representação integral (DLMF 10.32.9).
-  - Otimização: Nelder–Mead com reinícios e com as mesmas transformações e limites do Python, e mais 4 pontos de partida no Merton para saltos grandes e raros.
+  - Otimização: Nelder–Mead com reinícios, com as mesmas transformações e limites do Python e os mesmos arranques (8 no Merton, 4 no VG), e um polimento final nos parâmetros naturais (04/12/2026).
   - CDF do VG por quadratura em ln G.
-  - PIDE: IMEX no Merton e totalmente implícita no VG, com h ≈ 0,004 e Δt = 0,05, como no Python.
+  - PIDE: IMEX no Merton e totalmente implícita no VG, com Δt = 0,05; h ≈ 0,002 no Merton e Richardson (h = 0,002 e h/2) no VG, como no Python (04/12/2026).
   - Monte Carlo com xoshiro128** e Gamas de Marsaglia–Tsang.
+- **Validação a 04/12/2026** (9 ações, código final): função objetivo |Δ| < 3e−11, PIDE ≤ 4e−13 e CDF do VG ≤ 1,4e−13. A calibração coincide, exceto nos picos da cúspide do VG (CAPR 0,037 e MTRI 0,081 em ln L a favor do JS).
 - **Validação (02/12/2026, 40 ações, `scripts/validar_levy_ref.py` + `scripts/validar_levy.js`):**
   - a função objetivo coincide (|Δ ln L| < 1e−9);
   - com os mesmos parâmetros, a PIDE coincide até 1e−13 e a CDF do VG até 3e−13 (contra `scipy.quad`);
@@ -333,14 +335,40 @@ Pedido do André (02/12/2026): pesquisar rapidamente a série de qualquer ação
     - Entrada e saída para 1 000, 10 000 e 100 000 $, a partir da curva de toque da PIDE.
 
   Os mesmos números vão no JSON dos cálculos (`artigos`). Foram conferidos por quadratura independente das densidades de Lévy.
-- **Achado: a PIDE do Variance Gamma sobrestima a probabilidade em ≈ 1 a 1,6 p.p. com a grelha h = 0,004.** Converge ao refinar a grelha:
+- **Achado (02/12/2026, resolvido a 04/12/2026 com Richardson): a PIDE do Variance Gamma sobrestimava a probabilidade em ≈ 1 a 1,6 p.p. com a grelha h = 0,004.** Convergia ao refinar a grelha:
 
   | Ação | h | h/2 | h/4 | Monte Carlo |
   | --- | --- | --- | --- | --- |
   | KO | 0,1813 | 0,1780 | 0,1759 | ≈ 0,173 a 0,177 |
   | AAPL | 0,2713 | 0,2662 | 0,2631 | ≈ 0,258 |
 
-  A PIDE do Merton está certa. O backtest do Brier foi feito com estes valores, por isso a calibração medida já inclui o viés. Melhorar no Python com uma grelha mais fina ou com extrapolação (pendente 5).
+  A PIDE do Merton está certa. O backtest do Brier de 02/12 foi feito com estes valores, por isso a calibração medida inclui o viés. O workflow do pendente 7 refaz o backtest com o código novo.
+
+### Verificação matemática da previsão (04/12/2026)
+
+Pedido do André: testar matematicamente a previsão, porque vai ser avaliada por um doutorado em matemática financeira. Relatório completo, para esse leitor: [docs/verificacao-previsao.md](verificacao-previsao.md). Scripts: `scripts/verificar_previsao.py` (referências independentes em Python) e `scripts/verificar_js.js` (o `site/levy.js` contra elas). Ações de teste: KO, AAPL, TSLA, AXTI, CAPR, XXII, MTRI, BEN e ATLC, com origem a 16/11/2026.
+
+- **Confirmado:**
+  - calibração no máximo global (exceto os picos da cúspide do VG);
+  - densidade do VG contra a mistura normal-Gama (≤ 3e−10);
+  - martingala (≤ 1e−11) e quantis do gráfico (≤ 2e−12);
+  - PIDE do Merton contra um Monte Carlo exato (|Δ| ≤ 0,07 p.p., todos dentro de 1 erro-padrão);
+  - JS = Python (≤ 4e−8 em ln L, ≤ 4e−13 na PIDE).
+- **Corrigido:**
+  - PIDE do VG com viés de +0,4 a +1,4 p.p.: agora Richardson, com |Δ| ≤ 0,4 p.p. contra o MC e um indício de −0,2 a −0,3 p.p. no ATLC, por investigar;
+  - arranques e polimento das calibrações (8 no Merton, 4 no VG, iguais no Python e no JS);
+  - transbordo de K_ν no Python;
+  - paragem do Nelder–Mead do JS nos picos da cúspide;
+  - ordenação numérica no MC do JS.
+- **Decidido:** a densidade do VG continua com o piso |x − c| ≥ 1e−10 (`VG_EPS`), agora documentado como regularização. A versão exata deixava os otimizadores a perseguir o vértice dos picos (30 s no browser no MTRI).
+- **Para discussão (secção 5 do relatório):**
+  - parâmetros na fronteira (λ = 0,5 em 24% das ações, κ = 1,5 em 15%);
+  - cúspide do VG com preços discretos: a solução de fundo é uma verosimilhança censurada por intervalos, ou κ < 1;
+  - medida neutra ao risco contra a histórica;
+  - máximo contínuo contra o high observado;
+  - incerteza dos parâmetros;
+  - média simples dos modelos.
+- **Custo:** ≈ 0,9 s de CPU por previsão (era 0,34 s).
 
 ## Riscos
 

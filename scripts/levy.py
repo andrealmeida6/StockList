@@ -41,6 +41,12 @@ def calibrar_merton(r):
     """Parâmetros diários (mu, sigma, lam, m, delta) por máxima verosimilhança.
 
     r: retornos logarítmicos diários (fecho a fecho). lam = saltos por dia (0 < lam < 0,5).
+
+    A verosimilhança de Merton com 250 retornos tem muitas vezes vários máximos, alguns nos limites:
+    saltos raros e quase pontuais (δ → 0,005) ou uma mistura de duas normais com λ → 0,5. Por isso:
+    8 arranques (os mesmos do site/levy.js: 3 com δ0 = 3 s0, 4 com saltos raros e grandes, 1 com
+    λ0 = 0,4), L-BFGS-B na parametrização transformada e, a partir de cada um, um polimento nos parâmetros
+    naturais (_polir). Fica o maior ln L.
     """
     r = np.asarray(r, float)
     r = r[np.isfinite(r)]
@@ -55,18 +61,47 @@ def calibrar_merton(r):
         f = _densidade_merton(r, mu, s, lam, m, d)
         return -float(np.sum(np.log(np.maximum(f, 1e-300))))
 
+    def nll_nat(x):
+        return -float(np.sum(np.log(np.maximum(_densidade_merton(r, *x), 1e-300))))
+
     melhor = None
-    for lam0, m0 in ((0.05, 0.0), (0.02, -2 * s0), (0.02, 2 * s0)):
-        t0 = [med, math.log(s0), math.log(lam0 / (0.5 - lam0)), m0, math.log(3 * s0)]
+    for lam0, m0, d0 in ARRANQUES_MERTON:
+        t0 = [med, math.log(s0), math.log(lam0 / (0.5 - lam0)), max(-0.45, min(0.45, m0 * s0)),
+              math.log(3 * s0) if d0 == 3 else math.log(max(d0 * s0 - 0.005, 1e-3))]
         try:
             res = minimize(nll, t0, method="L-BFGS-B",
                            bounds=[(-0.05, 0.05), (math.log(1e-4), math.log(0.5)), (-12, 8), (-0.5, 0.5), (-8, 0.5)])
         except (ValueError, FloatingPointError):
             continue
-        if melhor is None or res.fun < melhor.fun:
-            melhor = res
-    mu, s, lam, m, d = desembrulhar(melhor.x)
-    return {"mu": mu, "sigma": s, "lam": lam, "m": m, "delta": d, "nll": float(melhor.fun), "n": int(len(r))}
+        x, f = _polir(nll_nat, desembrulhar(res.x), float(res.fun), LIM_MERTON_NAT)
+        if melhor is None or f < melhor[1]:
+            melhor = (x, f)
+    mu, s, lam, m, d = melhor[0]
+    return {"mu": mu, "sigma": s, "lam": lam, "m": m, "delta": d, "nll": melhor[1], "n": int(len(r))}
+
+
+# arranques (λ0, m0 em unidades de s0, δ0 em unidades de s0; δ0 = 3 usa δ = 0,005 + 3 s0 como no início)
+ARRANQUES_MERTON = ((0.05, 0, 3), (0.02, -2, 3), (0.02, 2, 3), (0.01, -5, 1), (0.01, 5, 1), (0.005, -10, 1), (0.005, 10, 1), (0.4, 0, 1))
+
+
+# limites nos parâmetros naturais: a imagem exata dos limites da parametrização transformada
+LIM_MERTON_NAT = [(-0.05, 0.05), (1e-4, 0.5), (0.5 / (1 + math.exp(12)), 0.5 / (1 + math.exp(-8))), (-0.5, 0.5),
+                  (0.005 + math.exp(-8), 0.005 + math.exp(0.5))]
+LIM_VG_NAT = [(-0.05, 0.05), (1e-4, 0.5), (-0.3, 0.3), (0.02 + 1.48 / (1 + math.exp(8)), 0.02 + 1.48 / (1 + math.exp(-8)))]
+
+
+def _polir(nll, x0, f0, limites):
+    """Polimento final nos parâmetros naturais, com limites de caixa (L-BFGS-B). Na parametrização
+    transformada o gradiente anula-se perto dos limites e o otimizador pode parar antes do máximo
+    (por exemplo λ → 0,5 ou κ → 0,02). Fica o melhor dos dois."""
+    x0 = [min(max(v, lo), hi) for v, (lo, hi) in zip(x0, limites)]
+    try:
+        res = minimize(nll, x0, method="L-BFGS-B", bounds=limites)
+        if math.isfinite(res.fun) and res.fun < f0:
+            return [float(v) for v in res.x], float(res.fun)
+    except (ValueError, FloatingPointError):
+        pass
+    return [float(v) for v in x0], f0
 
 
 # ---------------------------------------------------------------- PIDE (esquema IMEX)
@@ -89,11 +124,12 @@ def deriva(p, modo="rn", r=0.0):
     return r - p["sigma"] ** 2 / 2 - p["lam"] * kappa
 
 
-def prob_toque(p, dias=10, barreira=LN_BARREIRA, modo="rn", h=0.004, dt=0.05, completo=False):
+def prob_toque(p, dias=10, barreira=LN_BARREIRA, modo="rn", h=0.002, dt=0.05, completo=False):
     """P(máximo do preço ≥ e^barreira × preço inicial até ao dia k), k = 1..dias.
 
     Resolve u_τ = a u_xx + ω u_x + λ ∫ u(x+z) φ(z) dz − λ u em x < barreira, u = 1 na barreira,
-    u(0, x) = 0. Devolve um array com u(k, 0); com completo=True devolve (x, U) com U[k-1] = u(k, ·)
+    u(0, x) = 0. Com h = 0,002 e Δt = 0,05 o erro contra um Monte Carlo exato em tempo contínuo fica
+    abaixo de ≈ 0,06 p.p. (com h = 0,004 chegava a 0,14 p.p.; ver docs/verificacao-previsao.md). Devolve um array com u(k, 0); com completo=True devolve (x, U) com U[k-1] = u(k, ·)
     em toda a grelha (u(k, x) = P(máximo ≥ barreira − x), o que dá a curva para vários alvos de uma vez).
     """
     a, c, lam, m, d = p["sigma"] ** 2 / 2, deriva(p, modo), p["lam"], p["m"], p["delta"]
@@ -176,25 +212,49 @@ def put_merton_fechada(S, K, T, r, sigma, lam, m, d, kmax=60):
 #     ν(z) = e^{A z − B |z|} / (κ |z|),   A = θ/σ²,   B = √(θ² + 2σ²/κ) / σ².
 # Admissível com α = 1, μ = 0, D± = A ± B (Observação 2 do capítulo).
 
+VG_EPS = 1e-10    # piso de |x − c| na densidade do VG (ver _logdens_vg)
+
+
 def _logdens_vg(r, c, s, th, k):
     from scipy.special import kve
     x = r - c
     ordem = 1.0 / k - 0.5
     g = math.sqrt(th * th + 2 * s * s / k)
-    ax = np.maximum(np.abs(x), 1e-10)
+    # Em x = c a forma |x|^ν K_ν(·|x|) é 0·∞. Usa-se |x − c| ≥ VG_EPS = 1e−10: abaixo disso a densidade fica constante,
+    # igual a f(c ± 1e−10), que difere do limite exato f(c) num relativo da ordem de (1e−10 g/σ²)^{2ν}, ν = 1/κ − ½
+    # (1,2e−3 com κ ≈ 1,5; < 1e−9 com κ ≤ 1). É uma regularização deliberada: com preços discretos, a verosimilhança tem picos
+    # com c igual a um retorno observado (κ > 1), e com a densidade exata o vértice do pico é inatingível (ln L sobe até
+    # |c − r_i| = 0), de modo que um otimizador sem gradiente o persegue indefinidamente. Com o piso, o pico é plano em
+    # |c − r_i| < 1e−10, muito abaixo da resolução dos preços (um cêntimo em 10 000 USD é 1e−6 em log-retorno).
+    # Ver docs/verificacao-previsao.md.
+    ax = np.maximum(np.abs(x), VG_EPS)
     y = ax * g / (s * s)
+    with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+        lk = np.log(np.maximum(kve(ordem, y), 1e-300)) - y
+        # K_ν (sem escala logarítmica) transborda quando y → 0 com ν grande: com |x − c| = 1e−10, a partir de ν ≈ 38
+        # (κ ≈ 0,026). Aí vale a série K_ν(y) = Γ(ν)/2 (2/y)^ν (1 − y²/(4(ν − 1)) + O(y⁴)), e onde transborda
+        # (y < 2e−5 mesmo com ν = 49,5, κ = 0,02) o termo seguinte é < 1e−19.
+        serie = math.lgamma(ordem) - math.log(2.0) + ordem * (math.log(2.0) - np.log(y))
+        if ordem > 1.5:
+            serie = serie + np.log1p(-y * y / (4 * (ordem - 1)))
+        lk = np.where(np.isfinite(lk), lk, serie)
     return (math.log(2.0) + th * x / (s * s) - (math.log(k) / k + 0.5 * math.log(2 * math.pi) + math.log(s) + math.lgamma(1 / k))
-            + ordem * (np.log(ax) - math.log(g)) + np.log(np.maximum(kve(ordem, y), 1e-300)) - y)
+            + ordem * (np.log(ax) - math.log(g)) + lk)
 
 
 def calibrar_vg(r):
     """Parâmetros diários do Variance Gamma (c, sigma, theta, kappa) por máxima verosimilhança.
 
     kappa limitado a [0,02; 1,5]: acima de 2 a densidade é infinita no centro e os muitos
-    retornos nulos das ações pouco líquidas tornariam a verosimilhança ilimitada."""
+    retornos nulos das ações pouco líquidas tornariam a verosimilhança ilimitada. Entre 1 e 2 a densidade
+    tem uma cúspide em x = c (≈ 1 − C|x − c|^{2/κ − 1}), por isso a verosimilhança não é suave em c e tem
+    picos com c igual a um retorno observado (preços discretos, retornos repetidos). Um pico desses é um
+    artefacto, não um ajuste melhor, e torna o máximo sensível ao arranque (ver docs/verificacao-previsao.md).
+    Quatro arranques (c0 = mediana e média, κ0 = 0,2 e 0,8), o melhor, e polimento nos parâmetros naturais."""
     r = np.asarray(r, float)
     r = r[np.isfinite(r)]
     med = float(np.median(r))
+    media = float(np.mean(r))
     s0 = max(float(np.std(r)), 1e-3)
 
     def desembrulhar(t):
@@ -206,8 +266,10 @@ def calibrar_vg(r):
         return v if math.isfinite(v) else 1e12
 
     melhor = None
-    for k0 in (0.2, 0.8):
-        t0 = [med, math.log(s0), 0.0, math.log((k0 - 0.02) / (1.5 - k0))]
+    # c0 = mediana e c0 = média: nas ações pouco líquidas a mediana é muitas vezes um retorno repetido (0), ou seja,
+    # o arranque fica em cima de um pico da cúspide, onde o gradiente numérico não tem sentido.
+    for c0, k0 in ((med, 0.2), (med, 0.8), (media, 0.2), (media, 0.8)):
+        t0 = [c0, math.log(s0), 0.0, math.log((k0 - 0.02) / (1.5 - k0))]
         try:
             res = minimize(nll, t0, method="L-BFGS-B",
                            bounds=[(-0.05, 0.05), (math.log(1e-4), math.log(0.5)), (-0.3, 0.3), (-8, 8)])
@@ -215,8 +277,15 @@ def calibrar_vg(r):
             continue
         if melhor is None or res.fun < melhor.fun:
             melhor = res
-    c, s, th, k = desembrulhar(melhor.x)
-    return {"c": c, "sigma": s, "theta": th, "kappa": k, "nll": float(melhor.fun), "n": int(len(r))}
+
+    def nll_nat(t):
+        v = -float(np.sum(_logdens_vg(r, *t)))
+        return v if math.isfinite(v) else 1e12
+
+    x, f = _polir(nll_nat, desembrulhar(melhor.x), float(melhor.fun),
+                  LIM_VG_NAT)
+    c, s, th, k = x
+    return {"c": c, "sigma": s, "theta": th, "kappa": k, "nll": f, "n": int(len(r))}
 
 
 def deriva_vg(p, modo="rn", r=0.0):
@@ -251,18 +320,48 @@ def _pesos_vg(p, h, kmax):
     return wpos, wneg, var_peq, med_peq
 
 
-def prob_toque_vg(p, dias=10, barreira=LN_BARREIRA, modo="rn", h=0.004, dt=0.05, completo=False):
-    """Como prob_toque, para o Variance Gamma. Os saltos pequenos (|z| < h/2) aproximam-se por difusão
-    (variância ∫ z² ν), os restantes entram no integral explícito célula a célula."""
-    c = deriva_vg(p, modo)
+VG_H = 0.002      # passo da grelha grossa (a fina tem metade)
+VG_NMAX = 600     # nós da grelha grossa no máximo: acima disto o passo cresce (ações muito voláteis)
+
+
+def grelha_vg(p, dias, barreira, h=VG_H, nmax=VG_NMAX):
+    """Grelha da PIDE do VG: domínio [−L, b) com L = max(0,3; 5 dp a `dias` sessões) e a barreira num nó.
+    O passo é h, ou (L + b)/nmax se isso for maior. Devolve (nb, baixo, h)."""
     sd = math.sqrt(dias * (p["sigma"] ** 2 + p["theta"] ** 2 * p["kappa"] + p["theta"] ** 2))
+    L = max(0.3, 5 * sd)
+    if nmax:
+        h = max(h, (L + barreira) / nmax)
     nb = max(int(math.ceil(barreira / h)), 4)
     h = barreira / nb
-    baixo = int(math.ceil(max(0.6, 8 * sd) / h))
+    return nb, int(math.ceil(L / h)), h
+
+
+def prob_toque_vg(p, dias=10, barreira=LN_BARREIRA, modo="rn", h=VG_H, dt=0.05, completo=False, richardson=True, nmax=VG_NMAX):
+    """Como prob_toque, para o Variance Gamma.
+
+    Esquema numa grelha: os saltos pequenos (|z| < h/2) aproximam-se por difusão (variância ∫ z² ν) e os
+    restantes entram célula a célula num integral implícito (_pide_vg). O VG tem variação finita e, com a
+    deriva neutra ao risco (c < 0), só passa a barreira por saltos; a difusão dos saltos pequenos deixa-o
+    "deslizar" até ela, o que dá um erro de 1.ª ordem em h, sempre por excesso (≈ +1 p.p. com h = 0,004).
+    Por isso, por omissão, resolve-se em h e em h/2 e usa-se a extrapolação de Richardson
+    u = 2 u_{h/2} − u_h, nos nós da grelha grossa. Contra Monte Carlo (scripts/verificar_previsao.py) o erro
+    fica abaixo de 0,1 p.p. Com richardson=False e nmax=0 devolve o esquema simples em h."""
+    c = deriva_vg(p, modo)
+    nb, baixo, h = grelha_vg(p, dias, barreira, h, nmax)
+    x, U = _pide_vg(p, c, dias, nb, baixo, h, dt)
+    if richardson:
+        _, Uf = _pide_vg(p, c, dias, 2 * nb, 2 * baixo, h / 2, dt)
+        U = np.clip(2 * Uf[:, ::2] - U, 0.0, 1.0)
+    return (x, U) if completo else U[:, baixo]
+
+
+def _pide_vg(p, c, dias, nb, baixo, h, dt):
+    """Uma resolução da PIDE do VG na grelha x_i = (i − baixo) h, i < baixo + nb (barreira no nó nb).
+    Devolve (x, U) com U[k−1] = u(k, ·)."""
     kmax = baixo + nb + int(math.ceil(1.5 / h))
     wpos, wneg, var_peq, med_peq = _pesos_vg(p, h, kmax)
     x = np.arange(-baixo, nb) * h
-    n, i0 = len(x), baixo
+    n = len(x)
     a = var_peq / 2
     deriva_total = c + med_peq
     a = max(a, 1e-12)
@@ -290,8 +389,8 @@ def prob_toque_vg(p, dias=10, barreira=LN_BARREIRA, modo="rn", h=0.004, dt=0.05,
         for _ in range(passos):
             u = lu_solve(lu, u + fonte)
             np.clip(u, 0.0, 1.0, out=u)
-        out.append(u.copy() if completo else u[i0])
-    return (x, np.array(out)) if completo else np.array(out)
+        out.append(u.copy())
+    return x, np.array(out)
 
 
 def simular_vg(p, dias, n, passos_dia=400, modo="rn", seed=1):
