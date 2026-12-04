@@ -1694,8 +1694,6 @@
       D.oportunidades.forEach(function (o) { (IDX[o.w + '-' + o.d] = IDX[o.w + '-' + o.d] || []).push(o); IDX_S[o.s] = true; });
       Object.keys(IDX).forEach(function (k) { IDX[k].sort(function (a, b) { return b.anos - a.anos || b.gmin - a.gmin; }); });
       if (PV) PV.acoes.forEach(function (x) { PVI[x.s] = x; });
-      var pill = document.querySelector('[data-campo="dados"]');
-      if (pill) pill.innerHTML = 'Dados até <b>' + e(fmt(deStr(D.dados_ate))) + '</b>';
       render();
     }).catch(function (err) {
       main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio">Não foi possível ler os dados (' + e(err.message) + ').</div></div>';
