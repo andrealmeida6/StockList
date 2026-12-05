@@ -289,3 +289,25 @@ Em cada origem t, y<sub>t</sub> = ln(S<sub>t+H</sub>/S<sub>t</sub>), e F é a di
 2. **Os intervalos estão bem calibrados:** coberturas de 50–54% e 87–92%, e o teste de Kupiec não rejeita a cobertura nominal em nenhuma das quatro ações.
 3. **Contra a normal, o ganho na distribuição é pequeno mas pode ser significativo:** skill CRPS entre −0,01% e +0,7%. No AAPL o teste de Diebold–Mariano rejeita a igualdade (DM = −4,1): o modelo de Lévy é sistematicamente, embora pouco, melhor do que Black–Scholes. Nas outras três ações a diferença não é significativa a 5%. É o esperado a 10 sessões: pela soma de 10 retornos, a distribuição já se aproxima da normal, e o ganho das caudas e dos saltos dilui-se.
 4. **O número que o site publica é a probabilidade de +5%,** avaliada pelo Brier. Por isso a tabela da Previsão ordena pelo skill Brier, e os outros indicadores ficam como colunas que também ordenam.
+
+### Resultados no universo (05/12/2026, 4 658 ações com pelo menos 30 previsões)
+
+Corrida 47379905079 do `score.yml`, com dados até 01/12/2026: ≈ 127 origens por ação, de 2021 a 2026. Percentis entre as ações:
+
+| Indicador | P5 | P25 | Mediana | P75 | P95 |
+| --- | --- | --- | --- | --- | --- |
+| Skill Brier | −5,0% | −0,2% | +1,9% | +3,7% | +6,9% |
+| AUC | 0,41 | 0,50 | 0,54 | 0,59 | 0,68 |
+| MAPE | 3,4% | 5,0% | 7,4% | 11,7% | 20,2% |
+| MAPE do passeio aleatório | 3,4% | 5,0% | 7,4% | 11,9% | 21,7% |
+| U de Theil | 0,990 | 1,000 | 1,003 | 1,007 | 1,016 |
+| Cobertura 50% | 46% | 51% | 55% | 59% | 66% |
+| Cobertura 90% | 85% | 88% | 91% | 92% | 95% |
+| Skill CRPS | −0,2% | +0,1% | +0,3% | +0,8% | +2,8% |
+| Diebold–Mariano | −4,1 | −2,3 | −1,3 | −0,4 | +0,8 |
+
+1. **Previsão pontual:** U de Theil com mediana de 1,003, como previsto em medida neutra ao risco. Nas ações mais voláteis, o MAPE da mediana fica um pouco abaixo do do passeio aleatório (P95 20,2% contra 21,7%): a mediana abaixo do preço acompanha a assimetria à direita do preço quando a volatilidade é alta.
+2. **Intervalo de 90%:** cobertura média de 90,2%. O teste de Kupiec rejeita a 5% em 7,6% das ações, perto dos 5% esperados se todas estivessem bem calibradas.
+3. **Intervalo de 50%:** sobrecobre (média de 55,3%; o Kupiec rejeita em 24,9% das ações). Os log-retornos a 10 sessões estão mais concentrados no centro do que o modelo prevê. A explicação mais provável são os retornos nulos e os preços discretos das ações pouco líquidas, que o modelo contínuo não tem. É um ponto para discussão, não um erro de cálculo.
+4. **Contra a normal:** o skill CRPS é positivo em mais de 75% das ações, e o teste de Diebold–Mariano é significativo a favor do modelo de Lévy em 32,3% e contra em 0,5%. O ganho é pequeno em nível (mediana de +0,3%), mas sistemático.
+5. **Probabilidade de +5%:** skill Brier positivo em 72,6% das ações (mediana +1,9%). Os maiores valores do ranking são de ações com poucas previsões e erros-padrão grandes (por exemplo, ±9,6 pontos com 71 previsões). O topo da tabela é, em parte, ruído amostral; o erro-padrão aparece no rato.
