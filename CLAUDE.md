@@ -17,9 +17,10 @@ Ações ativas dos EUA (`AllSTK.xlsx`) e o histórico diário dos preços desde 
 | Pasta | Conteúdo |
 | --- | --- |
 | `scripts/` | `precos.py` (Yahoo → Supabase), `atualizar_allstk.py`, `requirements.txt`; análises `semanas_5pct.py`, `previsao_5pct.py`, `baixar_anos.py`; site `publicar_artifact.py`, `testar_site.js` |
-| `.github/workflows/` | `precos.yml`: carga de preços nos dias úteis às 22:30 UTC e a pedido; `score.yml`: previsão, backtest e score, a pedido |
+| `.github/workflows/` | `precos.yml`: carga de preços nos dias úteis às 22:30 UTC e a pedido; `score.yml`: previsão, backtest e score, a pedido; `joao.yml`: índice de mercado e validação da Análise João, a pedido |
 | `supabase/` | Cópia de referência do SQL do schema (não voltar a correr) |
 | `powerbi/` | `stk_v2.pbix` |
 | `docs/` | Planos e documentação |
 | `index.html`, `site/` | Site do GitHub Pages (layout adaptado do ON). Dados em `site/dados/`: `oportunidades.json` (`scripts/semanas_5pct.py --json`), `previsao.json` e `backtest_previsao.json` (`scripts/previsao_5pct.py`) |
+| `scripts/joao.py`, `site/joao.js` | Análise João (especificação de João, fases 1 a 3): testes de raiz unitária e cointegração, VECM ou VAR, GJR-GARCH e simulação; `scripts/joao_score.py` faz a validação por ação e `scripts/indice_mercado.py` o índice de mercado. Ver `docs/analise-joao.md` |
 | `scripts/levy.py` | Modelos de Lévy (Merton e Variance Gamma), solver da PIDE e modelo de Frey–Stremme com saltos (mercado ilíquido), dos artigos de Cruz, Ševčovič e coautores (2018, 2020 e 2022; PDFs em `andrealmeida6/StockList-artigos`) |

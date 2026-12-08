@@ -374,7 +374,8 @@
       '<section class="ps-card ps-mt" data-bloco="serie"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar a série de preços…</div></section>' +
       '<div class="ps-tabs" role="tablist" aria-label="Análises de ' + e(sym) + '">' +
         '<button type="button" class="ps-tab" role="tab" id="tab-desc" aria-controls="painel-desc" aria-selected="true" data-a="tabAcao" data-v="desc"><b>Estatística descritiva</b><small>+' + Math.round(D.criterios.ganho * 100) + '% em ' + D.criterios.sessoes + ' sessões, semana a semana</small></button>' +
-        '<button type="button" class="ps-tab" role="tab" id="tab-emp" aria-controls="painel-emp" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="emp"><b>Análise empírica</b><small>previsão com os modelos de Lévy dos artigos</small></button></div>' +
+        '<button type="button" class="ps-tab" role="tab" id="tab-emp" aria-controls="painel-emp" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="emp"><b>Análise empírica</b><small>previsão com os modelos de Lévy dos artigos</small></button>' +
+        '<button type="button" class="ps-tab" role="tab" id="tab-joao" aria-controls="painel-joao" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="joao"><b>Análise João</b><small>VECM, GARCH e simulação a 5, 21 e 63 sessões</small></button></div>' +
       '<div class="ps-painel" role="tabpanel" id="painel-desc" aria-labelledby="tab-desc" data-painel="desc">' +
         '<section class="ps-card ps-mt" data-bloco="desc"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A calcular a consistência de cada semana…</div></section>' +
         '<section class="ps-card ps-mt" data-bloco="combo" hidden></section>' +
@@ -385,7 +386,12 @@
         '<section class="ps-card ps-mt" data-bloco="indic"></section>' +
         '<section class="ps-card ps-mt" data-bloco="calculos"></section>' +
         '<section class="ps-card ps-mt" data-bloco="artigos"></section>' +
-        (pv && pv.curva ? cartaoLiquidez(pv) : '') + '</div></div>';
+        (pv && pv.curva ? cartaoLiquidez(pv) : '') + '</div>' +
+      '<div class="ps-painel" role="tabpanel" id="painel-joao" aria-labelledby="tab-joao" data-painel="joao" hidden>' +
+        '<section class="ps-card ps-mt" data-bloco="j-prev"><div class="ps-card-body ps-vazio">A Análise João aparece depois de a série carregar.</div></section>' +
+        '<section class="ps-card ps-mt" data-bloco="j-medidas"></section>' +
+        '<section class="ps-card ps-mt" data-bloco="j-erro"></section>' +
+        '<section class="ps-card ps-mt" data-bloco="j-calc"></section></div></div>';
   };
 
   /* --- página da ação: estatística descritiva -----------------------------------------------------------
@@ -538,7 +544,7 @@
       return '<section class="ps-card ps-mt">' + cartaoCombo({ w: o.w, d: o.d, det: o.det, esp: o.esp || o.anos, anos: o.anos, acertos: o.anos, semCot: [], gmin: o.gmin, gmed: o.gmed, todos: true }) + '</section>';
     }).join(''));
   };
-  /* separadores: a análise empírica só é calculada quando se abre */
+  /* separadores: a análise empírica e a Análise João só são calculadas quando se abrem */
   var mostrarTab = function (v, foco) {
     U.tabAcao = v;
     Array.prototype.forEach.call(main.querySelectorAll('.ps-tab[role="tab"]'), function (t) {
@@ -546,6 +552,7 @@
     });
     Array.prototype.forEach.call(main.querySelectorAll('[data-painel]'), function (pn) { pn.hidden = pn.getAttribute('data-painel') !== v; });
     if (v === 'emp') iniciarEmp();
+    if (v === 'joao') iniciarJoao();
   };
   var iniciarEmp = function () {
     var E = EST;
@@ -588,6 +595,14 @@
     var v = o ? o[c] : null, t = o && v != null ? (c === 'cob90' ? lerKupiec(o.kupiec90) : c === 'crps_skill' ? 'CRPS ' + fmtN(o.crps, 4) + ' contra ' + fmtN(o.crps_normal, 4) + ' da normal; Diebold–Mariano = ' + fmtN(o.dm, 2) : c === 'mape' ? 'Passeio aleatório: ' + fP(o.mape_rw, 1) : c === 'theil_u' ? 'Abaixo de 1: melhor do que o passeio aleatório' : '') + ' (' + o.n + ' previsões)' : '';
     return '<td data-l="' + rot + '" class="dir' + (sinal && v != null ? (v > 0 ? ' ps-pos' : ' ps-neg') : '') + '"' + dn(v == null ? null : v) + (t ? ' title="' + e(t) + '"' : '') + '>' + (v == null ? '—' : f(v)) + '</td>';
   };
+  var celJoao = function (sym) {   // validação da Análise João (site/dados/joao.json)
+    var o = JOI[sym], v = o ? o.b21_crps_skill : null, sc = o ? o.score : null;
+    var t = !JO ? 'A validação da Análise João ainda não foi calculada' : !o ? 'Sem Análise João: ' + (JO.sem_analise && JO.sem_analise[sym] || 'ação fora do ficheiro') : v == null ? (o.b21_n || 0) + ' origens avaliadas: são precisas pelo menos ' + JO.min_testes :
+      'CRPS ' + fmtN(o.b21_crps, 4) + ' contra ' + fmtN(o.b21_crps_normal, 4) + ' do passeio aleatório normal; Diebold–Mariano = ' + fmtN(o.b21_dm, 2) + '. Skill Brier de P(subida) ' + fP(o.b21_skill_up, 1) + ', cobertura do intervalo de 90% ' + fP(o.b21_cob90, 0) + ', skill Brier de P(tocar −10%) ' + fP(o.b21_skill_stop, 1) + ' (' + o.b21_n + ' origens de ' + fmt(deStr(o.desde)) + ' a ' + fmt(deStr(o.ate)) + ')';
+    var t2 = o && sc != null ? 'Previsão de ' + fmt(deStr(o.origem)) + ' a 21 sessões: retorno esperado ' + pct(o.mu21, 1) + ', P(subida) ' + fP(o.p_up21, 0) + ', P(superar custos) ' + fP(o.p_net21, 0) + ', P(tocar −10%) ' + fP(o.p_stop21, 0) + ', ES a 95% ' + fP(o.es21, 1) : '';
+    return '<td data-l="Skill João" class="dir' + (v == null ? '' : v > 0 ? ' ps-pos' : ' ps-neg') + '"' + dn(v == null ? null : v * 100) + ' title="' + e(t) + '">' + (v == null ? '—' : pct(v, 1)) + '</td>' +
+      '<td data-l="Score João" class="dir"' + dn(sc) + (t2 ? ' title="' + e(t2) + '"' : '') + '>' + (sc == null ? '—' : fmtN(sc, 1)) + '</td>';
+  };
   var linhasPrev = function () {
     var q = U.pq.trim().toLowerCase(), k = PV.horizonte - 1;
     var l = PV.acoes.filter(function (x) { return !q || (x.s + ' ' + (x.nome || '') + ' ' + (x.ind || '')).toLowerCase().indexOf(q) >= 0; });
@@ -595,7 +610,7 @@
     l.sort(function (a, b) { return sc(b) - sc(a) || b.p[k] - a.p[k]; });
     var total = l.length;
     if (!(window.TABELAS && TABELAS.precisaTodas('prev'))) l = l.slice(0, U.plim);   // com filtros do cabeçalho, todas as linhas
-    if (!total) return '<tr><td colspan="11" class="ps-vazio">Nenhuma ação com esta pesquisa.</td></tr>';
+    if (!total) return '<tr><td colspan="13" class="ps-vazio">Nenhuma ação com esta pesquisa.</td></tr>';
     return l.map(function (x) {
       var o = SCI[x.s], s = o && o.score != null ? o.score : null;
       return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Ação"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a>' + (IDX_S[x.s] ? ' <span class="ps-chip rev" title="Também tem oportunidades sazonais">sazonal</span>' : '') + '</td>' +
@@ -605,9 +620,10 @@
         celInd(o, 'mape', 'MAPE', function (v) { return fP(v, 1); }) +
         celInd(o, 'theil_u', 'U de Theil', function (v) { return fmtN(v, 3); }) +
         celInd(o, 'cob90', 'Cobertura 90%', function (v) { return fP(v, 0); }) +
+        celJoao(x.s) +
         '<td data-l="Prob. +' + Math.round(PV.alvo * 100) + '% hoje" class="dir"' + dn(x.p[k] * 100) + '>' + pp(x.p[k]) + '</td>' +
         '<td data-l="Fecho" class="dir"' + dn(x.fecho) + '>' + preco(x.fecho) + '</td></tr>';
-    }).join('') + (total > l.length ? '<tr><td colspan="11" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisPrev">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
+    }).join('') + (total > l.length ? '<tr><td colspan="13" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisPrev">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
   };
 
   Paginas.previsao = function () {
@@ -620,11 +636,13 @@
           '<li><b>Skill CRPS</b> = 1 − CRPS do modelo ÷ CRPS da normal (Black–Scholes com a volatilidade dos mesmos 250 dias): mede se a distribuição inteira do preço a ' + PV.horizonte + ' sessões, com caudas e saltos, foi melhor do que a normal.</li>' +
           '<li><b>MAPE</b>: erro absoluto médio da mediana prevista, em % do preço real. Depende sobretudo da volatilidade da ação.</li>' +
           '<li><b>U de Theil</b>: erro da mediana prevista ÷ erro do passeio aleatório (preço de amanhã = preço de hoje). Abaixo de 1 o modelo é melhor. Em medida neutra ao risco a mediana fica quase no preço de hoje, por isso o U fica perto de 1 por construção.</li>' +
-          '<li><b>Cobertura 90%</b>: fração das vezes em que o preço real caiu dentro do intervalo de 90% previsto. Bem calibrado, ≈ 90%; o rato mostra o teste de Kupiec.</li></ul>' +
+          '<li><b>Cobertura 90%</b>: fração das vezes em que o preço real caiu dentro do intervalo de 90% previsto. Bem calibrado, ≈ 90%; o rato mostra o teste de Kupiec.</li>' +
+          '<li><b>Skill João</b>: o mesmo skill CRPS, mas do modelo da Análise João (VECM ou VAR com GJR-GARCH e simulação), a 21 sessões, contra o passeio aleatório normal' + (JO ? ', em previsões passadas a cada ' + JO.passo + ' sessões nos últimos ' + String(JO.anos).replace('.', ',').replace(',0', '') + ' anos (mínimo ' + JO.min_testes + ')' : '') + '. Positivo: a ação ajusta-se a este modelo melhor do que à referência; quanto maior, melhor. Ordene por esta coluna para ver as ações que mais se ajustam.</li>' +
+          '<li><b>Score João</b>: o score do painel da especificação de João (0 a 100), que junta a previsão de hoje a 21 sessões: retorno esperado, probabilidade de subida, de superar custos e de tocar −10%, expected shortfall e custo. Ordena as ações pela previsão de hoje; não mede a qualidade do modelo.</li></ul>' +
           '<p>Na página de cada ação, separador Análise empírica, estão todos os indicadores, as definições e o RMSE, o Brier, a AUC e o teste de Diebold–Mariano. ' + (SC ? num(nsc) + ' ações têm indicadores (são precisas ' + SC.min_testes + ' previsões). Cálculo de ' + e(fmt(deStr(SC.gerado))) + '.' : 'O backtest ainda não foi calculado: até lá, as colunas ficam vazias e a tabela ordena pela probabilidade de hoje.') + '</p></div></details>' +
       '</header>' +
       '<section class="ps-card"><div class="ps-filtros"><input class="ps-in" id="ps-pq" type="search" placeholder="Pesquisar ação, empresa ou indústria" aria-label="Pesquisar" data-f="pq" value="' + e(U.pq) + '"></div>' +
-      '<div class="ps-tw"><table class="ps-t" data-tab="prev" data-parcial><thead><tr><th>Ação</th><th>Empresa</th><th>Indústria</th><th>Mercado</th><th class="dir" title="1 − Brier do modelo ÷ Brier da frequência histórica (probabilidade de +' + a + '%)">Skill Brier</th><th class="dir" title="1 − CRPS do modelo ÷ CRPS da normal (distribuição do preço a ' + PV.horizonte + ' sessões)">Skill CRPS</th><th class="dir" title="Erro absoluto médio da mediana prevista, em % do preço real">MAPE</th><th class="dir" title="Erro da mediana prevista ÷ erro do passeio aleatório; abaixo de 1 é melhor">U de Theil</th><th class="dir" title="Fração das vezes em que o preço real caiu no intervalo de 90%">Cobertura 90%</th><th class="dir" title="Probabilidade de chegar a +' + a + '% em até ' + PV.horizonte + ' sessões, a partir do fecho de ' + e(fmt(deStr(PV.data))) + '">Prob. +' + a + '% hoje</th><th class="dir">Fecho</th></tr></thead>' +
+      '<div class="ps-tw"><table class="ps-t" data-tab="prev" data-parcial><thead><tr><th>Ação</th><th>Empresa</th><th>Indústria</th><th>Mercado</th><th class="dir" title="1 − Brier do modelo ÷ Brier da frequência histórica (probabilidade de +' + a + '%)">Skill Brier</th><th class="dir" title="1 − CRPS do modelo ÷ CRPS da normal (distribuição do preço a ' + PV.horizonte + ' sessões)">Skill CRPS</th><th class="dir" title="Erro absoluto médio da mediana prevista, em % do preço real">MAPE</th><th class="dir" title="Erro da mediana prevista ÷ erro do passeio aleatório; abaixo de 1 é melhor">U de Theil</th><th class="dir" title="Fração das vezes em que o preço real caiu no intervalo de 90%">Cobertura 90%</th><th class="dir" title="Análise João: 1 − CRPS do modelo ÷ CRPS do passeio aleatório normal, a 21 sessões. Mede quão bem a ação se ajusta ao modelo">Skill João</th><th class="dir" title="Análise João: score do painel (0 a 100) com a previsão de hoje a 21 sessões">Score João</th><th class="dir" title="Probabilidade de chegar a +' + a + '% em até ' + PV.horizonte + ' sessões, a partir do fecho de ' + e(fmt(deStr(PV.data))) + '">Prob. +' + a + '% hoje</th><th class="dir">Fecho</th></tr></thead>' +
       '<tbody data-corpo-prev>' + linhasPrev() + '</tbody></table></div></section></div>';
   };
 
@@ -674,7 +692,7 @@
         '<li>o solver foi validado contra a fórmula fechada sem saltos, a fórmula de Merton para puts europeias e Monte Carlo com saltos (Merton) e por subordinação Gama (Variance Gamma);</li>' +
         '<li>a probabilidade mostrada é a média dos dois modelos, a melhor no backtest;</li>' +
         '<li>o backtest refaz a previsão em datas passadas, só com dados até essa data, e compara com o que aconteceu.</li></ul>' +
-        '<p>Na página de cada ação, por baixo do gráfico dos preços, há dois separadores. A <b>Estatística descritiva</b> (aberta por omissão) mostra a consistência de +5% em 5 sessões em todas as semanas e dias de entrada, com as regras das Oportunidades. A <b>Análise empírica</b> tem um gráfico da previsão contra o que aconteceu, a partir de qualquer data, todos os cálculos passo a passo e os três artigos aplicados a essa ação: a medida de Lévy admissível (Definição 2.1), as hipóteses dos Teoremas 3.6 e 4.2, a condição de martingala e o modelo de Frey–Stremme com saltos, com os números da ação. As referências completas estão em <a href="#referencias">Referências</a>.</p>' +
+        '<p>Na página de cada ação, por baixo do gráfico dos preços, há três separadores. A <b>Estatística descritiva</b> (aberta por omissão) mostra a consistência de +5% em 5 sessões em todas as semanas e dias de entrada, com as regras das Oportunidades. A <b>Análise empírica</b> tem um gráfico da previsão contra o que aconteceu, a partir de qualquer data, todos os cálculos passo a passo e os três artigos aplicados a essa ação: a medida de Lévy admissível (Definição 2.1), as hipóteses dos Teoremas 3.6 e 4.2, a condição de martingala e o modelo de Frey–Stremme com saltos, com os números da ação. A <b>Análise João</b> segue a especificação de João: testa se a ação e o mercado são cointegrados, estima um VECM ou um VAR nos retornos com volatilidade GJR-GARCH, simula 10 000 trajetórias e dá, a 5, 21 e 63 sessões, o retorno esperado e as probabilidades de subida, de superar os custos e de tocar −10%, com o estudo do erro e todos os cálculos. As referências completas estão em <a href="#referencias">Referências</a>.</p>' +
         '<h2>Mercado ilíquido (Cruz e Ševčovič, 2018)</h2><p>O artigo "Option Pricing in Illiquid Markets with Jumps" junta ao modelo com saltos o efeito de um investidor grande, à maneira de Frey e Stremme: dS = μ S dt + σ S dW + ρ S dα + saltos. Quando o investidor faz cobertura de opções em delta, a volatilidade passa a v = σ / (1 − ρ S ∂<sub>S</sub>φ) e o preço resolve uma PIDE não linear.</p><ul>' +
         '<li><b>Implementação:</b> a PIDE (39) com o esquema semi-implícito da secção 4 (difusão implícita com v do passo anterior, integral explícito), para saltos de Merton e Variance Gamma. Perto da maturidade a cobertura limita ρ S Γ a 0,5 (Observação 4 do artigo).</li>' +
         '<li><b>Validação:</b> com ρ = 0 bate com as fórmulas exatas (Black–Scholes, Merton, Variance Gamma pela função característica) a menos de 0,01; o preço sobe com ρ e com os saltos, como no artigo.</li>' +
@@ -864,6 +882,7 @@
       LARG = window.innerWidth;
       if (main.querySelector('[data-graf="serie"]')) desenharSerie();
       var gpv = main.querySelector('[data-graf="prev"]'); if (gpv && !gpv.closest('[hidden]')) desenharPrevisao();
+      var gjo = main.querySelector('[data-graf="joao"]'); if (gjo && !gjo.closest('[hidden]')) desenharJoao();
     }, 200);
   });
   var descarregar = function (nome, tipo, conteudo) {
@@ -1018,10 +1037,12 @@
       desenharSerie();
       desenharDescritiva();
       if (U.tabAcao === 'emp') iniciarEmp();
+      if (U.tabAcao === 'joao') iniciarJoao();
     }).catch(function (err) {
       if (ger !== GER) return;
       var b = bloco('serie'); if (b) b.innerHTML = '<div class="ps-card-body ps-vazio">Não foi possível ler a série de preços (' + e(err.message) + ').</div>';
-      ['prev-real', 'indic', 'calculos', 'artigos'].forEach(function (k) { var x = bloco(k); if (x) x.remove(); });
+      ['prev-real', 'indic', 'calculos', 'artigos', 'j-medidas', 'j-erro', 'j-calc'].forEach(function (k) { var x = bloco(k); if (x) x.remove(); });
+      var bj = bloco('j-prev'); if (bj) bj.innerHTML = '<div class="ps-card-body ps-vazio">Sem a série de preços não é possível fazer a Análise João.</div>';
       descSemSerie(sym, 'Sem a série de preços não é possível calcular a consistência de cada semana.');
     });
   };
@@ -1505,6 +1526,415 @@
     prever();
   };
 
+  /* --- página da ação: Análise João ---------------------------------------------------------------------
+     Especificação de João (fases 1 a 3, só com preços): testes de raiz unitária e de cointegração entre a ação e
+     o índice de mercado, VECM ou VAR(1) nos retornos, GJR-GARCH(1,1) com t de Student e simulação conjunta.
+     Os cálculos estão em site/joao.js (cópia de scripts/joao.py) e correm num Web Worker; a validação por ação
+     vem de site/dados/joao.json (scripts/joao_score.py, workflow joao.yml). */
+  var JO = null, JOI = {}, INDM = null, TRABJ = null, TJ_ID = 0, TJ_PEND = {};
+  var calcularJ = function (dados) {
+    var local = function () { return new Promise(function (ok, falha) { setTimeout(function () { try { ok(window.Joao.tarefa('analisar', dados)); } catch (x) { falha(x); } }, 30); }); };
+    if (TRABJ === null) {
+      try {
+        TRABJ = new Worker('site/joao.js');
+        TRABJ.onmessage = function (ev) { var m = ev.data, p = TJ_PEND[m.id]; if (!p) return; delete TJ_PEND[m.id]; if (m.ok) p.ok(m.res); else p.falha(new Error(m.erro)); };
+        TRABJ.onerror = function () {
+          var pend = TJ_PEND; TJ_PEND = {}; TRABJ = false;
+          Object.keys(pend).forEach(function (k) { var p = pend[k]; calcularJ(p.dados).then(p.ok, p.falha); });
+        };
+      } catch (x) { TRABJ = false; }
+    }
+    if (!TRABJ) return local();
+    return new Promise(function (ok, falha) { var id = ++TJ_ID; TJ_PEND[id] = { ok: ok, falha: falha, dados: dados }; TRABJ.postMessage({ id: id, tipo: 'analisar', dados: dados }); });
+  };
+  var indiceMercado = function () {
+    if (!INDM) {
+      INDM = fetch('site/dados/indice_mercado.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (d) { d.ln = {}; d.d.forEach(function (dia, i) { d.ln[dia] = Math.log(d.v[i]); }); return d; });
+      INDM.catch(function () { INDM = null; });
+    }
+    return INDM;
+  };
+  var crc32 = function (s) {   // como zlib.crc32 em scripts/joao_score.py: a semente da simulação é crc32("símbolo|data")
+    var crc = -1;
+    for (var i = 0; i < s.length; i++) { var c = (crc ^ s.charCodeAt(i)) & 255; for (var k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xEDB88320 : c >>> 1; crc = (crc >>> 8) ^ c; }
+    return (crc ^ -1) >>> 0;
+  };
+  var CJ = function () { return window.Joao.CFG; };
+  var BLOCOS_J = ['j-prev', 'j-medidas', 'j-erro', 'j-calc'];
+  var tabJ = function (cab, linhas, cls) { return '<div class="ps-tw"><table class="ps-t ps-t-num' + (cls ? ' ' + cls : '') + '"><thead><tr>' + cab.map(function (h, i) { return '<th' + (i ? ' class="dir"' : '') + '>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' + linhas.map(function (l) { return '<tr>' + l.map(function (v, i) { return '<td data-l="' + e(cab[i].replace(/<[^>]+>/g, '')) + '"' + (i ? ' class="dir"' : '') + '>' + v + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>'; };
+  var secJ = function (n, titulo, corpo, aberta) { return '<details class="ps-det ps-sec"' + (aberta ? ' open' : '') + '><summary><span class="ps-sec-n">' + n + '</span>' + titulo + '</summary><div class="ps-texto">' + corpo + '</div></details>'; };
+  var simNao = function (v) { return v ? 'sim' : 'não'; };
+  var rs = function (x) { return Math.expm1(x); };   // retorno logarítmico -> rentabilidade simples
+  var estadoJ = function (t) { var x = main.querySelector('[data-campo="estado-joao"]'); if (x) x.innerHTML = t ? '<span class="ps-spin" aria-hidden="true"></span>' + t : ''; };
+
+  var iniciarJoao = function () {
+    var E = EST;
+    if (!E || !E.S) return;                                   // a série ainda não chegou: o montarAcao chama outra vez
+    if (E.J) { if (E.J.pronto && main.querySelector('[data-graf="joao"]')) desenharJoao(); return; }
+    E.J = { pronto: false };
+    bloco('j-prev').innerHTML = '<div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A ler o índice de mercado…</div>';
+    var semBlocos = function (msg) { bloco('j-prev').innerHTML = '<div class="ps-card-body ps-vazio">' + msg + '</div>'; BLOCOS_J.slice(1).forEach(function (k) { var x = bloco(k); if (x) x.remove(); }); };
+    indiceMercado().then(function (I) {
+      if (EST !== E) return;
+      var S = E.S, J = E.J, idx = [], ya = [], ym = [], d = [];
+      for (var i = 0; i < S.n; i++) { var l = I.ln[S.d[i]]; if (l != null && S.c[i] > 0) { idx.push(i); ya.push(Math.log(S.c[i])); ym.push(l); d.push(S.d[i]); } }
+      J.I = I; J.idx = idx; J.ya = ya; J.ym = ym; J.d = d; J.n = idx.length; J.cache = {}; J.tok = 0; J.aval = null;
+      var min = CJ().MIN_JANELA;
+      if (J.n < min + 2) { semBlocos('A Análise João precisa de pelo menos ' + (min + 1) + ' sessões comuns à ação e ao índice de mercado (' + min + ' retornos); esta ação tem ' + J.n + '.'); return; }
+      J.P = { origem: J.n - 1 - 21 >= min ? J.n - 1 - 21 : J.n - 1, H: 21, bandas: false };
+      J.pronto = true;
+      controlosJoao(); preverJoao();
+    }).catch(function (err) { if (EST === E) { E.J = null; semBlocos('Não foi possível ler o índice de mercado (' + e(err.message) + ').'); } });
+  };
+  var controlosJoao = function () {
+    var J = EST.J, P = J.P, min = CJ().MIN_JANELA;
+    var opc = function (lista, atual) { return lista.map(function (x) { return '<option value="' + x[0] + '"' + (String(x[0]) === String(atual) ? ' selected' : '') + '>' + x[1] + '</option>'; }).join(''); };
+    bloco('j-prev').innerHTML = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Previsão contra o real</h2><span class="ps-small ps-mut">VECM ou VAR com GJR-GARCH e simulação, só com os dados até à origem</span></div>' +
+      '<div class="ps-filtros ps-ctl-l">' +
+      '<label class="ps-ctl">Origem<input class="ps-in" type="date" data-f="jo" min="' + J.d[min] + '" max="' + J.d[J.n - 1] + '" value="' + J.d[P.origem] + '"></label>' +
+      '<div class="ps-ctl"><span>Atalhos</span><div class="ps-seg" role="group"><button type="button" data-a="origemJ" data-v="-21">Há 21 sessões</button><button type="button" data-a="origemJ" data-v="-63">Há 63</button><button type="button" data-a="origemJ" data-v="0">Último dia</button></div></div>' +
+      '<label class="ps-ctl">Horizonte<select class="ps-sel" data-f="jh">' + opc(CJ().HORIZONTES.map(function (h) { return [h, h + ' sessões' + (h === 21 ? ' (principal)' : '')]; }), P.H) + '</select></label></div>' +
+      '<div class="ps-card-body"><div class="ps-estado" data-campo="estado-joao" role="status"></div><div data-campo="graf-joao"></div><div class="ps-kpis" data-campo="kpis-joao"></div></div>';
+    bloco('j-medidas').innerHTML = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>Medidas e regras de decisão</h2><span class="ps-small ps-mut">Secções 17, 21 e 22 da especificação</span></div><div class="ps-card-body ps-calc" data-campo="medidas-joao"><div class="ps-vazio">À espera da simulação…</div></div>';
+    bloco('j-erro').innerHTML = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>Estudo do erro</h2><span class="ps-small ps-mut">Validação walk-forward: viés, MAE, RMSE, Brier, log-loss, cobertura e CRPS</span></div><div class="ps-card-body ps-calc" data-campo="erro-joao"><div class="ps-vazio">À espera da simulação…</div></div>';
+    bloco('j-calc').innerHTML = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.gota + '</span>Cálculos, passo a passo</h2><span class="ps-small ps-mut">Para validar cada número</span></div><div class="ps-card-body ps-calc" data-campo="calc-joao"><div class="ps-vazio">À espera da estimação…</div></div>';
+  };
+  var dadosJoao = function (t, completo) {
+    var E = EST, J = E.J, C = CJ(), j = Math.min(C.JANELA, t), real = [];
+    for (var k = 1; k <= C.H_MAX; k++) real.push(t + k < J.n ? J.ya[t + k] - J.ya[t] : null);
+    var L = liquidezEm(E.S, J.idx[t], 60);
+    return { ya: J.ya.slice(t - j, t + 1), ym: J.ym.slice(t - j, t + 1), custo: L.spread != null && isFinite(L.spread) ? L.spread : 0, semente: crc32(E.sym + '|' + J.d[t]), real: real, completo: !!completo };
+  };
+  var preverJoao = function () {
+    var E = EST, J = E.J, t = J.P.origem, tok = ++J.tok, ger = E.ger, vivo = function () { return EST === E && J.tok === tok && GER === ger; };
+    var gp = main.querySelector('[data-campo="graf-joao"]'); if (gp) gp.style.opacity = gp.innerHTML ? 0.45 : 1;
+    if (!J.cache[t]) estadoJ('A estimar os modelos e a simular ' + num(CJ().S_SIM) + ' trajetórias com os dados até ' + e(dataPT(J.d[t])) + ' (cerca de 1 s)…');
+    (J.cache[t] ? Promise.resolve(J.cache[t]) : calcularJ(dadosJoao(t, true))).then(function (R) {
+      J.cache[t] = R;
+      if (!vivo()) return;
+      estadoJ(''); desenharJoao(); desenharMedidasJoao(); desenharErroJoao(); desenharCalcJoao();
+    }).catch(function (err) { if (vivo()) estadoJ('Erro no cálculo: ' + e(err.message)); });
+  };
+  var mudarOrigemJoao = function (i) {
+    var E = EST; if (!E || !E.J || !E.J.pronto) return;
+    var J = E.J; J.P.origem = Math.max(CJ().MIN_JANELA, Math.min(J.n - 1, i));
+    var inp = main.querySelector('[data-f="jo"]'); if (inp) inp.value = J.d[J.P.origem];
+    preverJoao();
+  };
+  var aconteceuJoao = function (R, h) { return R.aval && R.aval[h] ? R.aval[h] : null; };
+
+  var desenharJoao = function () {
+    var E = EST, J = E.J, P = J.P, t = P.origem, R = J.cache[t];
+    if (!R) return;
+    var larg = larguraGraf('j-prev'), ctx = larg < 560 ? 15 : 60, H = P.H, i0 = Math.max(0, t - ctx), n = t + H - i0 + 1, S0 = Math.exp(J.ya[t]);
+    var fut = t + H >= J.n ? diasUteis(J.d[J.n - 1], t + H - J.n + 1) : [];
+    var data = function (j) { var i = i0 + j; return i < J.n ? J.d[i] : fut[i - J.n]; };
+    var real = [], med = [], q05 = [], q25 = [], q75 = [], q95 = [];
+    for (var j = 0; j < n; j++) {
+      var i = i0 + j, k = i - t;
+      real.push(i < J.n ? Math.exp(J.ya[i]) : null);
+      if (k < 0) { med.push(null); q05.push(null); q25.push(null); q75.push(null); q95.push(null); continue; }
+      var q = k === 0 ? [0, 0, 0, 0, 0] : R.dias[k - 1].q;
+      q05.push(S0 * Math.exp(q[0])); q25.push(S0 * Math.exp(q[1])); med.push(S0 * Math.exp(q[2])); q75.push(S0 * Math.exp(q[3])); q95.push(S0 * Math.exp(q[4]));
+    }
+    var bandas = !!P.bandas, gp = main.querySelector('[data-campo="graf-joao"]'), stop = CJ().STOP, m = R.medidas[H], av = aconteceuJoao(R, H);
+    gp.style.opacity = 1;
+    var series = (bandas ? [{ tipo: 'banda', cls: 'gr-b90', y: q05, y2: q95 }, { tipo: 'banda', cls: 'gr-b50', y: q25, y2: q75 }] : [])
+      .concat([{ cls: 'gr-real', y: real, rotulo: 'Real' }, { cls: 'gr-prev', y: med, rotulo: 'Previsão', traco: true, marcas: H <= 21, marcaDe: t - i0 + 1 }]);
+    gp.innerHTML = '<div class="ps-leg-l"><div class="ps-leg" aria-hidden="true"><span><i class="gr-real"></i>Real (fecho)</span><span><i class="gr-prev tr"></i>Previsão (mediana das trajetórias)</span>' +
+      (bandas ? '<span><i class="r gr-b50"></i>Intervalo de 50%</span><span><i class="r gr-b90"></i>Intervalo de 90%</span>' : '') +
+      '<span><i class="gr-alvo"></i>Perda de 10%</span></div>' +
+      '<button type="button" class="ps-btn ps-btn-s" data-a="bandasJ" aria-pressed="' + bandas + '">' + (bandas ? 'Esconder' : 'Mostrar') + ' os intervalos de 50% e 90%</button></div>' +
+      grafico('joao', {
+        n: n, alto: 320, rotulos: true, largura: larg, aria: 'Preço real e previsão da Análise João (' + R.media.modelo + ' com GJR-GARCH, mediana) de ' + E.sym + ' a partir de ' + J.d[t] + ', ' + H + ' sessões',
+        series: series,
+        hlinhas: [{ y: S0 * (1 + stop), cls: 'gr-alvo', rotulo: 'Perda de 10%', curto: '−10%' }], vlinhas: [{ i: t - i0, rotulo: 'Origem' }],
+        xRotulo: function (j) { return dataPT(data(j), true); },
+        tooltip: function (j) {
+          var k = i0 + j - t, h = '<div class="ps-tip-d">' + e(dataPT(data(j))) + (k > 0 ? ' · sessão ' + k : k === 0 ? ' · origem' : '') + (i0 + j >= J.n ? ' (futuro)' : '') + '</div>';
+          if (real[j] != null) h += linhaTip('gr-real', 'real', preco(real[j]) + ' USD');
+          if (med[j] != null) {
+            h += linhaTip('gr-prev', 'previsão (mediana)', preco(med[j]) + ' USD');
+            if (k > 0) h += '<div class="ps-tip-x">' + (real[j] != null ? 'Real face à previsão: ' + pct(real[j] / med[j] - 1, 2) + '<br>' : '') + '50%: ' + preco(q25[j]) + ' a ' + preco(q75[j]) + '<br>90%: ' + preco(q05[j]) + ' a ' + preco(q95[j]) + '<br>P(tocar −10% até aqui): ' + pc(R.dias[k - 1].p_stop) + '</div>';
+          }
+          return h;
+        }
+      }) +
+      '<p class="ps-small ps-mut">A linha da previsão é a mediana, em cada sessão, das ' + num(R.S) + ' trajetórias simuladas do fecho. Modelo da média: <b>' + (R.media.modelo === 'VECM' ? 'VECM (a ação corrige o desvio face ao mercado)' : 'VAR(1) nos retornos') + '</b>; volatilidade GJR-GARCH(1,1) com t de Student. A estimação usa os ' + num(R.n) + ' retornos até ' + e(dataPT(J.d[t])) + ' (inclusive): nada depois da origem entra no modelo. As probabilidades são em medida histórica (a do mundo real), não em medida neutra ao risco.</p>';
+    var F = function (rot, valor, sub) { return '<div class="ps-kpi"><span>' + rot + '</span><b>' + valor + '</b>' + sub + '</div>'; };
+    var ac = function (txt) { return av ? 'aconteceu: ' + txt : 'ainda sem as ' + H + ' sessões'; };
+    main.querySelector('[data-campo="kpis-joao"]').innerHTML =
+      F('Retorno esperado a ' + H + ' sessões', pct(m.mu, 2), ac(pct(rs(av ? av.y : 0), 2))) +
+      F('Probabilidade de subida', pc(m.p_up), ac(av && av.up ? 'subiu' : 'não subiu')) +
+      F('Probabilidade de superar os custos', pc(m.p_net), 'custo de ida e volta C = ' + pc(R.custo, 2)) +
+      F('Probabilidade de tocar −10%', pc(m.p_stop), ac(av && av.stop ? 'tocou' : 'não tocou')) +
+      F('VaR e ES a 95%', pc(m['var']) + ' / ' + pc(m.es), 'perda em rentabilidade simples');
+  };
+
+  var desenharMedidasJoao = function () {
+    var E = EST, J = E.J, t = J.P.origem, R = J.cache[t], alvoEl = main.querySelector('[data-campo="medidas-joao"]');
+    if (!R || !alvoEl) return;
+    var HS = CJ().HORIZONTES, col = function (f) { return HS.map(function (h) { return f(R.medidas[h], R.ref[h], aconteceuJoao(R, h), h); }); };
+    var L = function (nome, f) { return [nome].concat(col(f)); };
+    var sx = function (v) { return v == null ? '<span class="ps-mut">ainda sem dados</span>' : v; };
+    var h = '<p class="ps-small ps-mut">Origem ' + e(dataPT(J.d[t])) + ', fecho ' + nf(Math.exp(J.ya[t]), 7) + ' USD. Rentabilidades simples, R = P<sub>t+h</sub>/P<sub>t</sub> − 1, calculadas nas ' + num(R.S) + ' trajetórias. O erro de Monte Carlo de uma probabilidade p é √(p(1−p)/S): no máximo ' + pc(Math.sqrt(0.25 / R.S), 2) + '.</p>' +
+      tabJ(['Medida'].concat(HS.map(function (x) { return x + ' sessões'; })), [
+        L('Retorno esperado μ̂ (17.1)', function (m) { return pct(m.mu, 2); }),
+        L('Mediana', function (m) { return pct(rs(m.q[2]), 2); }),
+        L('Intervalo de 90%', function (m) { return pct(rs(m.q[0]), 1) + ' a ' + pct(rs(m.q[4]), 1); }),
+        L('P(subida) (17.2)', function (m) { return pc(m.p_up); }),
+        L('<span class="ps-mut">frequência histórica na janela</span>', function (m, r) { return '<span class="ps-mut">' + pc(r.f_up) + '</span>'; }),
+        L('P(superar o custo C) (17.3)', function (m) { return pc(m.p_net); }),
+        L('P(tocar −10%) (17.4)', function (m) { return pc(m.p_stop); }),
+        L('<span class="ps-mut">frequência histórica na janela</span>', function (m, r) { return '<span class="ps-mut">' + pc(r.f_stop) + '</span>'; }),
+        L('VaR a 95% da perda (17.5)', function (m) { return pc(m['var']); }),
+        L('ES a 95% da perda (17.6)', function (m) { return pc(m.es); }),
+        L('<b>Aconteceu:</b> rentabilidade real', function (m, r, a) { return sx(a ? pct(rs(a.y), 2) : null); }),
+        L('<b>Aconteceu:</b> subiu', function (m, r, a) { return sx(a ? simNao(a.up) : null); }),
+        L('<b>Aconteceu:</b> tocou −10% (fechos)', function (m, r, a) { return sx(a ? simNao(a.stop) : null); }),
+        L('Quantil do real na distribuição prevista (PIT)', function (m, r, a) { return sx(a ? nf(a.pit, 3) : null); })
+      ]);
+    // regras de decisão (secção 22): os limiares calibram-se em validação; aqui mostram-se os valores das condições
+    var m21 = R.medidas[21], o = JOI[E.sym], muNet = m21.mu - R.custo;
+    h += '<h3>Regras de decisão (secção 22)</h3><p>A especificação define a compra pelas quatro condições abaixo, a 21 sessões, e diz que os limiares p<sub>buy</sub>, p<sub>stop</sub><sup>max</sup> e S<sub>buy</sub> "são especificações iniciais, a calibrar apenas no conjunto de validação". Ainda não estão calibrados, por isso <b>esta página não emite sinal de compra ou de venda</b>: mostra o valor de cada condição.</p>' +
+      tabJ(['Condição', 'Valor', 'Limiar', 'Estado'], [
+        [tex('\\hat p^{\\,net}_{21}\\ge p_{buy}'), pc(m21.p_net), 'p<sub>buy</sub> por calibrar', '<span class="ps-chip">por calibrar</span>'],
+        [tex('\\hat\\mu^{\\,net}_{21}=\\hat\\mu_{21}-C>0'), pct(muNet, 2), '0', muNet > 0 ? '<span class="ps-chip ok">cumpre</span>' : '<span class="ps-chip warn">não cumpre</span>'],
+        [tex('\\hat p^{\\,stop}_{21}\\le p^{max}_{stop}'), pc(m21.p_stop), 'p<sub>stop</sub><sup>max</sup> por calibrar', '<span class="ps-chip">por calibrar</span>'],
+        [tex('Score\\ge S_{buy}'), o && o.score != null ? fmtN(o.score, 1) + ' <small class="ps-mut">(' + e(dataPT(o.origem, true)) + ')</small>' : '—', 'S<sub>buy</sub> por calibrar', '<span class="ps-chip">por calibrar</span>']
+      ]) +
+      '<p class="ps-small ps-mut">A única condição com limiar fixo é a do retorno esperado líquido de custos. Com μ̂<sup>net</sup> ≤ 0 a regra "Não atuar" da especificação aplica-se (a vantagem prevista não supera os custos); com μ̂<sup>net</sup> > 0 a decisão continua a depender dos limiares por calibrar.</p>';
+    // score do painel (secção 21)
+    h += '<h3>Score do painel (secção 21)</h3>';
+    if (o && o.score != null) {
+      h += '<p>Score = <b>' + fmtN(o.score, 1) + '</b> em 100, calculado no universo das ' + num(Object.keys(JO.acoes).length) + ' ações com a previsão de ' + e(dataPT(o.origem)) + ':</p>' +
+        tex('S_i=100\\,\\sigma\\Big[\\theta\\big(Z(\\hat\\mu_i)+Z(\\hat p^{\\,up}_i)+Z(\\hat p^{\\,net}_i)-Z(\\widehat{ES}_i)-Z(\\hat p^{\\,stop}_i)-Z(C_i)\\big)\\Big],\\quad \\sigma(x)=\\frac{1}{1+e^{-x}},\\quad Z(x_i)=\\frac{x_i-\\mathrm{mediana}(x)}{1{,}4826\\,\\mathrm{MAD}(x)}', true) +
+        tabJ(['Entrada (21 sessões)', 'Valor desta ação'], [['Retorno esperado μ̂', pct(o.mu21, 2)], ['P(subida)', pc(o.p_up21)], ['P(superar custos)', pc(o.p_net21)], ['ES a 95%', pc(o.es21)], ['P(tocar −10%)', pc(o.p_stop21)], ['Custo C', pc(o.custo, 2)]]) +
+        '<p class="ps-small ps-mut">θ<sub>0</sub> = 0 e θ<sub>j</sub> = ' + fmtN(JO.theta, 2) + ' para todas as entradas (os "pesos transparentes" iniciais da secção 21.2; a especificação manda estimá-los depois em treino). Z limitado a ±5. Ficam de fora os termos de risco cambial e de notícias, que precisam de dados que o site não tem. O score ordena e explica; não substitui a otimização da carteira nem mede a qualidade do modelo, que está no estudo do erro.</p>';
+    } else h += '<p class="ps-mut">' + (JO ? 'Esta ação não tem score no ficheiro da validação' + (JO.sem_analise && JO.sem_analise[E.sym] ? ' (' + e(JO.sem_analise[E.sym]) + ')' : '') + '.' : 'O score do universo ainda não foi calculado (workflow joao.yml).') + '</p>';
+    alvoEl.innerHTML = h;
+    desenharTex(alvoEl);
+  };
+
+  /* estudo do erro: validação do ficheiro (121 origens em 10 anos) e, a pedido, as últimas 24 origens recalculadas no browser */
+  var lerSkill = function (v, ref) { return v == null ? '' : v > 0 ? 'melhor do que ' + ref : 'pior do que ' + ref; };
+  var tabelaErroJoao = function (i, h) {
+    var L = function (nome, mod, ref, ler) { return [nome, mod, ref, ler]; };
+    return tabJ(['Indicador, ' + h + ' sessões', 'Análise João', 'Referência', 'Leitura'], [
+      L('Viés do retorno (23.2)', fmtN(i.vies, 5), '0', 'média de real − previsto, em retorno logarítmico'),
+      L('MAE (23.3)', fmtN(i.mae, 4), '—', 'erro absoluto médio'),
+      L('RMSE (23.4)', fmtN(i.rmse, 4), '—', 'raiz do erro quadrático médio'),
+      L('Brier de P(subida) (23.5)', fmtN(i.brier_up, 4), fmtN(i.brier_up_ref, 4) + ' <small class="ps-mut">frequência histórica</small>', 'skill ' + fP(i.skill_up, 1) + (i.skill_up_ep != null ? ' ± ' + fP(i.skill_up_ep, 1) : '') + ' (' + lerSkill(i.skill_up, 'a frequência histórica') + ')'),
+      L('Log-loss de P(subida) (23.6)', fmtN(i.logloss, 4), fmtN(Math.LN2, 4) + ' <small class="ps-mut">p = 50%</small>', 'previsto ' + fP(i.p_up_media, 1) + ' em média, subiu em ' + fP(i.taxa_up, 1) + ' das vezes'),
+      L('Cobertura do intervalo de 50% (23.7)', fP(i.cob50, 0), '50%', lerKupiec(i.kupiec50)),
+      L('Cobertura do intervalo de 90% (23.7)', fP(i.cob90, 0), '90%', lerKupiec(i.kupiec90)),
+      L('CRPS (retorno logarítmico)', fmtN(i.crps, 4), fmtN(i.crps_normal, 4) + ' <small class="ps-mut">normal sem deriva</small>', 'skill ' + fP(i.crps_skill, 1) + ' (' + lerSkill(i.crps_skill, 'o passeio aleatório normal') + ')' + (i.dm != null ? '; Diebold–Mariano = ' + fmtN(i.dm, 2) + (Math.abs(i.dm) > 1.96 ? ', diferença significativa a 5%' : ', não significativa a 5%') : '')),
+      L('Brier de P(tocar −10%)', fmtN(i.brier_stop, 4), fmtN(i.brier_stop_ref, 4) + ' <small class="ps-mut">frequência histórica</small>', 'skill ' + fP(i.skill_stop, 1) + '; previsto ' + fP(i.p_stop_media, 1) + ' em média, tocou em ' + fP(i.taxa_stop, 1) + ' das vezes')
+    ]);
+  };
+  var desenharErroJoao = function () {
+    var E = EST, J = E.J, alvoEl = main.querySelector('[data-campo="erro-joao"]'), o = JOI[E.sym];
+    if (!alvoEl) return;
+    var h = '<p>O estudo do erro (secção 23) responde a "esta ação ajusta-se bem a este modelo?". Refaz-se a previsão em muitas datas passadas, sempre só com os dados até cada data (validação walk-forward, secção 24), e compara-se com o que aconteceu.</p>';
+    if (o && o.b21_n != null && o.b21_crps_skill != null) {
+      var i21 = {}; JO.campos.forEach(function (c) { if (c.indexOf('b21_') === 0) i21[c.slice(4)] = o[c]; });
+      var sk = o.b21_crps_skill;
+      h += '<div class="ps-kpis"><div class="ps-kpi"><span>Skill João (CRPS a 21 sessões)</span><b class="' + (sk > 0 ? 'ps-pos' : 'ps-neg') + '">' + pct(sk, 1) + '</b>' + lerSkill(sk, 'o passeio aleatório normal') + '</div>' +
+        '<div class="ps-kpi"><span>Origens avaliadas</span><b>' + num(o.b21_n) + '</b>' + e(dataPT(o.desde, true)) + ' a ' + e(dataPT(o.ate, true)) + ', de 21 em 21 sessões</div>' +
+        '<div class="ps-kpi"><span>Cobertura do intervalo de 90%</span><b>' + fP(o.b21_cob90, 0) + '</b>' + lerKupiec(o.b21_kupiec90) + '</div>' +
+        '<div class="ps-kpi"><span>Origens com VECM</span><b>' + fP(o.frac_vecm, 1) + '</b>nas restantes, VAR(1) nos retornos</div></div>' +
+        tabelaErroJoao(i21, 21) +
+        tabJ(['Horizonte', 'Origens', 'Skill CRPS', 'Diebold–Mariano', 'Skill Brier de P(subida)', 'Cobertura 90%', 'Skill Brier de P(tocar −10%)'], [5, 21, 63].map(function (hh) {
+          var g = function (c) { return o['b' + hh + '_' + c]; };
+          return [hh + ' sessões', g('n') == null ? '—' : num(g('n')), fP(g('crps_skill'), 1), fmtN(g('dm'), 2), fP(g('skill_up'), 1), fP(g('cob90'), 0), fP(g('skill_stop'), 1)];
+        })) +
+        '<p class="ps-small ps-mut">Calculado em ' + e(dataPT(JO.gerado)) + ' por <a href="' + REPO + 'scripts/joao_score.py" target="_blank" rel="noopener">scripts/joao_score.py</a>, com ' + num(JO.S) + ' trajetórias por origem. As origens distam 21 sessões, por isso as janelas de 5 e de 21 sessões não se sobrepõem; a 63 sessões usa-se uma origem em cada três, pela mesma razão (purga, secção 24.2). Skill = 1 − erro do modelo ÷ erro da referência: acima de zero, o modelo foi melhor do que a referência nesta ação. A referência do CRPS é o Modelo 0 da especificação (passeio aleatório sem deriva) com distribuição normal N(0, σ̂²h); a do Brier é a frequência histórica do acontecimento na janela de estimação.</p>';
+    } else if (o) h += '<p class="ps-mut">Esta ação tem ' + (o.b21_n || 0) + ' origens avaliadas: são precisas pelo menos ' + JO.min_testes + ' para o estudo do erro.</p>';
+    else h += '<p class="ps-mut">' + (JO ? 'Esta ação não está no ficheiro da validação' + (JO.sem_analise && JO.sem_analise[E.sym] ? ' (' + e(JO.sem_analise[E.sym]) + ')' : '') + '.' : 'A validação do universo ainda não foi calculada (workflow joao.yml).') + ' Pode avaliar as últimas origens aqui no browser.</p>';
+    var A = J.aval;
+    h += '<h3>Recalcular no browser</h3>';
+    if (A && A.ind) {
+      h += '<p>' + A.n + ' origens de ' + e(dataPT(A.desde)) + ' a ' + e(dataPT(A.ate)) + ', recalculadas agora com <a href="' + REPO + 'site/joao.js" target="_blank" rel="noopener">site/joao.js</a>. Com poucas origens os indicadores têm muito ruído: servem para conferir as contas, não para concluir.</p>' +
+        (A.ind[21] ? tabelaErroJoao(A.ind[21], 21) : '') +
+        tabJ(['Origem', 'Modelo', 'μ̂ (log)', 'Real (log)', 'P(subida)', 'Subiu', 'P(tocar −10%)', 'Tocou', 'Intervalo de 90%', 'PIT'], A.pts.map(function (p) {
+          return [e(p.data), p.modelo, nf(p.mu_log, 4), nf(p.y, 4), pc(p.p_up), simNao(p.up), pc(p.p_stop), simNao(p.stop), nf(p.q[0], 3) + ' a ' + nf(p.q[4], 3), nf(p.pit, 3)];
+        }));
+    } else h += '<p><button type="button" class="ps-btn" data-a="avaliarJoao"' + (A ? ' disabled' : '') + '>' + (A ? 'A avaliar… ' + (A.feitas || 0) + '/' + A.total : 'Avaliar as últimas 24 origens (cerca de 20 s)') + '</button> <span class="ps-small ps-mut">Refaz a análise completa em 24 datas, de 21 em 21 sessões, e mostra cada previsão ao lado do que aconteceu.</span></p>';
+    alvoEl.innerHTML = h;
+  };
+  var avaliarJoao = function () {
+    var E = EST, J = E.J, ger = E.ger, ts = [], HS = CJ().HORIZONTES;
+    for (var t = J.n - 1 - 21; t >= CJ().MIN_JANELA && ts.length < 24; t -= 21) ts.push(t);
+    if (!ts.length) return;
+    J.aval = { total: ts.length, feitas: 0 };
+    desenharErroJoao();
+    var pts = { 5: [], 21: [], 63: [] }, k = 0;
+    var passo = function () {
+      if (EST !== E || GER !== ger) return;
+      if (k >= ts.length) {
+        var ind = {}; HS.forEach(function (h) { if (pts[h].length >= 2) ind[h] = window.Joao.indicadores(pts[h]); });
+        J.aval = { n: pts[21].length, desde: J.d[ts[ts.length - 1]], ate: J.d[ts[0]], ind: ind, pts: pts[21] };
+        desenharErroJoao(); return;
+      }
+      var t2 = ts[k], kk = k;
+      calcularJ(dadosJoao(t2, false)).then(function (R) {
+        HS.forEach(function (h) {
+          if (!R.aval || !R.aval[h] || (h === 63 && kk % 3 !== 2)) return;
+          var a = R.aval[h], m = R.medidas[h];
+          pts[h].push({ data: J.d[t2], modelo: R.media.modelo, y: a.y, up: a.up, stop: a.stop, pit: a.pit, crps: a.crps, crps_normal: a.crps_normal, p_up: m.p_up, p_stop: m.p_stop, mu_log: m.mu_log, q: m.q, f_up: R.ref[h].f_up, f_stop: R.ref[h].f_stop });
+        });
+        k++; J.aval.feitas = k;
+        var bt = main.querySelector('[data-a="avaliarJoao"]'); if (bt) bt.textContent = 'A avaliar… ' + k + '/' + ts.length;
+        passo();
+      }).catch(function (err) { J.aval = null; if (EST === E) { desenharErroJoao(); var bt = main.querySelector('[data-a="avaliarJoao"]'); if (bt) bt.textContent = 'Erro: ' + err.message; } });
+    };
+    passo();
+  };
+
+  var desenharCalcJoao = function () {
+    var E = EST, J = E.J, P = J.P, t = P.origem, R = J.cache[t], raiz = main.querySelector('[data-campo="calc-joao"]');
+    if (!R || !raiz) return;
+    var C = CJ(), T = R.testes, M = R.media, G = R.garch, D2 = R.diag, n = R.n, j0 = t - n, nomes = ['Ação (' + e(E.sym) + ')', 'Mercado'];
+    var tn = function (x, s) { return texNum(x, s || 5); };
+    var h = '<p class="ps-small ps-mut">Tudo o que está nesta página foi recalculado agora no seu browser, com <a href="' + REPO + 'site/joao.js" target="_blank" rel="noopener">site/joao.js</a>, uma tradução linha a linha de <a href="' + REPO + 'scripts/joao.py" target="_blank" rel="noopener">scripts/joao.py</a> (o programa que gera a validação). Os testes e os modelos em Python foram conferidos com as bibliotecas statsmodels e arch, e o JavaScript com o Python: ver <a href="' + REPO + 'docs/analise-joao.md" target="_blank" rel="noopener">docs/analise-joao.md</a>. Os números das secções referem-se à especificação de João.</p>';
+
+    // 1. dados
+    h += secJ(1, 'Dados e notação',
+      '<p>Origem <b>t = ' + e(dataPT(J.d[t])) + '</b>, fecho <b>P<sub>t</sub> = ' + nf(Math.exp(J.ya[t]), 7) + ' USD</b>. O grupo económico (secção 7.2) é o mais simples: a ação e o mercado.</p>' +
+      tex('y_\\tau=\\big(\\ln P_{\\text{ação},\\tau},\\ \\ln I_\\tau\\big)^{\\top},\\qquad \\Delta y_\\tau=y_\\tau-y_{\\tau-1}', true) +
+      '<p>A janela são os ' + num(n + 1) + ' fechos de ' + e(dataPT(J.d[j0])) + ' a ' + e(dataPT(J.d[t])) + ' (T = ' + num(n) + ' retornos; usam-se no máximo ' + num(C.JANELA) + ' e no mínimo ' + C.MIN_JANELA + '), nas sessões comuns à ação e ao índice.</p>' +
+      '<p><b>Mercado:</b> ' + e(J.I.nome || 'Índice StockList') + ', I<sub>τ</sub>, um índice de base 100 com a média simples dos retornos diários das ' + num(J.I.n_acoes || 1000) + ' ações com maior capitalização do StockList (<a href="' + REPO + 'scripts/indice_mercado.py" target="_blank" rel="noopener">scripts/indice_mercado.py</a>). Limitações: o universo são as ações ativas hoje (viés de sobrevivência), os pesos são iguais e não há dividendos reinvestidos. Serve de referência de mercado, não é um índice investível.</p>' +
+      tabJ(['Série', 'ln do fecho na origem', 'Retorno médio diário r̄', 'Desvio-padrão diário'], [
+        [nomes[0], nf(J.ya[t], 7), nf(M.r_medio[0]), nf(R.dp_r)],
+        [nomes[1], nf(J.ym[t], 7), nf(M.r_medio[1]), '—']]) +
+      '<p class="ps-small ps-mut">Preços em USD, como vêm da carga. A especificação pede tudo em euros (secção 2): sem câmbio histórico no site, a análise é a de um investidor em USD e o risco cambial fica de fora.</p>', true);
+
+    // 2. estacionariedade
+    var lS = function (s, i) {
+      return [nomes[i], nf(s.adf_nivel.stat, 5) + ' <small class="ps-mut">k = ' + s.adf_nivel.k + '</small>', nf(s.crit_nivel[1], 5), nf(s.adf_dif.stat, 5) + ' <small class="ps-mut">k = ' + s.adf_dif.k + '</small>', nf(s.crit_dif[1], 5), nf(s.kpss.stat, 5) + ' <small class="ps-mut">l = ' + s.kpss.l + '</small>', s.i1 ? '<span class="ps-chip ok">I(1)</span>' : '<span class="ps-chip warn">não I(1)</span>'];
+    };
+    h += secJ(2, 'As séries são I(1)? Testes ADF e KPSS (secção 7.3)',
+      '<p><b>ADF</b> (hipótese nula: raiz unitária). Regressão com constante e k desfasamentos, k ≤ ' + C.K_MAX + ' escolhido pelo BIC na amostra comum; a estatística é o t de ρ e os valores críticos são os de MacKinnon (2010):</p>' +
+      tex('\\Delta x_\\tau=c+\\rho\\,x_{\\tau-1}+\\sum_{j=1}^{k}\\varphi_j\\,\\Delta x_{\\tau-j}+e_\\tau,\\qquad ADF=\\hat\\rho/\\mathrm{ep}(\\hat\\rho)', true) +
+      '<p><b>KPSS</b> (hipótese nula: estacionária em nível), com somas parciais S<sub>τ</sub> dos desvios à média e variância de longo prazo s²(l) com núcleo de Bartlett:</p>' +
+      tex('\\eta=\\frac{1}{T^2 s^2(l)}\\sum_{\\tau=1}^{T}S_\\tau^2,\\qquad s^2(l)=\\hat\\gamma_0+2\\sum_{j=1}^{l}\\Big(1-\\frac{j}{l+1}\\Big)\\hat\\gamma_j,\\qquad l=\\Big\\lceil 12\\,(T/100)^{1/4}\\Big\\rceil', true) +
+      tabJ(['Série', 'ADF em nível', 'Crítico 5%', 'ADF nas diferenças', 'Crítico 5%', 'KPSS em nível', 'Conclusão'], T.series.map(lS)) +
+      '<p>Uma série é tratada como I(1) quando o ADF <b>não</b> rejeita a raiz unitária em nível (estatística acima do crítico) e <b>rejeita</b> nas diferenças (estatística abaixo do crítico), a 5%. O KPSS confirma pelo lado contrário: rejeita a estacionariedade em nível acima de ' + nf(window.Joao.KPSS_CRIT[1], 3) + ' (5%). Aqui: ' + T.series.map(function (s, i) { return nomes[i] + (s.kpss_rejeita ? ' rejeita' : ' não rejeita') + ' a estacionariedade'; }).join('; ') + '.</p>', true);
+
+    // 3. cointegração
+    var eg = T.eg, er = T.eg_recente;
+    h += secJ(3, 'Há cointegração útil? Engle–Granger e meia-vida (secções 7.3 e 7.4)',
+      '<p>Com duas séries o posto de cointegração só pode ser 0 ou 1, por isso usa-se o procedimento de Engle–Granger em dois passos (a especificação indica Johansen, necessário com mais de duas séries). Primeiro a relação de longo prazo por mínimos quadrados, depois um ADF sem constante no desvio z:</p>' +
+      tex('\\ln P_{\\text{ação},\\tau}=c+\\beta\\,\\ln I_\\tau+z_\\tau,\\qquad \\hat\\beta=' + tn(eg.beta) + ',\\quad \\hat c=' + tn(eg.c), true) +
+      tabJ(['Amostra', 'β', 'Estatística', 'k', 'Crítico 1%', 'Crítico 5%', 'Crítico 10%', 'Rejeita a ausência de cointegração'], [
+        ['Janela inteira', nf(eg.beta, 5), nf(eg.stat, 5), eg.k, nf(eg.crit[0], 5), nf(eg.crit[1], 5), nf(eg.crit[2], 5), simNao(T.coint) + ' (a 5%)'],
+        ['Metade recente', nf(er.beta, 5), nf(er.stat, 5), er.k, nf(er.crit[0], 5), nf(er.crit[1], 5), nf(er.crit[2], 5), simNao(T.coint_recente) + ' (a 10%)']]) +
+      '<p>Valores críticos de MacKinnon (2010) para duas séries com constante. A metade recente testa a estabilidade da relação ("estabilidade dos vetores de cointegração", secção 23.8).</p>' +
+      '<p><b>Meia-vida</b> do desvio, com z aproximadamente AR(1):</p>' +
+      tex('\\Delta z_\\tau=\\lambda\\,z_{\\tau-1}+u_\\tau,\\qquad \\hat\\lambda=' + tn(T.lam) + ',\\qquad HL=\\frac{\\ln 0{,}5}{\\ln(1+\\hat\\lambda)}=' + (isFinite(T.meia_vida) ? tn(T.meia_vida, 4) + '\\ \\text{sessões}' : '\\infty'), true) +
+      '<p>A especificação avisa que "uma relação com meia-vida muito superior a 21 sessões terá utilidade limitada para o horizonte principal": exige-se HL ≤ ' + C.HL_MAX + ' sessões (o horizonte mais longo).</p>', true);
+
+    // 4. média condicional
+    var cond = [['As duas séries são I(1)', T.i1], ['Engle–Granger rejeita a 5% na janela', T.coint], ['e a 10% na metade recente', T.coint_recente], ['Meia-vida ≤ ' + C.HL_MAX + ' sessões', T.meia_vida <= C.HL_MAX]];
+    var mat = function (A) { return '\\begin{pmatrix}' + tn(A[0][0], 4) + '&' + tn(A[0][1], 4) + '\\\\' + tn(A[1][0], 4) + '&' + tn(A[1][1], 4) + '\\end{pmatrix}'; };
+    var vec = function (a) { return '\\begin{pmatrix}' + tn(a[0], 4) + '\\\\' + tn(a[1], 4) + '\\end{pmatrix}'; };
+    h += secJ(4, 'Média condicional: ' + (M.modelo === 'VECM' ? 'VECM (secção 7)' : 'VAR(1) nos retornos (secção 8)'),
+      '<p><b>Deriva regularizada</b> (Modelo 0, secção 6.2). A média histórica de uma ação é muito ruidosa, por isso encolhe-se para a do mercado, com δ = ' + fmtN(C.DELTA, 2) + ':</p>' +
+      tex('\\hat\\mu_{\\text{ação}}=\\delta\\,\\bar r_{\\text{ação}}+(1-\\delta)\\,\\bar r_{M}=' + tn(C.DELTA, 2) + '\\times' + tn(M.r_medio[0]) + '+' + tn(1 - C.DELTA, 2) + '\\times' + tn(M.r_medio[1]) + '=' + tn(M.mu[0]) + ',\\qquad \\hat\\mu_M=\\bar r_M=' + tn(M.mu[1]), true) +
+      '<p><b>Escolha do modelo.</b> O VECM só é usado quando a cointegração é útil para prever:</p>' +
+      tabJ(['Condição', 'Cumpre'], cond.map(function (c) { return [c[0], c[1] ? '<span class="ps-chip ok">sim</span>' : '<span class="ps-chip warn">não</span>']; })) +
+      (M.modelo === 'VECM' ?
+        '<p>Todas se cumprem, a velocidade de ajustamento da ação é negativa (a ação corrige o desvio) e o sistema é estável. Estima-se o <b>VECM</b> por mínimos quadrados, equação a equação, com o desvio z do passo anterior:</p>' +
+        tex('\\Delta y_\\tau-\\hat\\mu=\\alpha\\,z_{\\tau-1}+\\Gamma\\,(\\Delta y_{\\tau-1}-\\hat\\mu)+\\varepsilon_\\tau', true) +
+        tex('\\hat\\alpha=' + vec(M.alfa) + ',\\qquad \\hat\\Gamma=' + mat(M.gama) + ',\\qquad \\Pi=\\hat\\alpha\\,(1,\\ -\\hat\\beta)', true)
+        :
+        '<p>Motivo' + (M.motivo.length > 1 ? 's' : '') + ' para não usar o VECM: ' + e(M.motivo.join('; ')) + '. "Sem cointegração: VAR em retornos" (secção 7.5). Estima-se o <b>VAR(1)</b> por mínimos quadrados, equação a equação:</p>' +
+        tex('\\Delta y_\\tau-\\hat\\mu=\\Gamma\\,(\\Delta y_{\\tau-1}-\\hat\\mu)+\\varepsilon_\\tau,\\qquad \\hat\\Gamma=' + mat(M.gama), true)) +
+      '<p>Estado na origem, de onde partem as trajetórias: Δy<sub>t</sub> − μ̂ = (' + nf(M.d_ult[0], 5) + '; ' + nf(M.d_ult[1], 5) + ')' + (M.modelo === 'VECM' ? ' e z<sub>t</sub> = ' + nf(M.z_ult, 5) + ' (' + (M.z_ult > 0 ? 'a ação está acima da relação de longo prazo' : 'a ação está abaixo da relação de longo prazo') + ')' : '') + '. A primeira linha de Γ diz quanto do retorno de ontem, da ação e do mercado, passa para o retorno esperado de hoje da ação.</p>' +
+      '<p class="ps-small ps-mut">Ordem fixa p = 1 (a especificação pede a escolha por BIC, AIC e validação temporal: fica para uma fase seguinte). Se o raio espectral do sistema estimado for ≥ 1, usa-se Γ = 0.</p>', true);
+
+    // 5. GJR-GARCH
+    var lG = function (nome, f) { return [nome, f(G[0]), f(G[1])]; };
+    h += secJ(5, 'Volatilidade: GJR-GARCH(1,1) com t de Student (secção 12)',
+      '<p>Em cada série de resíduos ε do modelo da média:</p>' +
+      tex('\\varepsilon_\\tau=\\sigma_\\tau z_\\tau,\\qquad z_\\tau\\sim t_\\nu\\ \\text{padronizada (variância 1)},\\qquad \\sigma_\\tau^2=\\omega+\\alpha\\,\\varepsilon_{\\tau-1}^2+\\gamma\\,\\mathbf 1(\\varepsilon_{\\tau-1}<0)\\,\\varepsilon_{\\tau-1}^2+\\beta\\,\\sigma_{\\tau-1}^2', true) +
+      '<p>Restrições ω > 0, α, γ, β ≥ 0, α + γ/2 + β < 1 e ν > 2; σ<sub>1</sub>² é a variância amostral dos resíduos. Máxima verosimilhança:</p>' +
+      tex('\\ln L=\\sum_{\\tau=1}^{T}\\Big[\\ln\\Gamma\\big(\\tfrac{\\nu+1}{2}\\big)-\\ln\\Gamma\\big(\\tfrac{\\nu}{2}\\big)-\\tfrac12\\ln\\big(\\pi(\\nu-2)\\big)-\\tfrac12\\ln\\sigma_\\tau^2-\\tfrac{\\nu+1}{2}\\ln\\Big(1+\\frac{\\varepsilon_\\tau^2}{(\\nu-2)\\,\\sigma_\\tau^2}\\Big)\\Big]', true) +
+      tabJ(['Parâmetro', nomes[0], nomes[1]], [
+        lG('ω', function (g) { return nf(g.omega); }), lG('α', function (g) { return nf(g.alfa); }), lG('γ (assimetria dos choques negativos)', function (g) { return nf(g.gama); }), lG('β', function (g) { return nf(g.beta); }),
+        lG('ν (graus de liberdade)', function (g) { return nf(g.nu, 5); }), lG('Persistência α + γ/2 + β', function (g) { return nf(g.persistencia); }),
+        lG('ln L', function (g) { return nf(-g.nll, 8); }), lG('Resíduos', function (g) { return num(g.n); }),
+        lG('Volatilidade incondicional, ao ano', function (g) { return pc(Math.sqrt(g.omega / (1 - g.persistencia) * 252)); }),
+        lG('σ<sub>t+1</sub> prevista, por dia', function (g) { return nf(Math.sqrt(g.sigma2_seg)); }),
+        lG('σ<sub>t+1</sub> prevista, ao ano', function (g) { return pc(Math.sqrt(g.sigma2_seg * 252)); })]) +
+      '<p class="ps-small ps-mut">Otimização em parâmetros transformados, que cumprem as restrições por construção, a partir de 4 arranques: Nelder–Mead com reinícios no browser, L-BFGS-B e Nelder–Mead no Python. A variância incondicional é ω / (1 − persistência).</p>', true);
+
+    // 6. diagnósticos
+    if (D2) {
+      var lD = function (nome, f) { return [nome, f(D2[0]), f(D2[1])]; };
+      var tp = function (x) { return nf(x.stat, 5) + ' <small class="' + (x.p < 0.05 ? 'ps-neg' : 'ps-mut') + '">p = ' + fmtN(x.p, 3) + '</small>'; };
+      h += secJ(6, 'Diagnósticos dos resíduos padronizados (secção 23.8)',
+        '<p>Se o modelo estiver bem especificado, os resíduos padronizados z = ε/σ não têm autocorrelação nem efeitos ARCH por explicar.</p>' +
+        tabJ(['Teste em z', nomes[0], nomes[1]], [
+          lD('Média e desvio-padrão', function (d) { return nf(d.media_z, 3) + ' e ' + nf(d.dp_z, 4); }),
+          lD('Ljung–Box em z, ' + D2[0].lb_z.m + ' desfasamentos (autocorrelação)', function (d) { return tp(d.lb_z); }),
+          lD('Ljung–Box em z², ' + D2[0].lb_z2.m + ' desfasamentos', function (d) { return tp(d.lb_z2); }),
+          lD('ARCH-LM, ' + D2[0].arch_lm.q + ' desfasamentos (heteroscedasticidade)', function (d) { return tp(d.arch_lm); }),
+          lD('Jarque–Bera (normalidade)', function (d) { return tp(d.jb); }),
+          lD('Assimetria e curtose', function (d) { return nf(d.jb.assimetria, 3) + ' e ' + nf(d.jb.curtose, 4); })]) +
+        '<p>p abaixo de 5% (a vermelho) rejeita a hipótese nula: há autocorrelação ou efeitos ARCH que o modelo não captou. A rejeição da normalidade no Jarque–Bera é esperada e não é um defeito: por isso se usa a t de Student no ajuste e o bootstrap dos resíduos na simulação, e não a normal. Correlação entre os resíduos padronizados da ação e do mercado: ' + nf(R.corr_z, 4) + '.</p>', false);
+    }
+
+    // 7. simulação
+    h += secJ(7, 'Simulação conjunta (secção 16)',
+      '<p>Geram-se S = ' + num(R.S) + ' trajetórias de ' + C.H_MAX + ' sessões. Em cada sessão futura sorteia-se, com reposição, um dia u da janela e usam-se os <b>dois</b> resíduos padronizados desse dia, o da ação e o do mercado (bootstrap conjunto, centrado na média). Assim mantêm-se a dependência entre a ação e o mercado e as caudas observadas, sem supor uma distribuição normal:</p>' +
+      tex('\\varepsilon^{(s)}_{i,t+\\tau}=\\sigma^{(s)}_{i,t+\\tau}\\,\\big(z_{i,u}-\\bar z_i\\big),\\qquad \\Delta y^{(s)}_{t+\\tau}=\\hat\\mu+' + (M.modelo === 'VECM' ? '\\hat\\alpha\\,z^{(s)}_{t+\\tau-1}+' : '') + '\\hat\\Gamma\\big(\\Delta y^{(s)}_{t+\\tau-1}-\\hat\\mu\\big)+\\varepsilon^{(s)}_{t+\\tau}', true) +
+      tex('\\sigma^{2\\,(s)}_{i,t+\\tau+1}=\\omega_i+\\big(\\alpha_i+\\gamma_i\\mathbf 1(\\varepsilon^{(s)}_{i,t+\\tau}<0)\\big)\\big(\\varepsilon^{(s)}_{i,t+\\tau}\\big)^2+\\beta_i\\,\\sigma^{2\\,(s)}_{i,t+\\tau},\\qquad P^{(s)}_{t+\\tau}=P_t\\exp\\Big(\\sum_{u=1}^{\\tau}\\Delta y^{(s)}_{\\text{ação},t+u}\\Big)', true) +
+      (M.modelo === 'VECM' ? '<p>O desvio é atualizado em cada passo: z<sub>t+τ</sub> = z<sub>t+τ−1</sub> + Δy<sub>ação</sub> − β̂ Δy<sub>M</sub>.</p>' : '') +
+      '<p>Gerador mulberry32 com semente ' + R.semente + ' = crc32("' + e(E.sym) + '|' + e(J.d[t]) + '"): a mesma ação e a mesma origem dão sempre os mesmos números. O Python usa outro gerador (numpy), por isso as medidas das duas implementações coincidem dentro do erro de Monte Carlo (cerca de ' + pc(Math.sqrt(0.25 / R.S), 1) + ' numa probabilidade), não ao dígito.</p>', false);
+
+    // 8. medidas
+    var Hh = P.H, m = R.medidas[Hh];
+    h += secJ(8, 'Medidas a ' + Hh + ' sessões (secção 17)',
+      '<p>Com R<sup>(s)</sup> = P<sup>(s)</sup><sub>t+h</sub>/P<sub>t</sub> − 1 a rentabilidade simples da trajetória s e L = −R a perda:</p>' +
+      tex('\\hat\\mu_h=\\frac1S\\sum_s R^{(s)}=' + tn(m.mu) + ',\\qquad \\hat p^{\\,up}_h=\\frac1S\\sum_s\\mathbf 1\\big(R^{(s)}>0\\big)=' + tn(m.p_up, 4) + ',\\qquad \\hat p^{\\,net}_h=\\frac1S\\sum_s\\mathbf 1\\big(R^{(s)}>C\\big)=' + tn(m.p_net, 4), true) +
+      tex('\\hat p^{\\,stop}_h=\\frac1S\\sum_s\\mathbf 1\\Big[\\min_{\\tau\\le h}\\Big(\\frac{P^{(s)}_{t+\\tau}}{P_t}-1\\Big)\\le-0{,}10\\Big]=' + tn(m.p_stop, 4), true) +
+      tex('VaR_{95\\%}=\\inf\\{l:\\ P(L\\le l)\\ge 0{,}95\\}=' + tn(m['var'], 4) + ',\\qquad ES_{95\\%}=E\\big[L\\mid L\\ge VaR_{95\\%}\\big]=' + tn(m.es, 4), true) +
+      tabJ(['Quantil do retorno logarítmico', '5%', '25%', '50%', '75%', '95%'], [['ln(P<sub>t+' + Hh + '</sub>/P<sub>t</sub>)'].concat(m.q.map(function (x) { return nf(x, 5); })), ['Preço, USD'].concat(m.q.map(function (x) { return preco(Math.exp(J.ya[t] + x)); }))]) +
+      '<p>Média e desvio-padrão do retorno logarítmico simulado: ' + nf(m.mu_log, 5) + ' e ' + nf(m.dp_log, 5) + '. O mínimo de −10% é verificado nos fechos diários de cada trajetória (a especificação define-o nos preços P<sub>t+τ</sub>), por isso um toque dentro do dia que recupere até ao fecho não conta.</p>', false);
+
+    // 9. custo
+    var Lq = liquidezEm(E.S, J.idx[t], 60);
+    h += secJ(9, 'Custo de ida e volta (secção 18)',
+      '<p>Sem cotações de compra e de venda (bid e ask), o spread é estimado pelos máximos e mínimos diários com o estimador de Corwin e Schultz (2012), média dos 60 dias até à origem. Quem compra ao ask e vende ao bid paga meio spread em cada operação, por isso o custo de ida e volta é um spread:</p>' +
+      tex('C=\\max\\{\\text{spread},\\ ' + tn(C.C_MIN, 2) + '\\}=\\max\\{' + tn(Lq.spread == null ? 0 : Lq.spread, 4) + ',\\ ' + tn(C.C_MIN, 2) + '\\}=' + tn(R.custo, 4), true) +
+      '<p class="ps-small ps-mut">Ficam de fora a comissão da corretora, o deslizamento, o impacto de mercado, o câmbio e os impostos (secções 18 e 19), que dependem da corretora, do montante e do investidor. C é um mínimo: o custo real é maior.</p>', false);
+
+    // 10. âmbito
+    h += secJ(10, 'O que esta análise cobre e o que fica de fora',
+      '<p>A especificação propõe construir o sistema por fases (secção 26.3). Esta página implementa as três primeiras, só com preços diários: referências (Modelo 0), VECM e VAR (Modelos 1 e 2), GJR-GARCH (Modelo 6), simulação conjunta (secção 16), medidas (secção 17), score (secção 21) e estudo do erro com validação walk-forward (secções 23 e 24).</p>' +
+      '<p><b>Fica de fora</b>, por faltarem dados ou por ser uma fase seguinte:</p><ul>' +
+      '<li>variáveis fundamentais, macroeconómicas e de notícias (secções 4.3, 4.4 e 5) e os modelos que as usam: Elastic Net e regressão logística, gradient boosting, regressão quantílica e a rede neuronal concorrente (Modelos 3, 4, 5 e 7);</li>' +
+      '<li>a combinação de modelos (secção 15): há um só modelo, não há pesos a estimar;</li>' +
+      '<li>a conversão para euros, o custo cambial e o impacto fiscal (secções 2, 18.4 e 19);</li>' +
+      '<li>a carteira: otimização com CVaR, limites de peso e rotação (secção 20) e as métricas da estratégia (secção 25);</li>' +
+      '<li>grupos com mais de duas séries (setor, empresas comparáveis), o teste de Johansen e o DCC-GARCH (secções 7.2, 7.3 e 13.3).</li></ul>' +
+      '<p><b>Do Draft de Investimentos:</b> as probabilidades desta página são do mundo real (medida histórica), estimadas com o histórico; não são probabilidades neutras ao risco, que servem para avaliar opções e não para prever. Quando os limiares não estão calibrados ou a ação tem pouco histórico, a conclusão é "evidência insuficiente", não um sinal.</p>' +
+      '<p><b>Opções desta implementação a rever</b> (secção 27): δ = ' + fmtN(C.DELTA, 2) + ' na deriva; janela de ' + num(C.JANELA) + ' sessões; p = 1; Engle–Granger em vez de Johansen; exigência de HL ≤ ' + C.HL_MAX + '; bootstrap conjunto simples (sem blocos); índice de mercado de pesos iguais.</p>', false);
+
+    h += '<p><button type="button" class="ps-btn" data-a="joaoJSON">Descarregar os cálculos (JSON)</button> <span class="ps-small ps-mut">Com os dados da janela, os testes, os parâmetros e as medidas, em precisão total.</span></p>';
+    raiz.innerHTML = h;
+    desenharTex(raiz);
+  };
+  var joaoJSON = function () {
+    var E = EST, J = E.J, t = J.P.origem, R = J.cache[t];
+    if (!R) return;
+    var j0 = t - R.n, j = { acao: E.sym, origem: J.d[t], fecho_origem: Math.exp(J.ya[t]), gerado: new Date().toISOString(), configuracao: CJ(), indice: { nome: J.I.nome || null, ficheiro: 'site/dados/indice_mercado.json' },
+      datas: J.d.slice(j0, t + 1), ln_acao: J.ya.slice(j0, t + 1), ln_mercado: J.ym.slice(j0, t + 1), resultado: R, validacao_ficheiro: JOI[E.sym] || null, validacao_browser: J.aval && J.aval.ind ? J.aval : null };
+    descarregar(E.sym + '_joao_' + J.d[t] + '.json', 'application/json', JSON.stringify(j, null, 1));
+  };
+
   /* referências */
   Paginas.referencias = function () {
     var ref = function (txt, doi, extra, uso) {
@@ -1606,7 +2036,15 @@
     },
     correrMC: function () { if (EST) correrMC(); },
     avaliarFora: function () { if (EST && !EST.aval) avaliarFora(); },
-    calcJSON: function () { if (EST) calcJSON(); }
+    calcJSON: function () { if (EST) calcJSON(); },
+    origemJ: function (v) { if (EST && EST.J && EST.J.pronto) mudarOrigemJoao(EST.J.n - 1 + (+v)); },
+    bandasJ: function () {
+      if (!EST || !EST.J || !EST.J.pronto) return;
+      EST.J.P.bandas = !EST.J.P.bandas; desenharJoao();
+      var b = main.querySelector('[data-a="bandasJ"]'); if (b) b.focus({ preventScroll: true });
+    },
+    avaliarJoao: function () { if (EST && EST.J && EST.J.pronto && !EST.J.aval) avaliarJoao(); },
+    joaoJSON: function () { if (EST && EST.J && EST.J.pronto) joaoJSON(); }
   };
 
   document.addEventListener('click', function (ev) {
@@ -1643,6 +2081,13 @@
     if (!f) return;
     var v = ev.target.value;
     if (f === 'bq') { U.bq = v; var cb = main.querySelector('[data-corpo-busca]'); if (cb) cb.innerHTML = listaBusca(); return; }
+    if (f === 'jo' || f === 'jh') {
+      var JJ = EST && EST.J;
+      if (!JJ || !JJ.pronto) return;
+      if (f === 'jo') { if (!v || v < JJ.d[0]) return; var a0 = 0, b0 = JJ.n - 1; while (a0 < b0) { var mj = (a0 + b0 + 1) >> 1; if (JJ.d[mj] <= v) a0 = mj; else b0 = mj - 1; } mudarOrigemJoao(a0); }
+      else { JJ.P.H = +v; desenharJoao(); desenharCalcJoao(); }
+      return;
+    }
     if (f === 'po' || f === 'ph' || f === 'pm' || f === 'pmed') {
       if (!EST) return;
       if (f === 'po') { if (!v) return; var lo = 0, hi = EST.S.n - 1; if (v < EST.S.d[0]) return; while (lo < hi) { var md = (lo + hi + 1) >> 1; if (EST.S.d[md] <= v) lo = md; else hi = md - 1; } mudarOrigem(lo); }
@@ -1688,8 +2133,10 @@
     if (D) { render(); return; }
     main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio">A carregar…</div></div>';
     var ler = function (u) { return fetch(u, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); };
-    Promise.all([ler('site/dados/oportunidades.json'), ler('site/dados/previsao.json').catch(function () { return null; }), ler('site/dados/score_previsao.json').catch(function () { return null; })]).then(function (res) {
+    Promise.all([ler('site/dados/oportunidades.json'), ler('site/dados/previsao.json').catch(function () { return null; }), ler('site/dados/score_previsao.json').catch(function () { return null; }), ler('site/dados/joao.json').catch(function () { return null; })]).then(function (res) {
       D = res[0]; PV = res[1]; SC = res[2] && res[2].acoes && Object.keys(res[2].acoes).length ? res[2] : null;   // o ficheiro vazio quer dizer que ainda não correu
+      JO = res[3] && res[3].acoes && Object.keys(res[3].acoes).length ? res[3] : null;
+      if (JO) Object.keys(JO.acoes).forEach(function (s) { var o = {}; JO.campos.forEach(function (c, i) { o[c] = JO.acoes[s][i]; }); JOI[s] = o; });
       if (SC) Object.keys(SC.acoes).forEach(function (s) { var o = {}; SC.campos.forEach(function (c, i) { o[c] = SC.acoes[s][i]; }); SCI[s] = o; });
       D.oportunidades.forEach(function (o) { (IDX[o.w + '-' + o.d] = IDX[o.w + '-' + o.d] || []).push(o); IDX_S[o.s] = true; });
       Object.keys(IDX).forEach(function (k) { IDX[k].sort(function (a, b) { return b.anos - a.anos || b.gmin - a.gmin; }); });
