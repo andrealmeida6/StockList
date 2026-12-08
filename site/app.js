@@ -10,7 +10,8 @@
 (function () {
   'use strict';
 
-  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, pq: '', plim: 100 };
+  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, pq: '', plim: 100, tlp: null, pa: false };
+  var PS = null;   // site/dados/oportunidades_passado.json: as oportunidades de há um ano e o que aconteceu
   var main = document.getElementById('conteudo');
   var DIAS = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'];
 
@@ -210,6 +211,106 @@
       '<div class="ps-tl-ler" aria-live="polite" data-tl-ler>' + ler + '</div></div>' +
       '<div class="ps-tl-scroll"><div class="ps-tl-g" role="group" aria-label="Semanas dos próximos 12 meses" style="grid-template-columns:repeat(' + N + ',minmax(14px,1fr))">' + barras + rotulos + '</div></div>';
   };
+  /* --- linha do tempo do ano anterior (08/12/2026, pedido do André) -------------------------------------
+     As mesmas 53 semanas, um ano antes (52 semanas: cada barra fica por baixo da semana com o mesmo número), com as
+     oportunidades que existiam em cada dia, tal como existiam nesse dia (scripts/semanas_5pct.py --passado: só com
+     os anos anteriores, sem ver o resultado), e se chegaram ou não a +5%. */
+  var PS_RES = { '1': ['ok', 'Chegou a +'], '0': ['no', 'Não chegou'], '-1': ['no', 'Sem cotação'], 'null': ['pa', 'Por apurar'] };
+  /* as 53 semanas da linha do tempo de cima, cada uma com a semana do mesmo número no ano ISO anterior
+     (null quando essa semana não existe: a semana 53 só existe em alguns anos) */
+  var semanasPassado = function () {
+    var s0 = soma(hoje(), 1 - isoDia(hoje())), out = [];
+    for (var i = 0; i < 53; i++) {
+      var f = soma(s0, 7 * i), q = isoSemana(f), s = dataDe(q.ano - 1, q.sem, 1);
+      out.push({ s: s, fim: s ? soma(s, 6) : null, qui: s ? soma(s, 3) : soma(f, -361), sem: q.sem, ano: q.ano - 1, chave: (q.ano - 1) + '-' + q.sem });
+    }
+    return out;
+  };
+  var passadoBase = function () {
+    if (!PS) return [];
+    var q = U.q.trim().toLowerCase(), chaves = {};
+    semanasPassado().forEach(function (w) { if (w.s) chaves[w.chave] = true; });
+    return PS.entradas.map(function (l) { return { s: l[0], w: l[1], d: l[2], dt: deStr(l[3]), anos: l[4], r: l[5], g: l[6], ses: l[7], ent: l[8], sai: l[9], dsai: l[10], gmin: l[11], gmed: l[12] }; })
+      .filter(function (x) {
+        var a = PS.acoes[x.s] || {};
+        return chaves[isoSemana(x.dt).ano + '-' + x.w] && (U.dia === '0' || +U.dia === x.d) &&
+          (!q || (x.s + ' ' + (a.nome || '') + ' ' + (a.industria || '')).toLowerCase().indexOf(q) >= 0 || String(x.w) === q);
+      });
+  };
+  var contaRes = function (l) {
+    var c = { n: l.length, ok: 0, no: 0, sc: 0, pa: 0 };
+    l.forEach(function (x) { if (x.r === 1) c.ok++; else if (x.r === 0) c.no++; else if (x.r === -1) c.sc++; else c.pa++; });
+    c.apur = c.ok + c.no + c.sc;
+    return c;
+  };
+  var resumoRes = function (c) {
+    var G = Math.round(D.criterios.ganho * 100);
+    return nOps(c.n) + (c.n ? ': <b class="ps-pos">' + c.ok + ' chegaram a +' + G + '%</b>' + (c.apur ? ' (' + pp(c.ok / c.apur) + ')' : '') + ', <b class="ps-neg">' + (c.no + c.sc) + ' não chegaram</b>' + (c.sc ? ' (' + c.sc + ' sem cotação)' : '') + (c.pa ? ', ' + c.pa + ' por apurar' : '') : '');
+  };
+  var timelinePassado = function () {
+    var base = passadoBase(), sem = semanasPassado(), N = sem.length, max = 0, pos = {};
+    sem.forEach(function (w, k) { w.l = []; pos[w.chave] = k; });
+    base.forEach(function (x) { var k = pos[isoSemana(x.dt).ano + '-' + x.w]; if (k != null) sem[k].l.push(x); });
+    sem.forEach(function (w) { w.c = contaRes(w.l); max = Math.max(max, w.c.n); });
+    var meses = [];
+    sem.forEach(function (w, k) { var c = isoStr(w.qui).slice(0, 7), m = meses[meses.length - 1]; if (m && m.c === c) m.span++; else meses.push({ c: c, ini: k, span: 1, d: w.qui }); });
+    var tl = U.tlp || '', selW = tl.charAt(0) === 'w' ? tl.slice(2) : '', selM = tl.charAt(0) === 'm' ? tl.slice(2) : '';
+    var alt = function (n) { return max ? (n / max * 100).toFixed(1) + '%' : '0'; };
+    var barras = sem.map(function (w, k) {
+      if (!w.s) { var t0 = 'Semana ' + w.sem + ' · não existe no ano ISO de ' + w.ano; return '<span class="ps-tl-b ps-tlp-b zero" style="grid-column:' + (k + 1) + '" role="img" aria-label="' + t0 + '" data-tip="' + t0 + '"><i></i></span>'; }
+      var v = isoStr(w.s), on = v === selW || (selM && (v.slice(0, 7) === selM || isoStr(w.fim).slice(0, 7) === selM)), c = w.c;
+      var tip = 'Semana ' + w.sem + ' · ' + intervaloTl(w.s, w.fim) + ' · ' + resumoRes(c).replace(/<[^>]+>/g, '');
+      var seg = c.n ? (c.pa ? '<span class="sg pa" style="height:' + alt(c.pa) + '"></span>' : '') + (c.no + c.sc ? '<span class="sg no" style="height:' + alt(c.no + c.sc) + '"></span>' : '') + (c.ok ? '<span class="sg ok" style="height:' + alt(c.ok) + '"></span>' : '') : '<i></i>';
+      return '<button type="button" class="ps-tl-b ps-tlp-b' + (on ? ' on' : '') + (c.n ? '' : ' zero') + '" style="grid-column:' + (k + 1) + '" data-a="tlp" data-v="w:' + v + '" aria-pressed="' + (v === selW) + '" aria-label="' + e(tip) + '" data-tip="' + e(tip) + '">' + seg + '</button>';
+    }).join('');
+    var rotulos = meses.map(function (m, k) {
+      var mes = m.d.getUTCMonth(), ano = m.d.getUTCFullYear(), nm = MESES_L[mes] + ' de ' + ano;
+      return '<button type="button" class="ps-tl-m' + (m.c === selM ? ' on' : '') + '" style="grid-column:' + (m.ini + 1) + ' / span ' + m.span + '" data-a="tlp" data-v="m:' + m.c + '" aria-pressed="' + (m.c === selM) + '" title="Ver as oportunidades de ' + nm + '">' + MESES_C[mes] + (mes === 0 || k === 0 ? ' ' + ano : '') + '</button>';
+    }).join('');
+    var sel = base.filter(function (x) { return noPeriodo(x.dt, tl); }), cs = contaRes(sel), ler;
+    if (selW) { var ws = deStr(selW); ler = 'Semana ' + isoSemana(ws).sem + ' · ' + intervaloTl(ws, soma(ws, 6)) + ': ' + resumoRes(cs); }
+    else if (selM) ler = MESES_L[+selM.slice(5) - 1] + ' de ' + selM.slice(0, 4) + ': ' + resumoRes(cs);
+    else ler = 'Todas as semanas: ' + resumoRes(cs);
+    if (tl) ler += ' · <button type="button" data-a="tlp" data-v="">Ver todas</button>';
+    return '<div class="ps-tl-cab"><div class="ps-leg" aria-hidden="true"><span><i class="r ps-tlp-ok"></i>Chegou a +' + Math.round(D.criterios.ganho * 100) + '%</span><span><i class="r ps-tlp-no"></i>Não chegou (ou sem cotação)</span><span><i class="r ps-tlp-pa"></i>Por apurar</span></div>' +
+      '<div class="ps-tl-ler" aria-live="polite">' + ler + '</div></div>' +
+      '<div class="ps-tl-scroll"><div class="ps-tl-g" role="group" aria-label="Semanas de há um ano, com as oportunidades que chegaram e não chegaram a +' + Math.round(D.criterios.ganho * 100) + '%" style="grid-template-columns:repeat(' + N + ',minmax(14px,1fr))">' + barras + rotulos + '</div></div>';
+  };
+  var linhasPassado = function () {
+    var l = passadoBase().filter(function (x) { return noPeriodo(x.dt, U.tlp); }), G = Math.round(D.criterios.ganho * 100);
+    if (!l.length) return '<tr><td colspan="10" class="ps-vazio">Nenhuma oportunidade de há um ano com estes filtros.</td></tr>';
+    var naLista = {}; D.oportunidades.forEach(function (o) { naLista[o.s + '-' + o.w + '-' + o.d] = o; });
+    return l.map(function (x) {
+      var a = PS.acoes[x.s] || {}, R = PS_RES[String(x.r)], hj = naLista[x.s + '-' + x.w + '-' + x.d];
+      var res = '<span class="ps-chip ' + (R[0] === 'ok' ? 'ok' : R[0] === 'no' ? 'err' : '') + '">' + (x.r === 1 ? R[1] + G + '%' : R[1]) + '</span>';
+      var tip = x.r === 1 || x.r === 0 ? 'Entrada ' + preco(x.ent) + ' USD (abertura); máximo das ' + D.criterios.sessoes + ' sessões ' + preco(x.sai) + ' USD a ' + fmt(deStr(x.dsai)) : x.r === -1 ? 'A bolsa esteve fechada ou a ação não teve negócio nesse dia: conta como falha' : 'Ainda não há as ' + D.criterios.sessoes + ' sessões';
+      return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Entrada" data-v="' + isoStr(x.dt) + '">' + e(fmt(x.dt, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })) + '</td>' +
+        '<td data-l="Ação"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a></td><td data-l="Empresa">' + e(a.nome || x.s) + '</td>' +
+        '<td data-l="Semana" class="dir">' + x.w + '</td><td data-l="Dia">' + DIAS[x.d] + '</td>' +
+        '<td data-l="Anos antes" class="dir" title="Anos com +' + G + '% antes da entrada, todos os anos em que esse dia caiu no histórico">' + x.anos + '/' + x.anos + '</td>' +
+        '<td data-l="Resultado" title="' + e(tip) + '">' + res + '</td>' +
+        '<td data-l="Ganho máximo" class="dir' + (x.r === 1 ? ' ps-pos' : x.r === 0 ? ' ps-neg' : '') + '"' + dn(x.g == null ? null : x.g * 100) + '>' + (x.g == null ? '—' : pct(x.g)) + '</td>' +
+        '<td data-l="Sessão do +' + G + '%" class="dir">' + (x.ses ? x.ses + 'ª' : '—') + '</td>' +
+        '<td data-l="Na lista de hoje">' + (hj ? 'sim (' + anosTxt(hj) + ')' : 'não') + '</td></tr>';
+    }).join('');
+  };
+  var blocoPassado = function () {
+    if (!PS) return '<div class="ps-card-body ps-mut ps-small">O histórico das oportunidades de há um ano ainda não foi calculado (scripts/semanas_5pct.py --passado).</div>';
+    var G = Math.round(D.criterios.ganho * 100), sp = semanasPassado().filter(function (w) { return w.s; }), sa = sp[0].s, sb = sp[sp.length - 1].fim;
+    return '<div class="ps-tl" data-timeline-passado>' + timelinePassado() + '</div>' +
+      '<div class="ps-card-body ps-small ps-mut"><p>Em cada dia de ' + e(fmt(sa)) + ' a ' + e(fmt(sb)) + ' estão as oportunidades que existiam <b>nesse dia</b>: a lista foi refeita só com os anos anteriores à entrada (as mesmas regras de hoje: +' + G + '% em ' + D.criterios.sessoes + ' sessões em todos os anos do histórico, mínimo ' + D.criterios.min_anos + ' anos e ' + D.criterios.min_historico + ' anos de histórico), sem saber o que ia acontecer. Por isso não é a lista de hoje: uma oportunidade de hoje com ' + D.criterios.min_anos + ' anos ainda não existia há um ano, e uma que falhou já saiu da lista. Cada barra está por baixo da semana com o mesmo número na linha do tempo de cima (as oportunidades definem-se pelo número da semana ISO e pelo dia da semana); uma semana 53 que não exista no ano anterior fica vazia. Dados até ' + e(fmt(deStr(PS.dados_ate))) + '.</p></div>' +
+      '<div class="ps-tw"><table class="ps-t" data-tab="opsp"><thead><tr><th>Entrada</th><th>Ação</th><th>Empresa</th><th class="dir">Semana</th><th>Dia</th><th class="dir">Anos antes</th><th>Resultado</th><th class="dir">Ganho máximo</th><th class="dir">Sessão do +' + G + '%</th><th>Na lista de hoje</th></tr></thead>' +
+      '<tbody data-corpo-passado>' + linhasPassado() + '</tbody></table></div>';
+  };
+  var redesenharPassado = function () {
+    var t = main.querySelector('[data-timeline-passado]');
+    if (t) { var sc = t.querySelector('.ps-tl-scroll'), x = sc ? sc.scrollLeft : 0; t.innerHTML = timelinePassado(); sc = t.querySelector('.ps-tl-scroll'); if (sc) sc.scrollLeft = x; }
+    var c = main.querySelector('[data-corpo-passado]'); if (c) c.innerHTML = linhasPassado();
+    var r = main.querySelector('[data-resumo-passado]'); if (r) r.innerHTML = resumoPassado();
+    return t;
+  };
+  var resumoPassado = function () { return PS ? resumoRes(contaRes(passadoBase())) : 'ainda não calculado'; };
+
   /* volta a desenhar a linha do tempo sem perder o deslizamento horizontal (no telemóvel) */
   var redesenharTl = function () {
     var t = main.querySelector('[data-timeline]'); if (!t) return null;
@@ -249,6 +350,7 @@
       '<section class="ps-card"><div class="ps-filtros"><input class="ps-in" type="search" placeholder="Pesquisar ação, empresa, indústria ou nº da semana" aria-label="Pesquisar" data-f="q" value="' + e(U.q) + '">' +
       '<select class="ps-sel" data-f="dia" aria-label="Dia de entrada">' + opDia + '</select><select class="ps-sel" data-f="ord" aria-label="Ordenar">' + opOrd + '</select></div>' +
       '<div class="ps-tl" data-timeline>' + timeline() + '</div>' +
+      '<details class="ps-tlp" data-passado' + (U.pa ? ' open' : '') + '><summary><b>Há um ano: as oportunidades que existiam e o que aconteceu</b><span class="ps-small ps-mut" data-resumo-passado>' + resumoPassado() + '</span></summary>' + blocoPassado() + '</details>' +
       '<div class="ps-tw"><table class="ps-t" data-tab="ops"><thead><tr><th>Próxima entrada</th><th>Ação</th><th>Empresa</th><th>Indústria</th><th>Mercado</th><th class="dir">Semana</th><th>Entrada</th><th class="dir">Anos</th><th class="dir">Pior ano</th><th class="dir">Média</th><th class="dir">Sessões até +5%</th></tr></thead>' +
       '<tbody data-corpo>' + linhasOps() + '</tbody></table></div></section></div>';
   };
@@ -466,16 +568,25 @@
     var h = hoje(), p = proxima(c, h), G = Math.round(D.criterios.ganho * 100), K = D.criterios.sessoes;
     var dia = function (v) { return v ? e(fmt(deStr(v), { weekday: 'short', day: 'numeric', month: 'short' })) : '—'; };
     var linhas = c.det.map(function (x) { return { ano: x[0], x: x }; }).concat(c.semCot.map(function (y) { return { ano: y, x: null }; })).sort(function (a, b) { return b.ano - a.ano; });
+    // verificação independente do calendário: a semana ISO e o dia da semana calculados a partir de cada data de entrada
+    var semDia = function (v) { var dt = deStr(v), i = isoSemana(dt); return { sem: i.sem, ano: i.ano, dia: isoDia(dt) }; };
+    var certas = c.det.filter(function (x) { var q = semDia(x[1]); return q.sem === c.w && q.dia === c.d && q.ano === x[0]; }).length, todasCertas = certas === c.det.length;
+    var datas = c.det.map(function (x) { return x[1]; }).sort(function (a, b) { return a.slice(5) < b.slice(5) ? -1 : a.slice(5) > b.slice(5) ? 1 : 0; });   // por mês e dia, para o intervalo do calendário
     return '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>' + e(nomeCombo(c)) + '</h2>' +
       '<div class="ps-sp"><span class="ps-chip ' + (c.todos ? 'ok' : 'info') + '">' + c.acertos + '/' + c.esp + ' anos' + (c.todos ? ' · em todos os anos' : '') + '</span>' +
+      (c.det.length ? '<span class="ps-chip ' + (todasCertas ? 'ok' : 'warn') + '" title="Semana ISO e dia da semana calculados a partir de cada data de entrada">' + (todasCertas ? 'sempre semana ' + c.w + ' · ' + DIAS[c.d] : certas + ' de ' + c.det.length + ' na semana ' + c.w + ' · ' + DIAS[c.d]) + '</span>' : '') +
       (c.det.length ? '<span class="ps-chip info">pior ' + pct(c.gmin) + '</span><span class="ps-chip rev">média ' + pct(c.gmed) + '</span>' : '') +
       (p ? '<a class="ps-btn" href="#" data-a="irDia" data-v="' + isoStr(p) + '" title="Próxima entrada: abrir no calendário do Início">' + e(fmt(p)) + '</a>' : '') + '</div></div>' +
       (c.det.length ? '<div class="ps-card-body ps-op-barras">' + barras(c.det) + '<p class="ps-mut ps-small">Ganho máximo (high ÷ open − 1) nas ' + K + ' sessões a partir da entrada, em cada ano com cotação nesse dia. A linha vermelha marca o alvo de +' + G + '%.</p></div>' : '') +
-      '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Ano</th><th>Entrada</th><th class="dir">Valor de entrada (USD)</th><th>Saída (dia do máximo)</th><th class="dir">Valor de saída (USD)</th><th class="dir">Ganho máximo</th><th class="dir">Sessão do +' + G + '%</th></tr></thead><tbody>' +
+      (c.det.length ? '<div class="ps-card-body"><p class="ps-small' + (todasCertas ? ' ps-mut' : ' ps-neg') + '"><b>Semana ' + c.w + ', sempre à ' + DIAS[c.d] + '.</b> ' + (todasCertas ? 'Verificado nas ' + c.det.length + ' entradas: ' : 'Atenção: só ' + certas + ' das ' + c.det.length + ' entradas estão nesta semana e dia: ') +
+        'a semana ISO e o dia da semana de cada data da tabela, calculados de novo a partir da data, são a semana ' + c.w + ' e ' + DIAS[c.d] + (c.d < 6 ? '-feira' : '') + '. A data muda de ano para ano (entre ' + e(fmt(deStr(datas[0]), { day: 'numeric', month: 'long' })) + ' e ' + e(fmt(deStr(datas[datas.length - 1]), { day: 'numeric', month: 'long' })) + ', conforme o ano) porque o que fica fixo é a semana e o dia da semana, e não o dia do mês. ' +
+        'Semanas ISO 8601: de segunda a domingo, e a semana 1 é a que contém a primeira quinta-feira do ano.</p></div>' : '') +
+      '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Ano</th><th class="dir">Semana</th><th>Dia</th><th>Entrada</th><th class="dir">Valor de entrada (USD)</th><th>Saída (dia do máximo)</th><th class="dir">Valor de saída (USD)</th><th class="dir">Ganho máximo</th><th class="dir">Sessão do +' + G + '%</th></tr></thead><tbody>' +
       linhas.map(function (l) {
         var x = l.x;
-        if (!x) return '<tr><td data-l="Ano">' + l.ano + '</td><td data-l="Entrada" colspan="6" class="ps-mut">Sem cotação nesse dia (bolsa fechada ou ação sem negócio): conta como falha</td></tr>';
-        return '<tr><td data-l="Ano">' + x[0] + '</td><td data-l="Entrada">' + dia(x[1]) + '</td>' +
+        if (!x) { var dsc = dataDe(l.ano, c.w, c.d); return '<tr><td data-l="Ano">' + l.ano + '</td><td data-l="Semana" class="dir">' + c.w + '</td><td data-l="Dia">' + DIAS[c.d] + '</td><td data-l="Entrada" colspan="6" class="ps-mut">' + (dsc ? dia(isoStr(dsc)) + ': s' : 'S') + 'em cotação nesse dia (bolsa fechada ou ação sem negócio): conta como falha</td></tr>'; }
+        var q = semDia(x[1]), bate = q.sem === c.w && q.dia === c.d;
+        return '<tr><td data-l="Ano">' + x[0] + '</td><td data-l="Semana" class="dir' + (bate ? '' : ' ps-neg') + '">' + q.sem + '</td><td data-l="Dia"' + (bate ? '' : ' class="ps-neg"') + '>' + DIAS[q.dia] + '</td><td data-l="Entrada">' + dia(x[1]) + '</td>' +
           '<td data-l="Valor de entrada (USD)" class="dir"' + dn(x[4]) + '><span class="ps-mono">' + preco(x[4]) + '</span></td>' +
           '<td data-l="Saída (dia do máximo)">' + dia(x[6]) + '</td>' +
           '<td data-l="Valor de saída (USD)" class="dir"' + dn(x[5]) + '><span class="ps-mono">' + preco(x[5]) + '</span></td>' +
@@ -2024,6 +2135,11 @@
       var c = main.querySelector('[data-corpo]'); if (c) c.innerHTML = linhasOps();
       var b = v && t && t.querySelector('[data-v="' + v + '"]'); if (b) b.focus({ preventScroll: true });
     },
+    tlp: function (v) {
+      U.tlp = v && v !== U.tlp ? v : null;
+      var t = redesenharPassado();
+      var b = v && t && t.querySelector('[data-v="' + v + '"]'); if (b) b.focus({ preventScroll: true });
+    },
     toggleNav: function () { document.querySelector('[data-cabecalho]').classList.toggle('open'); },
     serieIntervalo: function (v) { if (EST) { EST.intervalo = +v; desenharSerie(); } },
     serieEscala: function (v) { if (EST) { EST.log = v === '1'; desenharSerie(); } },
@@ -2099,8 +2215,9 @@
     U[f] = v;
     if (f === 'pq') { U.plim = 100; var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); return; }
     var c = main.querySelector('[data-corpo]'); if (c) c.innerHTML = linhasOps();
-    redesenharTl();
+    redesenharTl(); redesenharPassado();
   });
+  document.addEventListener('toggle', function (ev) { if (ev.target.matches && ev.target.matches('[data-passado]')) U.pa = ev.target.open; }, true);
   window.addEventListener('hashchange', function () { if (!sessao || !D) return; render(); window.scrollTo(0, 0); });
 
   /* --- login (provisório) --------------------------------------------------
@@ -2133,8 +2250,9 @@
     if (D) { render(); return; }
     main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio">A carregar…</div></div>';
     var ler = function (u) { return fetch(u, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); };
-    Promise.all([ler('site/dados/oportunidades.json'), ler('site/dados/previsao.json').catch(function () { return null; }), ler('site/dados/score_previsao.json').catch(function () { return null; }), ler('site/dados/joao.json').catch(function () { return null; })]).then(function (res) {
+    Promise.all([ler('site/dados/oportunidades.json'), ler('site/dados/previsao.json').catch(function () { return null; }), ler('site/dados/score_previsao.json').catch(function () { return null; }), ler('site/dados/joao.json').catch(function () { return null; }), ler('site/dados/oportunidades_passado.json').catch(function () { return null; })]).then(function (res) {
       D = res[0]; PV = res[1]; SC = res[2] && res[2].acoes && Object.keys(res[2].acoes).length ? res[2] : null;   // o ficheiro vazio quer dizer que ainda não correu
+      PS = res[4] && res[4].entradas ? res[4] : null;
       JO = res[3] && res[3].acoes && Object.keys(res[3].acoes).length ? res[3] : null;
       if (JO) Object.keys(JO.acoes).forEach(function (s) { var o = {}; JO.campos.forEach(function (c, i) { o[c] = JO.acoes[s][i]; }); JOI[s] = o; });
       if (SC) Object.keys(SC.acoes).forEach(function (s) { var o = {}; SC.campos.forEach(function (c, i) { o[c] = SC.acoes[s][i]; }); SCI[s] = o; });

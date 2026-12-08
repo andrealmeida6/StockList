@@ -1,0 +1,73 @@
+// Oportunidades: linha do tempo de há um ano; página da ação: semana e dia de cada entrada (código local)
+// uso: node scripts/testar_ops_passado.js <base com / no fim> <pasta do repositório local | -> <oportunidades_passado.json | -> <símbolo> <pasta das imagens>
+const { chromium } = require('playwright');
+const path = require('path');
+const [base, local, passado, sym, pasta] = process.argv.slice(2);
+(async () => {
+  const b = await chromium.launch({ args: ['--disable-gpu', '--js-flags=--max-old-space-size=384', '--disable-dev-shm-usage'] });
+  let falhas = 0;
+  const ok = (c, m) => { if (!c) { falhas++; console.log('FALHA: ' + m); } };
+  for (const vp of [{ width: 1366, height: 900 }, { width: 390, height: 844 }]) {
+    const ctx = await b.newContext({ viewport: vp, locale: 'pt-PT' });
+    await ctx.addInitScript(() => { try { localStorage.setItem('stocklist.sessao', 'jose.cruz'); } catch (x) {} });
+    if (local !== '-') {
+      const f = (n, t) => route => route.fulfill({ path: path.join(local, n), contentType: t });
+      await ctx.route(u => u.href === base || u.href === base + 'index.html', f('index.html', 'text/html; charset=utf-8'));
+      for (const n of ['app.js', 'levy.js', 'joao.js', 'tabelas.js']) await ctx.route('**/site/' + n + '*', f('site/' + n, 'application/javascript; charset=utf-8'));
+      await ctx.route('**/site/estilo.css*', f('site/estilo.css', 'text/css; charset=utf-8'));
+    }
+    if (passado !== '-') await ctx.route('**/site/dados/oportunidades_passado.json*', route => route.fulfill({ path: passado, contentType: 'application/json' }));
+    const p = await ctx.newPage(), erros = [];
+    p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) erros.push(m.text()); });
+    p.on('pageerror', x => erros.push(String(x)));
+    await p.goto(base + '#oportunidades', { waitUntil: 'networkidle' });
+    await p.waitForSelector('[data-passado]');
+    const resumo = await p.$eval('[data-passado] summary', x => x.innerText);
+    ok(!(await p.$eval('[data-passado]', x => x.open)), 'fechado por omissão');
+    await p.click('[data-passado] summary');
+    await p.waitForSelector('[data-corpo-passado] tr');
+    const nb = await p.$$eval('[data-timeline-passado] .ps-tlp-b', a => a.length), nf = await p.$$eval('[data-timeline] .ps-tl-b', a => a.length);
+    ok(nb === nf && nb === 53, 'barras ' + nb + '/' + nf);
+    // cada barra de baixo tem o mesmo número de semana ISO que a de cima
+    const alinh = await p.evaluate(() => {
+      const c = [...document.querySelectorAll('[data-timeline] .ps-tl-b')].map(x => x.dataset.tip.split(' · ')[0]);
+      const q = [...document.querySelectorAll('[data-timeline-passado] .ps-tlp-b')].map(x => x.dataset.tip.split(' · ')[0]);
+      return c.filter((v, i) => v !== q[i]).length + ' diferentes: ' + c.slice(0, 3) + ' | ' + q.slice(0, 3);
+    });
+    console.log('alinhamento: ' + alinh); ok(/^0 diferentes/.test(alinh), 'alinhamento das semanas');
+    const linhas = await p.$$eval('[data-corpo-passado] tr', a => a.map(tr => [...tr.children].map(td => td.innerText.trim()).join(' | ')));
+    if (vp.width > 400) { console.log('resumo: ' + resumo); console.log(linhas.join('\n')); }
+    const bar = await p.$('[data-timeline-passado] .ps-tlp-b:not(.zero)');
+    if (bar) {
+      await bar.click(); await p.waitForTimeout(300);
+      console.log('semana: ' + await p.$eval('[data-timeline-passado] .ps-tl-ler', x => x.innerText) + ' → ' + (await p.$$('[data-corpo-passado] tr')).length + ' linhas');
+      await p.click('[data-timeline-passado] .ps-tl-ler button'); await p.waitForTimeout(300);
+    }
+    await p.locator('[data-passado]').screenshot({ path: pasta + '/ops_passado_' + vp.width + '.png' });
+    // o filtro do dia aplica-se também ao passado
+    await p.selectOption('[data-f="dia"]', '2'); await p.waitForTimeout(300);
+    const dias = await p.$$eval('[data-corpo-passado] td[data-l="Dia"]', a => [...new Set(a.map(x => x.innerText))]);
+    ok(dias.length <= 1 && (!dias.length || dias[0] === 'terça'), 'filtro do dia: ' + dias);
+    await p.selectOption('[data-f="dia"]', '0');
+    let larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+    ok(larg[0] <= larg[1], 'Oportunidades mais larga do que o ecrã: ' + larg);
+    // página da ação
+    await p.goto(base + '#acao-' + sym, { waitUntil: 'networkidle' });
+    await p.waitForSelector('[data-bloco="combo"] table', { timeout: 60000 });
+    const chips = await p.$$eval('[data-bloco="combo"] .ps-chip', a => a.map(x => x.innerText));
+    const verif = await p.$$eval('[data-bloco="combo"] .ps-card-body p', a => a.map(x => x.innerText).filter(t => /^Semana \d+, sempre/.test(t)).join(' '));
+    const cab = await p.$$eval('[data-bloco="combo"] thead th', a => a.map(x => x.innerText.trim()));
+    const l3 = await p.$$eval('[data-bloco="combo"] tbody tr', a => a.slice(0, 4).map(tr => [...tr.children].map(td => td.innerText.trim()).join(' | ')));
+    ok(chips.some(c => /^sempre semana \d+ · /.test(c)), 'chip da semana: ' + chips);
+    ok(cab.join('|').toLowerCase().indexOf('semana|dia|entrada') > 0, 'colunas ' + cab);
+    if (vp.width > 400) { console.log(chips.join(' · ')); console.log(verif); console.log(l3.join('\n')); }
+    await p.locator('[data-bloco="combo"]').screenshot({ path: pasta + '/combo_' + vp.width + '.png' });
+    larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+    ok(larg[0] <= larg[1], 'página da ação mais larga do que o ecrã: ' + larg);
+    ok(!erros.length, 'erros: ' + erros.join(' | '));
+    await ctx.close();
+  }
+  await b.close();
+  console.log(falhas ? falhas + ' FALHAS' : 'TUDO OK');
+  process.exit(falhas ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

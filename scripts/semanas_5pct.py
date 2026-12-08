@@ -19,8 +19,10 @@ o +5% foi atingido. Os preços são os do Yahoo, ajustados a desdobramentos (spl
 Lê os Parquet anuais do bucket `stocklist` (anos/AAAA.parquet). Só lê: não escreve no Supabase.
 
 Uso: python scripts/semanas_5pct.py [pasta_com_parquets] [saida.csv] [--json site/dados/oportunidades.json]
+                                     [--passado site/dados/oportunidades_passado.json]
 Sem pasta (ou com "-"), descarrega os anos do Storage público para a memória.
 Com --json, grava também os dados do site (index.html): oportunidades, resultado de cada ano e nomes do AllSTK.xlsx.
+Com --passado, grava as oportunidades que existiam no último ano e o que aconteceu (ver passado()).
 """
 import datetime as dt
 import io
@@ -195,12 +197,90 @@ def gravar_json(caminho, sel, df, span, resumo):
     print(f"Gravado {caminho} ({os.path.getsize(caminho) / 1024:.0f} KB)")
 
 
+DIAS_PASSADO = int(os.environ.get("DIAS_PASSADO", 400))
+
+
+def passado(caminho, df, span):
+    """Oportunidades de cada dia do último ano tal como existiam nesse dia, e o que aconteceu.
+
+    Para uma entrada na data D (ano ISO Y, semana w, dia d), a combinação (ação, w, d) é uma oportunidade
+    "em D" se, só com os anos ISO anteriores a Y (tudo o que já se sabia em D), cumpria as regras de hoje:
+    acerto em todos os anos em que esse dia caiu entre a primeira cotação e D, pelo menos MIN_ANOS anos e
+    MIN_HISTORICO anos de histórico da primeira cotação até D. Não se usa nada do ano Y: é a lista que um
+    investidor teria nesse dia, sem ver o resultado.
+
+    Resultado no ano Y: 1 se o máximo das SESSOES sessões chegou a +GANHO, 0 se não chegou, -1 se não houve
+    cotação nesse dia antes da última entrada completa (falha, como nas regras), None se ainda faltam sessões.
+    Entram as datas D dos últimos DIAS_PASSADO dias até à última cotação e as das 3 semanas seguintes (por apurar).
+    """
+    fim = span["max"].max().date()
+    ini, ate = fim - dt.timedelta(days=DIAS_PASSADO), fim + dt.timedelta(days=21)   # depois da última cotação: por apurar
+    anos_alvo = sorted({(ini + dt.timedelta(days=k)).isocalendar()[0] for k in range((ate - ini).days + 1)})
+    linhas = []
+    idx = df.set_index(["symbol", "ano", "semana", "dia"]).sort_index()
+    for Y in anos_alvo:
+        ant = df[df["ano"] < Y]
+        r = (ant.groupby(["symbol", "semana", "dia"])
+                .agg(anos=("ano", "nunique"), acertos=("acerto", "sum"),
+                     gmin=("ganho_max", "min"), gmed=("ganho_max", "mean"))
+                .reset_index())
+        r = r[(r["acertos"] == r["anos"]) & (r["anos"] >= MIN_ANOS)]
+        for row in r.itertuples(index=False):
+            try:
+                D = dt.date.fromisocalendar(Y, int(row.semana), int(row.dia))
+            except ValueError:
+                continue
+            if not (ini <= D <= ate):
+                continue
+            primeira = span.loc[row.symbol, "min"].date()
+            if (D - primeira).days / 365.25 < MIN_HISTORICO:
+                continue
+            esp = [a for a in anos_esperados(primeira, D - dt.timedelta(days=1), row.semana, row.dia) if a < Y]
+            if len(esp) != row.anos:
+                continue
+            chave = (row.symbol, Y, row.semana, row.dia)
+            if chave in idx.index:
+                x = idx.loc[chave]
+                if isinstance(x, pd.DataFrame):
+                    x = x.iloc[0]
+                linhas.append([row.symbol, int(row.semana), int(row.dia), D.isoformat(), int(row.anos),
+                               1 if bool(x["acerto"]) else 0, round(float(x["ganho_max"]), 4),
+                               None if math.isnan(x["sessao"]) else int(x["sessao"]), preco(x["open"]), preco(x["saida"]),
+                               x["data_saida"].strftime("%Y-%m-%d"), round(float(row.gmin), 4), round(float(row.gmed), 4)])
+            else:
+                apurado = D <= span.loc[row.symbol, "ultima_entrada"].date()
+                linhas.append([row.symbol, int(row.semana), int(row.dia), D.isoformat(), int(row.anos),
+                               -1 if apurado else None, None, None, None, None, None,
+                               round(float(row.gmin), 4), round(float(row.gmed), 4)])
+    linhas.sort(key=lambda l: (l[3], l[0]))
+    nomes = nomes_allstk()
+    acoes = {s: {"nome": (nomes.get(s) or (None,))[0] or s, "industria": (nomes.get(s) or (None, None))[1]}
+             for s in sorted({l[0] for l in linhas})}
+    dados = {"gerado": dt.date.today().isoformat(), "dados_ate": fim.isoformat(), "desde": ini.isoformat(), "ate": ate.isoformat(),
+             "criterios": {"ganho": GANHO, "sessoes": SESSOES, "min_anos": MIN_ANOS, "min_historico": MIN_HISTORICO},
+             "colunas": ["s", "semana", "dia", "data_entrada", "anos_antes", "resultado", "ganho_max", "sessao_5pct",
+                         "entrada", "saida", "data_saida", "gmin_antes", "gmed_antes"],
+             "resultado": {"1": "chegou a +GANHO", "0": "não chegou", "-1": "sem cotação nesse dia (falha)",
+                           "null": "ainda por apurar"},
+             "acoes": acoes, "entradas": linhas}
+    os.makedirs(os.path.dirname(os.path.abspath(caminho)), exist_ok=True)
+    with open(caminho, "w", encoding="utf-8") as f:
+        json.dump(dados, f, ensure_ascii=False, separators=(",", ":"))
+    res = [l[5] for l in linhas]
+    print(f"Gravado {caminho} ({os.path.getsize(caminho) / 1024:.0f} KB): {len(linhas)} entradas de {ini} a {fim}; "
+          f"chegaram {res.count(1)}, não chegaram {res.count(0)}, sem cotação {res.count(-1)}, por apurar {res.count(None)}")
+
+
 def main():
     args = sys.argv[1:]
-    saida_json = None
+    saida_json = saida_passado = None
     if "--json" in args:
         i = args.index("--json")
         saida_json = args[i + 1]
+        del args[i:i + 2]
+    if "--passado" in args:
+        i = args.index("--passado")
+        saida_passado = args[i + 1]
         del args[i:i + 2]
     pasta = args[0] if args and args[0] != "-" else None
     saida = args[1] if len(args) > 1 else "semanas_5pct.csv"
@@ -208,6 +288,8 @@ def main():
     total = df["symbol"].nunique()
     print(f"Lidas {len(df):,} linhas de {total:,} ações")
     r, det, span = analisar(df)
+    if saida_passado:
+        passado(saida_passado, det, span)
 
     print(f"\nCritério: open → high ≥ +{GANHO:.0%} em {SESSOES} sessões, 100% dos anos")
     print("  (as linhas \"mínimo N anos\" contam só os anos com cotação nesse dia)")
