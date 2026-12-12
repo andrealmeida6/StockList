@@ -469,7 +469,7 @@
     var mc = (si && si.mc) || (a && a.market_cap) || (pv && pv.mc), bolsa = (si && si.b) || (a && a.bolsa);
     return '<div class="ps-pag">' + voltar +
       '<section class="ps-ban ps-fundo-marca"><div class="ps-ban-top"><div><span class="ps-ban-tk">' + e(sym) + (bolsa ? ' · ' + e(bolsa) : '') + '</span><h1>' + e(nomeA) + '</h1><p>' + e(ind) + '</p></div>' +
-      '<a class="ps-btn" href="https://finance.yahoo.com/quote/' + encodeURIComponent(sym) + '/" target="_blank" rel="noopener">Ver no Yahoo Finance ↗</a></div>' +
+      '<div class="ps-sp"><a class="ps-btn" href="' + rota('demo/' + sym) + '">Negociar em demo</a><a class="ps-btn" href="https://finance.yahoo.com/quote/' + encodeURIComponent(sym) + '/" target="_blank" rel="noopener">Ver no Yahoo Finance ↗</a></div></div>' +
       '<div class="ps-ban-stats"><div><span>Último fecho</span><b data-campo="ultimo">…</b></div><div><span>Market cap</span><b>' + mcap(mc) + '</b></div>' +
       (pv ? '<div><span>+' + Math.round(PV.alvo * 100) + '% em ' + PV.horizonte + ' sessões</span><b>' + pp(pv.p[PV.horizonte - 1]) + '</b></div>' : '<div><span>Histórico</span><b>' + e(si && si.ini ? si.ini.slice(0, 4) + ' – ' + si.fim.slice(0, 4) : a ? a.primeira_data.slice(0, 4) + ' – ' + a.ultima_data.slice(0, 4) : '—') + '</b></div>') +
       (ops.length ? '<div><span>Próxima entrada sazonal</span><b>' + (prox ? e(fmt(prox, { day: 'numeric', month: 'short', year: 'numeric' })) : '—') + '</b></div>' : '<div><span>Sessões no histórico</span><b>' + (si && si.dias ? num(si.dias) : '—') + '</b></div>') + '</div></section>' +
@@ -2047,6 +2047,11 @@
   };
 
   /* referências */
+  /* Negociação em conta de demonstração da Alpaca: o código está em site/demo.js. */
+  Paginas.demo = function () {
+    return window.SLDemo ? window.SLDemo.pagina() : '<div class="ps-pag"><div class="ps-card ps-vazio">Não foi possível carregar a página de demonstração.</div></div>';
+  };
+
   Paginas.referencias = function () {
     var ref = function (txt, doi, extra, uso) {
       return '<li><p>' + txt + (doi ? ' <a href="https://doi.org/' + doi + '" target="_blank" rel="noopener">doi:' + e(doi) + '</a>' : '') + (extra || '') + '</p>' + (uso ? '<p class="ps-small ps-mut"><b>No StockList:</b> ' + uso + '</p>' : '') + '</li>';
@@ -2086,7 +2091,7 @@
 
   /* --- navegação ---------------------------------------------------------- */
   var render = function () {
-    var h = decodeURIComponent(location.hash.replace(/^#\/?/, '')) || 'inicio', r = h.indexOf('acao') === 0 ? ['acao', h.slice(5)] : [h.split('/')[0]], pag = r[0];
+    var h = decodeURIComponent(location.hash.replace(/^#\/?/, '')) || 'inicio', r = h.indexOf('acao') === 0 ? ['acao', h.slice(5)] : h.indexOf('demo') === 0 ? ['demo', h.slice(5)] : [h.split('/')[0]], pag = r[0];
     if (!Paginas[pag]) pag = 'inicio';
     if ((pag === 'pesquisa' || pag === 'acao' || pag === 'previsao' || pag === 'oportunidades') && !SIMB) {
       main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar a lista de ações…</div></div>';
@@ -2103,7 +2108,8 @@
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     document.querySelector('[data-cabecalho]').classList.remove('open');
-    document.title = { inicio: 'StockList', pesquisa: 'Pesquisa · StockList', oportunidades: 'Oportunidades · StockList', previsao: 'Previsão · StockList', acao: sym + ' · StockList', metodo: 'Método · StockList', referencias: 'Referências · StockList' }[pag];
+    if (pag === 'demo' && window.SLDemo) window.SLDemo.montar(main, String(r[1] || '').toUpperCase());
+    document.title = { inicio: 'StockList', demo: 'Demo · StockList', pesquisa: 'Pesquisa · StockList', oportunidades: 'Oportunidades · StockList', previsao: 'Previsão · StockList', acao: sym + ' · StockList', metodo: 'Método · StockList', referencias: 'Referências · StockList' }[pag];
     if (pag === 'acao') { if (SIMB_I[sym] || D.acoes[sym] || PVI[sym]) montarAcao(sym, GER); } else ANTERIOR = pag;
   };
   var renderCal = function () { var b = main.querySelector('[data-bloco="calendario"]'); if (b) b.innerHTML = calendario(); };

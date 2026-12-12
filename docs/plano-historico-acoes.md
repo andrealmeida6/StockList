@@ -29,6 +29,19 @@ Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volum
   6. ~~PDFs dos artigos~~ Resolvido a 03/12/2026, por decisão do André. Os PDFs estão no repositório **privado** `andrealmeida6/StockList-artigos`, com um README do que se usou de cada artigo. São versões dos autores: os dois artigos foram compilados a 1/08/2022 e o capítulo é o arXiv 2207.11568v1. O site mostra as fórmulas e as referências, e cada artigo tem um link "PDF (acesso restrito)". O GitHub só abre o PDF a quem foi convidado para esse repositório (Settings → Collaborators); os outros veem 404 e têm o arXiv. O ramo público `claude/gifted-dirac-ywo6kd` ainda tem os PDFs em `docs/artigos/` (o resto já está no `main`); falta apagá-lo em github.com/andrealmeida6/StockList/branches. Todas as citações do site foram conferidas nestes PDFs, e a numeração é igual à do arXiv v1. Não pôr os PDFs neste repositório, que é público.
   7. ~~Previsão, backtest e score por ação~~ Feito a 05/12/2026. O workflow está ativo em `.github/workflows/score.yml`. A primeira execução (04/12, ≈ 2 h, 1 743 min de runner) fez todo o trabalho (previsão, backtest e as 20 partes do score), mas falhou no passo `juntar`: o job corria com o Python do sistema e dava `No module named 'numpy'` (corrigido em f0d4e5b). A 05/12 a junção foi feita no Codespace com os artefactos dessa execução (commit ed12a88): 5 029 ações avaliadas, 4 658 com indicadores e 8 com histórico curto. O `backtest_previsao.json` passou ao código novo; o `previsao.json` ficou igual ao publicado. Resultados no universo na secção 7 de `docs/verificacao-previsao.md`. Volta a correr a pedido (Actions → "Previsão, backtest e score" → Run workflow) e quando o ficheiro é alterado no `main`. Correr só depois de uma carga de preços completa.
 
+## Demo: negociar numa conta de demonstração da Alpaca (12/12/2026)
+
+- **O quê:** página **Demo** do site (`#demo`, ou `#demo-TICKER` a partir do botão "Negociar em demo" de cada ação): conta, posições, ordens em aberto e fechadas, e ordens novas (em ações ou em dólares, a mercado ou com preço limite, só hoje ou até cancelar), com a opção de vender automaticamente a +5% (o alvo do StockList) e, se se quiser, um stop a −5%. Código em `site/demo.js`; o `app.js` só tem a rota, o menu e o botão.
+- **Porquê a Alpaca:** a XTB desligou a API a 14/03/2025. A conta de demonstração (paper trading) da Alpaca abre-se em qualquer país só com o email, dá 100 000 $ fictícios, preços reais e a mesma API da conta real; a API de ordens aceita pedidos do browser (CORS).
+- **Segurança:**
+  - o site só fala com `paper-api.alpaca.markets` (e `data.alpaca.markets` para o último preço, dados IEX): o endereço está fixo, por isso não consegue enviar ordens reais. Chaves de conta real (começam por `AK`) são recusadas;
+  - as chaves ficam só no browser de quem as cola (em memória, ou no `localStorage` com "Lembrar"); não vão para o GitHub nem para o Supabase. Se a Alpaca as recusar (401/403), o site esquece-as;
+  - cada ordem passa por um ecrã de revisão antes de ser enviada; fechar uma posição pede confirmação.
+- **Não mexe no Supabase** (regra 4 do `CLAUDE.md`).
+- **Teste:** `scripts/testar_demo.js`, com uma Alpaca simulada (o Playwright interceta os pedidos): ligação, recusa de chave real, conta, ordem com alvo e stop (corpo da ordem conferido: `bracket`, alvo 200,03 $ sobre 190,50 $), cancelar, fechar posição, ordem em dólares, botão na ação, desligar, chaves recusadas e telemóvel. Falta o teste com a conta real de demonstração do André.
+- **Conta real, mais tarde:** exige login a sério (Supabase Auth), as chaves num serviço do lado do servidor (nunca no browser) e travões (limite por ordem e por dia).
+- **Nota:** o `scripts/testar_site.js` falha a 12/12/2026 porque ainda procura o seletor `#ps-ppos`, que saiu da página Previsão; não tem a ver com a Demo.
+
 ## Estado a 01/12/2026
 
 - **Carga completa feita** (01/12/2026, ~32 min no GitHub Actions):

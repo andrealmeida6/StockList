@@ -22,5 +22,6 @@ Ações ativas dos EUA (`AllSTK.xlsx`) e o histórico diário dos preços desde 
 | `powerbi/` | `stk_v2.pbix` |
 | `docs/` | Planos e documentação |
 | `index.html`, `site/` | Site do GitHub Pages (layout adaptado do ON). Dados em `site/dados/`: `oportunidades.json` (`scripts/semanas_5pct.py --json`), `previsao.json` e `backtest_previsao.json` (`scripts/previsao_5pct.py`) |
+| `site/demo.js` | Página Demo: conta de demonstração da Alpaca (só `paper-api`; chaves só no browser). Teste: `scripts/testar_demo.js` |
 | `scripts/joao.py`, `site/joao.js` | Análise João (especificação de João, fases 1 a 3): testes de raiz unitária e cointegração, VECM ou VAR, GJR-GARCH e simulação; `scripts/joao_score.py` faz a validação por ação e `scripts/indice_mercado.py` o índice de mercado. Ver `docs/analise-joao.md` |
 | `scripts/levy.py` | Modelos de Lévy (Merton e Variance Gamma), solver da PIDE e modelo de Frey–Stremme com saltos (mercado ilíquido), dos artigos de Cruz, Ševčovič e coautores (2018, 2020 e 2022; PDFs em `andrealmeida6/StockList-artigos`) |

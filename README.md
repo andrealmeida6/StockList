@@ -20,6 +20,8 @@ Lista das ações ativas nas bolsas dos EUA e histórico diário dos preços des
 | [scripts/validar_levy_ref.py](scripts/validar_levy_ref.py), [scripts/validar_levy.js](scripts/validar_levy.js) | Comparam o `site/levy.js` com o `levy.py` |
 | [scripts/publicar_artifact.py](scripts/publicar_artifact.py) | Gera a página do site para publicar no claude.ai |
 | [scripts/testar_site.js](scripts/testar_site.js) | Teste do site com Playwright |
+| [site/demo.js](site/demo.js) | Página Demo: negociar numa conta de demonstração (paper trading) da Alpaca, com dinheiro fictício |
+| [scripts/testar_demo.js](scripts/testar_demo.js) | Teste da página Demo com uma Alpaca simulada |
 | [supabase/schema_stocklist.sql](supabase/schema_stocklist.sql) | Cópia de referência do schema (não voltar a correr) |
 | [powerbi/stk_v2.pbix](powerbi/stk_v2.pbix) | Relatório Power BI (ainda com as consultas antigas) |
 | [docs/plano-historico-acoes.md](docs/plano-historico-acoes.md) | Plano, decisões, medições e estado, com "Continuar noutra sessão" no início |

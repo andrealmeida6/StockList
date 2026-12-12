@@ -548,3 +548,16 @@ a.ps-row:hover{background:var(--bg)}
   .tx-lista{max-height:none}
   .tx-pe button{padding:10px 14px}
 }
+
+/* Demo (conta de demonstração da Alpaca, site/demo.js) */
+.ps-grid-demo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px;align-items:start}
+.ps-demo-campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.ps-demo-campos>div{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ps-demo-campos .ps-in,.ps-demo-campos .ps-sel{width:100%}
+.ps-demo-alvo{display:flex;flex-direction:column;gap:6px;margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.ps-demo-check{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.35;cursor:pointer}
+.ps-demo-check input{margin-top:2px;flex:none}
+.ps-demo-chaves{display:flex;flex-direction:column;gap:8px;max-width:520px;margin-top:12px}
+.ps-demo-ok{color:var(--ok);font-size:12.5px;font-weight:600}
+@media (max-width:900px){.ps-grid-demo{grid-template-columns:minmax(0,1fr)}}
+[data-demo-raiz] .ps-t td.dir{white-space:nowrap}
