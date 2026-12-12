@@ -80,7 +80,22 @@ async function entrar(page, hash) {
   p.on('pageerror', e => erros.push(e.message));
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) erros.push(m.text()); });
 
-  await entrar(p, '#demo');
+  await entrar(p, '#inicio');
+  verificar(await p.locator('[data-nav="demo"]').count() === 0, 'o menu de cima não devia ter "Demo"');
+  verificar(await p.isHidden('#ps-menu-utilizador'), 'o menu do avatar devia começar fechado');
+  await p.click('[data-a="menuUtilizador"]');
+  verificar(await p.isVisible('text=Demo Money'), 'o avatar devia abrir um menu com "Demo Money"');
+  verificar((await p.getAttribute('[data-a="menuUtilizador"]', 'aria-expanded')) === 'true', 'aria-expanded devia passar a true');
+  await p.keyboard.press('Escape');
+  verificar(await p.isHidden('#ps-menu-utilizador'), 'Escape devia fechar o menu');
+  await p.click('[data-a="menuUtilizador"]');
+  await p.click('main');
+  verificar(await p.isHidden('#ps-menu-utilizador'), 'clicar fora devia fechar o menu');
+  await p.click('[data-a="menuUtilizador"]');
+  await p.click('text=Demo Money');
+  await p.waitForTimeout(500);
+  verificar(p.url().endsWith('#demo'), 'o botão "Demo Money" devia abrir #demo');
+  verificar(await p.isHidden('#ps-menu-utilizador'), 'o menu devia fechar ao entrar na Demo');
   verificar(await p.isVisible('#ps-demo-k'), 'sem chaves devia mostrar o formulário de ligação');
 
   await p.fill('#ps-demo-k', 'AKREAL123'); await p.fill('#ps-demo-s', 'x'); await p.click('form[data-demo-form="chaves"] button[type="submit"]');
@@ -142,14 +157,10 @@ async function entrar(page, hash) {
   await p.waitForSelector('text=Ordem enviada');
   verificar(sim.st.ultimaOrdem.notional === '250.00' && !sim.st.ultimaOrdem.qty && sim.st.ultimaOrdem.type === 'market', 'ordem em dólares errada: ' + JSON.stringify(sim.st.ultimaOrdem));
 
-  // botão na página da ação
+  // a página da ação já não tem botão para a Demo
   await p.goto(base + '/#acao-AAPL'); await p.waitForTimeout(1500);
-  const link = p.locator('a', { hasText: 'Negociar em demo' });
-  verificar(await link.count() === 1, 'a página da ação devia ter "Negociar em demo"');
-  if (await link.count()) {
-    await link.click(); await p.waitForTimeout(800);
-    verificar((await p.inputValue('#ps-demo-sym')) === 'AAPL', '"Negociar em demo" devia preencher a ação');
-  }
+  verificar(await p.locator('a', { hasText: 'Negociar em demo' }).count() === 0, 'a página da ação não devia ter "Negociar em demo"');
+  await p.goto(base + '/#demo'); await p.waitForSelector('text=Valor da conta');
 
   // desligar esquece as chaves
   await p.click('[data-demo-a="desligar"]');
@@ -189,5 +200,5 @@ async function entrar(page, hash) {
   await browser.close();
   erros.forEach(x => falhas.push('erro de JavaScript: ' + x));
   if (falhas.length) { console.log('FALHOU:\n- ' + falhas.join('\n- ')); process.exit(1); }
-  console.log('OK: ligação, recusa de chave real, conta, ordem com alvo e stop, cancelar, fechar posição, ordem em dólares, botão na ação, desligar, 401 e telemóvel');
+  console.log('OK: menu do avatar, ligação, recusa de chave real, conta, ordem com alvo e stop, cancelar, fechar posição, ordem em dólares, sem botão na ação, desligar, 401 e telemóvel');
 })();

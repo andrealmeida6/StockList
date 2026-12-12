@@ -8,7 +8,8 @@
      Nunca passam pelo repositório nem pelo Supabase.
    - Cada ordem passa por um ecrã de revisão antes de ser enviada.
 
-   O app.js chama SLDemo.pagina() para o HTML da página #demo (ou #demo-TICKER) e SLDemo.montar() a seguir.
+   Entra-se só pelo menu do avatar (botão "Demo Money"). O app.js chama SLDemo.pagina() para o HTML da página
+   #demo e SLDemo.montar() a seguir.
    ============================================================================ */
 (function () {
   'use strict';

@@ -25,12 +25,16 @@
       <a class="ps-h-link" href="#pesquisa" data-nav="pesquisa">Pesquisa</a>
       <a class="ps-h-link" href="#oportunidades" data-nav="oportunidades">Oportunidades</a>
       <a class="ps-h-link" href="#previsao" data-nav="previsao">Previsão</a>
-      <a class="ps-h-link" href="#demo" data-nav="demo">Demo</a>
       <a class="ps-h-link" href="#metodo" data-nav="metodo">Método</a>
       <a class="ps-h-link" href="#referencias" data-nav="referencias">Referências</a>
     </nav>
     <div class="ps-h-acts">
-      <span class="ps-av" data-campo="utilizador" aria-hidden="true"></span>
+      <div class="ps-av-menu">
+        <button type="button" class="ps-av" data-campo="utilizador" data-a="menuUtilizador" aria-haspopup="menu" aria-expanded="false" aria-controls="ps-menu-utilizador" aria-label="Menu do utilizador"></button>
+        <div class="ps-pop" id="ps-menu-utilizador" role="menu" hidden>
+          <button type="button" class="ps-pop-it" role="menuitem" data-a="irDemo">Demo Money</button>
+        </div>
+      </div>
       <button type="button" class="ps-btn" data-a="sair">Sair</button>
       <button type="button" class="ps-h-ico ps-h-toggle" data-a="toggleNav" aria-label="Menu">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>

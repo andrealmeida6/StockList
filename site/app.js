@@ -469,7 +469,7 @@
     var mc = (si && si.mc) || (a && a.market_cap) || (pv && pv.mc), bolsa = (si && si.b) || (a && a.bolsa);
     return '<div class="ps-pag">' + voltar +
       '<section class="ps-ban ps-fundo-marca"><div class="ps-ban-top"><div><span class="ps-ban-tk">' + e(sym) + (bolsa ? ' · ' + e(bolsa) : '') + '</span><h1>' + e(nomeA) + '</h1><p>' + e(ind) + '</p></div>' +
-      '<div class="ps-sp"><a class="ps-btn" href="' + rota('demo/' + sym) + '">Negociar em demo</a><a class="ps-btn" href="https://finance.yahoo.com/quote/' + encodeURIComponent(sym) + '/" target="_blank" rel="noopener">Ver no Yahoo Finance ↗</a></div></div>' +
+      '<a class="ps-btn" href="https://finance.yahoo.com/quote/' + encodeURIComponent(sym) + '/" target="_blank" rel="noopener">Ver no Yahoo Finance ↗</a></div>' +
       '<div class="ps-ban-stats"><div><span>Último fecho</span><b data-campo="ultimo">…</b></div><div><span>Market cap</span><b>' + mcap(mc) + '</b></div>' +
       (pv ? '<div><span>+' + Math.round(PV.alvo * 100) + '% em ' + PV.horizonte + ' sessões</span><b>' + pp(pv.p[PV.horizonte - 1]) + '</b></div>' : '<div><span>Histórico</span><b>' + e(si && si.ini ? si.ini.slice(0, 4) + ' – ' + si.fim.slice(0, 4) : a ? a.primeira_data.slice(0, 4) + ' – ' + a.ultima_data.slice(0, 4) : '—') + '</b></div>') +
       (ops.length ? '<div><span>Próxima entrada sazonal</span><b>' + (prox ? e(fmt(prox, { day: 'numeric', month: 'short', year: 'numeric' })) : '—') + '</b></div>' : '<div><span>Sessões no histórico</span><b>' + (si && si.dias ? num(si.dias) : '—') + '</b></div>') + '</div></section>' +
@@ -2147,6 +2147,8 @@
       var b = v && t && t.querySelector('[data-v="' + v + '"]'); if (b) b.focus({ preventScroll: true });
     },
     toggleNav: function () { document.querySelector('[data-cabecalho]').classList.toggle('open'); },
+    menuUtilizador: function () { menuUtilizador(!menuAberto()); },
+    irDemo: function () { menuUtilizador(false); location.hash = '#demo'; },
     serieIntervalo: function (v) { if (EST) { EST.intervalo = +v; desenharSerie(); } },
     serieEscala: function (v) { if (EST) { EST.log = v === '1'; desenharSerie(); } },
     serieCSV: function () { if (EST) serieCSV(); },
@@ -2169,7 +2171,18 @@
     joaoJSON: function () { if (EST && EST.J && EST.J.pronto) joaoJSON(); }
   };
 
+  /* Menu do avatar: a única entrada para a página Demo (conta de demonstração da Alpaca, site/demo.js). */
+  var menuAberto = function () { var m = document.getElementById('ps-menu-utilizador'); return !!m && !m.hidden; };
+  var menuUtilizador = function (abrir, focar) {
+    var m = document.getElementById('ps-menu-utilizador'), b = document.querySelector('[data-a="menuUtilizador"]');
+    if (!m || !b) return;
+    m.hidden = !abrir; b.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+    if (abrir) { var it = m.querySelector('[role="menuitem"]'); if (it) it.focus(); } else if (focar) b.focus();
+  };
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && menuAberto()) { ev.preventDefault(); menuUtilizador(false, true); } });
+
   document.addEventListener('click', function (ev) {
+    if (menuAberto() && !ev.target.closest('.ps-av-menu')) menuUtilizador(false);
     var b = ev.target.closest('[data-a]');
     if (b) { ev.preventDefault(); Acoes[b.getAttribute('data-a')](b.getAttribute('data-v')); return; }
     var tr = ev.target.closest('tr[data-ir]');

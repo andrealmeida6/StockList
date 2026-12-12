@@ -31,14 +31,14 @@ Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volum
 
 ## Demo: negociar numa conta de demonstração da Alpaca (12/12/2026)
 
-- **O quê:** página **Demo** do site (`#demo`, ou `#demo-TICKER` a partir do botão "Negociar em demo" de cada ação): conta, posições, ordens em aberto e fechadas, e ordens novas (em ações ou em dólares, a mercado ou com preço limite, só hoje ou até cancelar), com a opção de vender automaticamente a +5% (o alvo do StockList) e, se se quiser, um stop a −5%. Código em `site/demo.js`; o `app.js` só tem a rota, o menu e o botão.
+- **O quê:** página **Demo** do site (`#demo`), a que se chega só pelo menu do avatar, botão **Demo Money** (pedido do André, 12/12/2026: nada no menu de cima nem nas páginas das ações): conta, posições, ordens em aberto e fechadas, e ordens novas (em ações ou em dólares, a mercado ou com preço limite, só hoje ou até cancelar), com a opção de vender automaticamente a +5% (o alvo do StockList) e, se se quiser, um stop a −5%. Código em `site/demo.js`; o `app.js` só tem a rota e o menu do avatar.
 - **Porquê a Alpaca:** a XTB desligou a API a 14/03/2025. A conta de demonstração (paper trading) da Alpaca abre-se em qualquer país só com o email, dá 100 000 $ fictícios, preços reais e a mesma API da conta real; a API de ordens aceita pedidos do browser (CORS).
 - **Segurança:**
   - o site só fala com `paper-api.alpaca.markets` (e `data.alpaca.markets` para o último preço, dados IEX): o endereço está fixo, por isso não consegue enviar ordens reais. Chaves de conta real (começam por `AK`) são recusadas;
   - as chaves ficam só no browser de quem as cola (em memória, ou no `localStorage` com "Lembrar"); não vão para o GitHub nem para o Supabase. Se a Alpaca as recusar (401/403), o site esquece-as;
   - cada ordem passa por um ecrã de revisão antes de ser enviada; fechar uma posição pede confirmação.
 - **Não mexe no Supabase** (regra 4 do `CLAUDE.md`).
-- **Teste:** `scripts/testar_demo.js`, com uma Alpaca simulada (o Playwright interceta os pedidos): ligação, recusa de chave real, conta, ordem com alvo e stop (corpo da ordem conferido: `bracket`, alvo 200,03 $ sobre 190,50 $), cancelar, fechar posição, ordem em dólares, botão na ação, desligar, chaves recusadas e telemóvel. Falta o teste com a conta real de demonstração do André.
+- **Teste:** `scripts/testar_demo.js`, com uma Alpaca simulada (o Playwright interceta os pedidos): ligação, recusa de chave real, conta, ordem com alvo e stop (corpo da ordem conferido: `bracket`, alvo 200,03 $ sobre 190,50 $), cancelar, fechar posição, ordem em dólares, entrada só pelo avatar, desligar, chaves recusadas e telemóvel. Falta o teste com a conta real de demonstração do André.
 - **Conta real, mais tarde:** exige login a sério (Supabase Auth), as chaves num serviço do lado do servidor (nunca no browser) e travões (limite por ordem e por dia).
 - **Nota:** o `scripts/testar_site.js` falha a 12/12/2026 porque ainda procura o seletor `#ps-ppos`, que saiu da página Previsão; não tem a ver com a Demo.
 
