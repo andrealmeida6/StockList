@@ -448,6 +448,10 @@ a.ps-row:hover{background:var(--bg)}
 .ps-tlp-b .sg.ok,.ps-leg i.ps-tlp-ok{background:var(--ok)}
 .ps-tlp-b .sg.no,.ps-leg i.ps-tlp-no{background:var(--err)}
 .ps-tlp-b .sg.pa,.ps-leg i.ps-tlp-pa{background:var(--line)}
+.ps-tlp-b .sg.alt,.ps-leg i.ps-tlp-alt{background:var(--warn)}
+.ps-alt{color:var(--warn)}
+.ps-t tr.ps-tlp-alt-l>td{background:var(--warn-50)}
+.ps-t tr.ps-tlp-alt-l>td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
 .ps-tlp-b:hover .sg,.ps-tlp-b.on .sg{filter:brightness(.85)}
 @media(max-width:820px){
   .ps-tl{padding:10px 12px 6px}

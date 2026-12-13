@@ -22,7 +22,9 @@ Uso: python scripts/semanas_5pct.py [pasta_com_parquets] [saida.csv] [--json sit
                                      [--passado site/dados/oportunidades_passado.json]
 Sem pasta (ou com "-"), descarrega os anos do Storage público para a memória.
 Com --json, grava também os dados do site (index.html): oportunidades, resultado de cada ano e nomes do AllSTK.xlsx.
-Com --passado, grava as oportunidades que existiam no último ano e o que aconteceu (ver passado()).
+Com --passado, grava as oportunidades que existiam no último ano e o que aconteceu (ver passado()), e também se
+teriam passado com critérios mais largos: +GANHO_ALT (2,5%) nas mesmas SESSOES sessões, e +GANHO nas SESSOES_ALT (30)
+sessões (pedido do André, 13/12/2026).
 """
 import datetime as dt
 import io
@@ -40,6 +42,8 @@ GANHO = float(os.environ.get("GANHO", 0.05))
 SESSOES = int(os.environ.get("SESSOES", 5))
 MIN_ANOS = int(os.environ.get("MIN_ANOS", 10))
 MIN_HISTORICO = float(os.environ.get("MIN_HISTORICO", 10))
+GANHO_ALT = float(os.environ.get("GANHO_ALT", 0.025))     # critério alargado 1: +2,5% nas mesmas SESSOES sessões
+SESSOES_ALT = int(os.environ.get("SESSOES_ALT", 30))      # critério alargado 2: +GANHO em 30 sessões
 ANOS = range(2010, 2027)
 DIAS = {1: "segunda", 2: "terça", 3: "quarta", 4: "quinta", 5: "sexta"}
 
@@ -81,6 +85,18 @@ def analisar(df):
         maximo = maximo.where(~maior, h)
         data_max = data_max.where(~maior, gd.shift(-k))
         sessao = sessao.where(sessao.notna() | ~(h >= alvo), float(k + 1))
+    # critérios alargados (só para o --passado): sessão em que chega a +GANHO_ALT nas SESSOES sessões,
+    # e sessão em que chega a +GANHO nas SESSOES_ALT sessões (c_alt: há as SESSOES_ALT sessões todas)
+    alvo_alt = df["open"] * (1 + GANHO_ALT)
+    s_alt, s_longo = (pd.Series(float("nan"), index=df.index) for _ in range(2))
+    for k in range(max(SESSOES, SESSOES_ALT)):
+        h = df["high"] if k == 0 else g.shift(-k)
+        if k < SESSOES:
+            s_alt = s_alt.where(s_alt.notna() | ~(h >= alvo_alt), float(k + 1))
+        if k < SESSOES_ALT:
+            s_longo = s_longo.where(s_longo.notna() | ~(h >= alvo), float(k + 1))
+    df["s_alt"], df["s_longo"] = s_alt, s_longo
+    df["c_longo"] = g.shift(-(SESSOES_ALT - 1)).notna()
     df = df[completo].copy()
     df["acerto"] = maximo[completo] >= df["open"] * (1 + GANHO)
     df["saida"] = maximo[completo]
@@ -243,23 +259,30 @@ def passado(caminho, df, span):
                 x = idx.loc[chave]
                 if isinstance(x, pd.DataFrame):
                     x = x.iloc[0]
+                s_alt = None if math.isnan(x["s_alt"]) else int(x["s_alt"])
+                s_longo = None if math.isnan(x["s_longo"]) else int(x["s_longo"])
                 linhas.append([row.symbol, int(row.semana), int(row.dia), D.isoformat(), int(row.anos),
                                1 if bool(x["acerto"]) else 0, round(float(x["ganho_max"]), 4),
                                None if math.isnan(x["sessao"]) else int(x["sessao"]), preco(x["open"]), preco(x["saida"]),
-                               x["data_saida"].strftime("%Y-%m-%d"), round(float(row.gmin), 4), round(float(row.gmed), 4)])
+                               x["data_saida"].strftime("%Y-%m-%d"), round(float(row.gmin), 4), round(float(row.gmed), 4),
+                               1 if s_alt else 0, s_alt,
+                               1 if s_longo else (0 if bool(x["c_longo"]) else None), s_longo])
             else:
                 apurado = D <= span.loc[row.symbol, "ultima_entrada"].date()
                 linhas.append([row.symbol, int(row.semana), int(row.dia), D.isoformat(), int(row.anos),
                                -1 if apurado else None, None, None, None, None, None,
-                               round(float(row.gmin), 4), round(float(row.gmed), 4)])
+                               round(float(row.gmin), 4), round(float(row.gmed), 4),
+                               -1 if apurado else None, None, -1 if apurado else None, None])
     linhas.sort(key=lambda l: (l[3], l[0]))
     nomes = nomes_allstk()
     acoes = {s: {"nome": (nomes.get(s) or (None,))[0] or s, "industria": (nomes.get(s) or (None, None))[1]}
              for s in sorted({l[0] for l in linhas})}
     dados = {"gerado": dt.date.today().isoformat(), "dados_ate": fim.isoformat(), "desde": ini.isoformat(), "ate": ate.isoformat(),
-             "criterios": {"ganho": GANHO, "sessoes": SESSOES, "min_anos": MIN_ANOS, "min_historico": MIN_HISTORICO},
+             "criterios": {"ganho": GANHO, "sessoes": SESSOES, "min_anos": MIN_ANOS, "min_historico": MIN_HISTORICO,
+                           "ganho_alt": GANHO_ALT, "sessoes_alt": SESSOES_ALT},
              "colunas": ["s", "semana", "dia", "data_entrada", "anos_antes", "resultado", "ganho_max", "sessao_5pct",
-                         "entrada", "saida", "data_saida", "gmin_antes", "gmed_antes"],
+                         "entrada", "saida", "data_saida", "gmin_antes", "gmed_antes",
+                         "resultado_ganho_alt", "sessao_ganho_alt", "resultado_sessoes_alt", "sessao_sessoes_alt"],
              "resultado": {"1": "chegou a +GANHO", "0": "não chegou", "-1": "sem cotação nesse dia (falha)",
                            "null": "ainda por apurar"},
              "acoes": acoes, "entradas": linhas}
@@ -269,6 +292,10 @@ def passado(caminho, df, span):
     res = [l[5] for l in linhas]
     print(f"Gravado {caminho} ({os.path.getsize(caminho) / 1024:.0f} KB): {len(linhas)} entradas de {ini} a {fim}; "
           f"chegaram {res.count(1)}, não chegaram {res.count(0)}, sem cotação {res.count(-1)}, por apurar {res.count(None)}")
+    falha = [l for l in linhas if l[5] == 0]
+    print(f"  das {len(falha)} que não chegaram: +{GANHO_ALT:.1%} em {SESSOES} sessões {sum(l[13] == 1 for l in falha)}, "
+          f"+{GANHO:.0%} em {SESSOES_ALT} sessões {sum(l[15] == 1 for l in falha)} (por apurar {sum(l[15] is None for l in falha)}), "
+          f"só com algum critério alargado {sum(l[13] == 1 or l[15] == 1 for l in falha)}")
 
 
 def main():
