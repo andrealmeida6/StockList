@@ -54,11 +54,11 @@ def ler(pasta):
         if pasta:
             caminho = os.path.join(pasta, f"{ano}.parquet")
             if os.path.exists(caminho):
-                partes.append(pq.read_table(caminho, columns=["symbol", "data", "open", "high"]).to_pandas())
+                partes.append(pq.read_table(caminho, columns=["symbol", "data", "open", "high", "close"]).to_pandas())
         else:
             r = requests.get(f"{SUPABASE_URL}/storage/v1/object/public/stocklist/anos/{ano}.parquet", timeout=180)
             if r.status_code == 200:
-                partes.append(pq.read_table(io.BytesIO(r.content), columns=["symbol", "data", "open", "high"]).to_pandas())
+                partes.append(pq.read_table(io.BytesIO(r.content), columns=["symbol", "data", "open", "high", "close"]).to_pandas())
     return pd.concat(partes, ignore_index=True)
 
 
@@ -97,6 +97,9 @@ def analisar(df):
             s_longo = s_longo.where(s_longo.notna() | ~(h >= alvo), float(k + 1))
     df["s_alt"], df["s_longo"] = s_alt, s_longo
     df["c_longo"] = g.shift(-(SESSOES_ALT - 1)).notna()
+    # fecho da última sessão de cada janela (para a simulação da banca: sem alvo, vende-se aí)
+    gc = df.groupby("symbol", sort=False)["close"]
+    df["fecho"], df["fecho_longo"] = gc.shift(-(SESSOES - 1)), gc.shift(-(SESSOES_ALT - 1))
     df = df[completo].copy()
     df["acerto"] = maximo[completo] >= df["open"] * (1 + GANHO)
     df["saida"] = maximo[completo]
@@ -216,6 +219,12 @@ def gravar_json(caminho, sel, df, span, resumo):
 DIAS_PASSADO = int(os.environ.get("DIAS_PASSADO", 400))
 
 
+def ret(fecho, abertura):
+    """Retorno do fecho sobre a abertura de entrada (None se ainda não há esse fecho)."""
+    f = float(fecho)
+    return None if math.isnan(f) or not abertura else round(f / float(abertura) - 1, 4)
+
+
 def passado(caminho, df, span):
     """Oportunidades de cada dia do último ano tal como existiam nesse dia, e o que aconteceu.
 
@@ -266,13 +275,14 @@ def passado(caminho, df, span):
                                None if math.isnan(x["sessao"]) else int(x["sessao"]), preco(x["open"]), preco(x["saida"]),
                                x["data_saida"].strftime("%Y-%m-%d"), round(float(row.gmin), 4), round(float(row.gmed), 4),
                                1 if s_alt else 0, s_alt,
-                               1 if s_longo else (0 if bool(x["c_longo"]) else None), s_longo])
+                               1 if s_longo else (0 if bool(x["c_longo"]) else None), s_longo,
+                               ret(x["fecho"], x["open"]), ret(x["fecho_longo"], x["open"])])
             else:
                 apurado = D <= span.loc[row.symbol, "ultima_entrada"].date()
                 linhas.append([row.symbol, int(row.semana), int(row.dia), D.isoformat(), int(row.anos),
                                -1 if apurado else None, None, None, None, None, None,
                                round(float(row.gmin), 4), round(float(row.gmed), 4),
-                               -1 if apurado else None, None, -1 if apurado else None, None])
+                               -1 if apurado else None, None, -1 if apurado else None, None, None, None])
     linhas.sort(key=lambda l: (l[3], l[0]))
     nomes = nomes_allstk()
     acoes = {s: {"nome": (nomes.get(s) or (None,))[0] or s, "industria": (nomes.get(s) or (None, None))[1]}
@@ -282,7 +292,8 @@ def passado(caminho, df, span):
                            "ganho_alt": GANHO_ALT, "sessoes_alt": SESSOES_ALT},
              "colunas": ["s", "semana", "dia", "data_entrada", "anos_antes", "resultado", "ganho_max", "sessao_5pct",
                          "entrada", "saida", "data_saida", "gmin_antes", "gmed_antes",
-                         "resultado_ganho_alt", "sessao_ganho_alt", "resultado_sessoes_alt", "sessao_sessoes_alt"],
+                         "resultado_ganho_alt", "sessao_ganho_alt", "resultado_sessoes_alt", "sessao_sessoes_alt",
+                         "ret_fecho_sessoes", "ret_fecho_sessoes_alt"],
              "resultado": {"1": "chegou a +GANHO", "0": "não chegou", "-1": "sem cotação nesse dia (falha)",
                            "null": "ainda por apurar"},
              "acoes": acoes, "entradas": linhas}
