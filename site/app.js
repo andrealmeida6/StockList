@@ -2109,7 +2109,7 @@
     });
     document.querySelector('[data-cabecalho]').classList.remove('open');
     if (pag === 'demo' && window.SLDemo) window.SLDemo.montar(main, String(r[1] || '').toUpperCase());
-    document.title = { inicio: 'StockList', demo: 'Demo · StockList', pesquisa: 'Pesquisa · StockList', oportunidades: 'Oportunidades · StockList', previsao: 'Previsão · StockList', acao: sym + ' · StockList', metodo: 'Método · StockList', referencias: 'Referências · StockList' }[pag];
+    document.title = { inicio: 'StockList', demo: 'Demo Money · StockList', pesquisa: 'Pesquisa · StockList', oportunidades: 'Oportunidades · StockList', previsao: 'Previsão · StockList', acao: sym + ' · StockList', metodo: 'Método · StockList', referencias: 'Referências · StockList' }[pag];
     if (pag === 'acao') { if (SIMB_I[sym] || D.acoes[sym] || PVI[sym]) montarAcao(sym, GER); } else ANTERIOR = pag;
   };
   var renderCal = function () { var b = main.querySelector('[data-bloco="calendario"]'); if (b) b.innerHTML = calendario(); };

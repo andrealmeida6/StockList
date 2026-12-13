@@ -550,7 +550,6 @@ a.ps-row:hover{background:var(--bg)}
 }
 
 /* Demo (conta de demonstração da Alpaca, site/demo.js) */
-.ps-grid-demo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px;align-items:start}
 .ps-demo-campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .ps-demo-campos>div{display:flex;flex-direction:column;gap:6px;min-width:0}
 .ps-demo-campos .ps-in,.ps-demo-campos .ps-sel{width:100%}
@@ -559,7 +558,6 @@ a.ps-row:hover{background:var(--bg)}
 .ps-demo-check input{margin-top:2px;flex:none}
 .ps-demo-chaves{display:flex;flex-direction:column;gap:8px;max-width:520px;margin-top:12px}
 .ps-demo-ok{color:var(--ok);font-size:12.5px;font-weight:600}
-@media (max-width:900px){.ps-grid-demo{grid-template-columns:minmax(0,1fr)}}
 [data-demo-raiz] .ps-t td.dir{white-space:nowrap}
 
 /* Menu do avatar (entrada para a Demo) */
@@ -569,3 +567,14 @@ button.ps-av:focus-visible{outline:2px solid var(--secondary);outline-offset:3px
 .ps-pop{position:absolute;top:calc(100% + 8px);right:0;z-index:60;min-width:180px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,.14)}
 .ps-pop-it{display:block;width:100%;text-align:left;padding:10px 12px;border:0;border-radius:8px;background:none;font:inherit;font-weight:600;font-size:13.5px;color:var(--text);cursor:pointer;white-space:nowrap}
 .ps-pop-it:hover,.ps-pop-it:focus-visible{background:var(--primary-50);color:var(--primary);outline:none}
+.ps-nowrap{white-space:nowrap}
+.ps-demo-estr{margin:14px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.ps-demo-estr legend{font-size:12.5px;font-weight:700;color:var(--muted);padding:0 4px}
+.ps-demo-estr p{margin:0}
+.ps-demo-estr-l{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.ps-demo-estr-l .ps-demo-check{min-width:150px;font-weight:600}
+.ps-demo-pct{display:inline-flex;align-items:center;gap:4px;font-weight:700}
+.ps-demo-pct .ps-in,.ps-demo-pct-in{width:84px;min-height:34px;padding:5px 8px}
+.ps-demo-bts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.ps-demo-ajuste td{background:var(--primary-50)}
+.ps-demo-ajuste form{gap:8px 10px}

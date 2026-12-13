@@ -4,6 +4,8 @@
    - Telemóvel: o cabeçalho está escondido (cada linha é um cartão). O botão "Ordenar e filtrar" por cima da tabela
      abre a lista de colunas.
    - Liga-se sozinho a cada tabela nova (MutationObserver) e volta a aplicar o estado quando o corpo é redesenhado.
+   - data-filtros-sempre na tabela liga os filtros mesmo com menos de 2 linhas (página Demo); data-sem-filtro num
+     cabeçalho deixa essa coluna sem ordenar nem filtrar (por exemplo, a coluna dos botões).
    - data-tab="<chave>" na tabela guarda o estado entre redesenhos. data-parcial (Previsão) quer dizer que o corpo só
      tem as primeiras linhas: enquanto houver filtro, ordenação ou menu aberto, TABELAS.precisaTodas(chave) é true e o
      app.js, ao ouvir "tabelas:todas", desenha todas as linhas.
@@ -177,10 +179,11 @@
   function ligar(tab) {
     if (!tab.tHead || !corpo(tab) || tab.closest('.tx-pop')) return;
     var st = estado(tab), ths = cabecalhos(tab);
-    if (!ths.length || (dados(tab).length < MIN_LINHAS && !ativo(st) && !tab._txLigada)) return;
+    if (!ths.length || (dados(tab).length < MIN_LINHAS && !ativo(st) && !tab._txLigada && !tab.hasAttribute('data-filtros-sempre'))) return;
     if (!tab._txLigada) {
       tab._txLigada = true;
       ths.forEach(function (th, k) {
+        if (th.hasAttribute('data-sem-filtro')) return;
         var nome = texto(th) || ('Coluna ' + (k + 1));
         th._txNome = nome; th.classList.add('tx-th');
         var b = document.createElement('button'); b.type = 'button'; b.className = 'tx-ord'; b.title = 'Ordenar por ' + nome; b.setAttribute('data-tx-ord', k);
@@ -332,6 +335,7 @@
     pop.innerHTML = '<div class="tx-cab"><b>Ordenar e filtrar</b><button type="button" class="tx-x" data-tx-fechar aria-label="Fechar">×</button></div>' +
       '<div class="tx-corpo tx-cols">' + ths.map(function (th, k) {
         var marca = (st.filtros[k] ? ' <span class="ps-chip info">filtro</span>' : '') + (st.ordem && st.ordem.col === k ? ' <span class="ps-chip rev">' + (st.ordem.dir === 'asc' ? '▲' : '▼') + '</span>' : '');
+        if (th.hasAttribute('data-sem-filtro')) return '';
         return '<button type="button" data-tx-coluna="' + k + '"><span>' + esc(th._txNome) + '</span>' + marca + '<span aria-hidden="true">›</span></button>';
       }).join('') + '</div>';
     pop.hidden = false;

@@ -31,14 +31,21 @@ Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volum
 
 ## Demo: negociar numa conta de demonstração da Alpaca (12/12/2026)
 
-- **O quê:** página **Demo** do site (`#demo`), a que se chega só pelo menu do avatar, botão **Demo Money** (pedido do André, 12/12/2026: nada no menu de cima nem nas páginas das ações): conta, posições, ordens em aberto e fechadas, e ordens novas (em ações ou em dólares, a mercado ou com preço limite, só hoje ou até cancelar), com a opção de vender automaticamente a +5% (o alvo do StockList) e, se se quiser, um stop a −5%. Código em `site/demo.js`; o `app.js` só tem a rota e o menu do avatar.
+- **O quê:** página **Demo** do site (`#demo`), a que se chega só pelo menu do avatar, botão **Demo Money** (pedido do André, 12/12/2026: nada no menu de cima nem nas páginas das ações): conta, posições, ordens em aberto e fechadas, e ordens novas (em ações ou em dólares, a mercado ou com preço limite, só hoje ou até cancelar). Código em `site/demo.js`; o `app.js` só tem a rota e o menu do avatar.
+- **Estratégia de saída (13/12/2026, pedido do André):**
+  - cada compra leva, por defeito, um **alvo** de venda (+5%, configurável: por exemplo +3%) e um **stop de segurança** (−5%, configurável); é uma ordem `bracket` da Alpaca (quando uma saída é executada, a outra é cancelada). Só alvo ou só stop dá uma ordem `oto`;
+  - a estratégia vai no `client_order_id` (`sl-a3-s5-…` = alvo +3%, stop −5%), para o site a mostrar depois; ordens feitas fora do site são lidas pelas pernas;
+  - colunas **Estratégia** (Alvo e stop, Só alvo, Só stop, Sem saída automática) e **Threshold** (ex.: "+3% / −5%") nas posições e nas ordens;
+  - **Ajustar saída** numa posição aberta: cancela as saídas em aberto e põe as novas sobre o preço médio (`oco` com alvo e stop, ou só um limite, ou só um stop). "Fechar" cancela primeiro as saídas e depois vende tudo;
+  - sem a conta ligada, a página mostra-se inteira mas sem montantes (tudo "—") e sem poder enviar ordens;
+  - as três tabelas têm sempre os filtros (atributo `data-filtros-sempre` no `site/tabelas.js`; `data-sem-filtro` tira o filtro da coluna dos botões).
 - **Porquê a Alpaca:** a XTB desligou a API a 14/03/2025. A conta de demonstração (paper trading) da Alpaca abre-se em qualquer país só com o email, dá 100 000 $ fictícios, preços reais e a mesma API da conta real; a API de ordens aceita pedidos do browser (CORS).
 - **Segurança:**
   - o site só fala com `paper-api.alpaca.markets` (e `data.alpaca.markets` para o último preço, dados IEX): o endereço está fixo, por isso não consegue enviar ordens reais. Chaves de conta real (começam por `AK`) são recusadas;
   - as chaves ficam só no browser de quem as cola (em memória, ou no `localStorage` com "Lembrar"); não vão para o GitHub nem para o Supabase. Se a Alpaca as recusar (401/403), o site esquece-as;
   - cada ordem passa por um ecrã de revisão antes de ser enviada; fechar uma posição pede confirmação.
 - **Não mexe no Supabase** (regra 4 do `CLAUDE.md`).
-- **Teste:** `scripts/testar_demo.js`, com uma Alpaca simulada (o Playwright interceta os pedidos): ligação, recusa de chave real, conta, ordem com alvo e stop (corpo da ordem conferido: `bracket`, alvo 200,03 $ sobre 190,50 $), cancelar, fechar posição, ordem em dólares, entrada só pelo avatar, desligar, chaves recusadas e telemóvel. Falta o teste com a conta real de demonstração do André.
+- **Teste:** `scripts/testar_demo.js`, com uma Alpaca simulada (o Playwright interceta os pedidos): ligação, recusa de chave real, conta, "—" e filtros sem ligação, ordem com alvo +3% e stop −5% (corpo conferido: `bracket` 196,22 $ / 180,98 $ sobre 190,50 $, `client_order_id`), colunas Estratégia e Threshold, ajustar saída (OCO 412 $ / 380 $ e depois só stop), cancelar, fechar posição, ordem em dólares, entrada só pelo avatar, desligar, chaves recusadas e telemóvel. Falta o teste com a conta real de demonstração do André.
 - **Conta real, mais tarde:** exige login a sério (Supabase Auth), as chaves num serviço do lado do servidor (nunca no browser) e travões (limite por ordem e por dia).
 - **Nota:** o `scripts/testar_site.js` falha a 12/12/2026 porque ainda procura o seletor `#ps-ppos`, que saiu da página Previsão; não tem a ver com a Demo.
 

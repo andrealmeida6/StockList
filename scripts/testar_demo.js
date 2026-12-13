@@ -42,8 +42,12 @@ function alpacaSimulada(opcoes = {}) {
       const corpo = JSON.parse(req.postData());
       st.ultimaOrdem = corpo;
       const o = { id: 'o' + (++st.n), symbol: corpo.symbol, side: corpo.side, qty: corpo.qty || null, notional: corpo.notional || null, type: corpo.type,
-                  limit_price: corpo.limit_price || null, status: 'accepted', order_class: corpo.order_class || 'simple', submitted_at: new Date().toISOString(),
-                  legs: corpo.take_profit ? [{ side: 'sell', limit_price: corpo.take_profit.limit_price, status: 'held' }] : null };
+                  limit_price: corpo.limit_price || null, stop_price: corpo.stop_price || null, status: 'accepted', order_class: corpo.order_class || 'simple',
+                  client_order_id: corpo.client_order_id || null, submitted_at: new Date().toISOString(), legs: null };
+      const perna = (tipo, preco) => ({ id: 'l' + (++st.n), symbol: corpo.symbol, side: 'sell', type: tipo, status: 'held',
+                                        limit_price: tipo === 'limit' ? preco : null, stop_price: tipo === 'stop' ? preco : null });
+      if (corpo.order_class === 'bracket') o.legs = [perna('limit', corpo.take_profit.limit_price), perna('stop', corpo.stop_loss.stop_price)];
+      if (corpo.order_class === 'oco') o.legs = [perna('stop', corpo.stop_loss.stop_price)];
       st.abertas.unshift(o);
       return json(route, o);
     }
@@ -97,6 +101,19 @@ async function entrar(page, hash) {
   verificar(p.url().endsWith('#demo'), 'o botão "Demo Money" devia abrir #demo');
   verificar(await p.isHidden('#ps-menu-utilizador'), 'o menu devia fechar ao entrar na Demo');
   verificar(await p.isVisible('#ps-demo-k'), 'sem chaves devia mostrar o formulário de ligação');
+  // sem ligação: nenhum montante, a página toda com "—", e filtros nas três tabelas
+  await p.waitForTimeout(400);
+  const semLigar = await p.locator('[data-demo-raiz]').innerText();
+  verificar(!/\d\s?\$/.test(semLigar), 'sem ligação não devia mostrar montantes: ' + (semLigar.match(/.{0,30}\d\s?\$.{0,10}/) || [''])[0]);
+  verificar((await p.locator('[data-demo-bloco="resumo"]').innerText()).includes('—'), 'sem ligação o resumo devia mostrar "—"');
+  verificar(await p.isDisabled('form[data-demo-form="ordem"] button[type="submit"]'), 'sem ligação "Rever ordem" devia estar desligado');
+  for (const tab of ['demo-posicoes', 'demo-abertas', 'demo-fechadas']) {
+    const nf = await p.locator(`table[data-tab="${tab}"] thead .tx-f`).count();
+    verificar(nf === 8, `a tabela ${tab} devia ter 8 filtros (tem ${nf})`);
+  }
+  const cabs = await p.locator('table[data-tab="demo-posicoes"] thead').textContent();
+  verificar(cabs.includes('Estratégia') && cabs.includes('Threshold'), 'as posições deviam ter as colunas Estratégia e Threshold');
+  if (pasta) await p.screenshot({ path: pasta + '/demo-sem-ligacao.png', fullPage: true });
 
   await p.fill('#ps-demo-k', 'AKREAL123'); await p.fill('#ps-demo-s', 'x'); await p.click('form[data-demo-form="chaves"] button[type="submit"]');
   verificar((await p.locator('[role="alert"]').innerText()).includes('conta real'), 'uma chave "AK" devia ser recusada');
@@ -114,25 +131,29 @@ async function entrar(page, hash) {
   verificar((await p.locator('[data-demo-bloco="posicoes"]').innerText()).includes('MSFT'), 'a posição MSFT devia aparecer');
   if (pasta) await p.screenshot({ path: pasta + '/demo-conta.png', fullPage: true });
 
-  // ordem com alvo +5% e stop −5%
+  // ordem com alvo +3% (em vez dos 5% por defeito) e stop de segurança −5%
   await p.fill('#ps-demo-sym', 'aapl'); await p.locator('#ps-demo-sym').dispatchEvent('change');
   await p.waitForSelector('text=último negócio');
   await p.fill('#ps-demo-qtd', '10'); await p.locator('#ps-demo-qtd').dispatchEvent('change');
-  await p.check('input[data-demo-f="alvo"]');
-  await p.check('input[data-demo-f="stop"]');
+  verificar(await p.isChecked('input[data-demo-f="alvoOn"]') && await p.isChecked('input[data-demo-f="stopOn"]'), 'alvo e stop deviam vir ligados por defeito');
+  verificar((await p.inputValue('#ps-demo-alvo')) === '5' && (await p.inputValue('#ps-demo-stop')) === '5', 'alvo e stop deviam começar em 5%');
+  await p.fill('#ps-demo-alvo', '3');
   await p.click('form[data-demo-form="ordem"] button[type="submit"]');
   const rever = await p.locator('[data-demo-bloco="ordem"]').innerText();
-  verificar(rever.includes('Comprar 10 ações de AAPL a mercado'), 'resumo da ordem errado: ' + rever.slice(0, 200));
-  verificar(rever.includes('200,03 $'), 'o alvo devia ser 200,03 $ (+5% sobre 190,50 $)');
+  verificar(rever.includes('Comprar 10 ações de AAPL a mercado, válida até cancelar'), 'resumo da ordem errado: ' + rever.slice(0, 200));
+  verificar(rever.includes('196,22 $'), 'o alvo devia ser 196,22 $ (+3% sobre 190,50 $): ' + rever.slice(0, 400));
+  verificar(rever.includes('180,98 $'), 'o stop devia ser 180,98 $ (−5% sobre 190,50 $)');
   verificar(!sim.st.ultimaOrdem, 'nada devia ser enviado antes da confirmação');
   if (pasta) await p.screenshot({ path: pasta + '/demo-rever.png' });
   await p.click('[data-demo-a="enviar"]');
   await p.waitForSelector('text=Ordem enviada');
   const o = sim.st.ultimaOrdem || {};
-  verificar(o.symbol === 'AAPL' && o.qty === '10' && o.side === 'buy' && o.type === 'market' && o.time_in_force === 'day', 'corpo da ordem errado: ' + JSON.stringify(o));
-  verificar(o.order_class === 'bracket' && o.take_profit && o.take_profit.limit_price === '200.03' && o.stop_loss && +o.stop_loss.stop_price > 180 && +o.stop_loss.stop_price < 181, 'alvo/stop errados: ' + JSON.stringify(o));
+  verificar(o.symbol === 'AAPL' && o.qty === '10' && o.side === 'buy' && o.type === 'market' && o.time_in_force === 'gtc', 'corpo da ordem errado: ' + JSON.stringify(o));
+  verificar(o.order_class === 'bracket' && o.take_profit && o.take_profit.limit_price === '196.22' && o.stop_loss && o.stop_loss.stop_price === '180.98', 'alvo/stop errados: ' + JSON.stringify(o));
+  verificar(/^sl-a3-s5-/.test(o.client_order_id || ''), 'a estratégia devia ir no client_order_id: ' + o.client_order_id);
   await p.waitForTimeout(1600);
-  verificar((await p.locator('[data-demo-bloco="ordens"]').innerText()).includes('AAPL'), 'a ordem devia aparecer nas ordens em aberto');
+  const abertas = await p.locator('table[data-tab="demo-abertas"] tbody').innerText();
+  verificar(abertas.includes('AAPL') && abertas.includes('Alvo e stop') && abertas.includes('+3% / −5%'), 'a ordem devia aparecer em aberto com a estratégia e o threshold: ' + abertas.slice(0, 300));
 
   // cancelar a ordem
   await p.click('[data-demo-a="cancelar"]');
@@ -140,12 +161,36 @@ async function entrar(page, hash) {
   verificar(sim.st.pedidos.some(x => x.startsWith('DELETE paper-api.alpaca.markets/v2/orders/')), 'cancelar devia enviar DELETE da ordem');
   verificar((await p.locator('[data-demo-bloco="ordens"]').innerText()).includes('cancelada'), 'a ordem devia passar para as fechadas como cancelada');
 
-  // fechar a posição MSFT (com confirmação)
+  // ajustar a saída da posição MSFT (preço médio 400 $): alvo +3%, stop −5% -> ordem OCO 412 $ / 380 $
+  verificar((await p.locator('table[data-tab="demo-posicoes"] tbody').innerText()).includes('Sem saída automática'), 'MSFT devia começar sem saída automática');
+  await p.click('[data-demo-a="ajustar"][data-demo-v="MSFT"]');
+  await p.fill('form[data-demo-form="ajuste"] input[name="alvo"]', '3');
+  await p.click('form[data-demo-form="ajuste"] button[type="submit"]');
+  await p.waitForTimeout(1800);
+  const oco = sim.st.ultimaOrdem || {};
+  verificar(oco.order_class === 'oco' && oco.side === 'sell' && oco.qty === '3' && oco.limit_price === '412' && oco.stop_loss && oco.stop_loss.stop_price === '380' && oco.time_in_force === 'gtc',
+            'ajustar saída devia enviar uma OCO 412/380: ' + JSON.stringify(oco));
+  const posMsft = await p.locator('table[data-tab="demo-posicoes"] tbody').innerText();
+  verificar(posMsft.includes('Alvo e stop') && posMsft.includes('+3% / −5%'), 'a posição MSFT devia mostrar a estratégia e o threshold: ' + posMsft.slice(0, 300));
+  // mudar só para stop de segurança −4%: cancela a OCO e põe uma ordem stop
+  const idOco = sim.st.abertas[0] && sim.st.abertas[0].id;
+  await p.click('[data-demo-a="ajustar"][data-demo-v="MSFT"]');
+  await p.uncheck('form[data-demo-form="ajuste"] input[name="alvoOn"]');
+  await p.fill('form[data-demo-form="ajuste"] input[name="stop"]', '4');
+  await p.click('form[data-demo-form="ajuste"] button[type="submit"]');
+  await p.waitForTimeout(3500);
+  verificar(sim.st.pedidos.includes('DELETE paper-api.alpaca.markets/v2/orders/' + idOco), 'ajustar devia cancelar a saída anterior');
+  verificar(sim.st.ultimaOrdem.type === 'stop' && sim.st.ultimaOrdem.stop_price === '384', 'devia ficar só um stop a 384 $: ' + JSON.stringify(sim.st.ultimaOrdem));
+  verificar((await p.locator('table[data-tab="demo-posicoes"] tbody').innerText()).includes('— / −4%'), 'MSFT devia mostrar "— / −4%"');
+
+  // fechar a posição MSFT (com confirmação): cancela primeiro o stop
   await p.click('[data-demo-a="fechar"][data-demo-v="MSFT"]');
   verificar(!sim.st.pedidos.some(x => x.startsWith('DELETE paper-api.alpaca.markets/v2/positions/')), 'fechar devia pedir confirmação primeiro');
   await p.click('[data-demo-a="fecharSim"]');
   await p.waitForTimeout(1600);
+  await p.waitForTimeout(1600);
   verificar(sim.st.pedidos.some(x => x === 'DELETE paper-api.alpaca.markets/v2/positions/MSFT'), 'confirmar devia fechar a posição MSFT');
+  verificar(!sim.st.abertas.some(x => x.symbol === 'MSFT'), 'fechar devia cancelar o stop em aberto da MSFT');
   verificar(!(await p.locator('[data-demo-bloco="posicoes"]').innerText()).includes('MSFT'), 'a posição MSFT devia desaparecer');
 
   // ordem em dólares com ação sem preço: só a mercado e válida
@@ -200,5 +245,5 @@ async function entrar(page, hash) {
   await browser.close();
   erros.forEach(x => falhas.push('erro de JavaScript: ' + x));
   if (falhas.length) { console.log('FALHOU:\n- ' + falhas.join('\n- ')); process.exit(1); }
-  console.log('OK: menu do avatar, ligação, recusa de chave real, conta, ordem com alvo e stop, cancelar, fechar posição, ordem em dólares, sem botão na ação, desligar, 401 e telemóvel');
+  console.log('OK: menu do avatar, "—" e filtros sem ligação, ligação, recusa de chave real, conta, ordem com alvo +3% e stop −5%, estratégia e threshold, ajustar saída (OCO e só stop), cancelar, fechar posição, ordem em dólares, sem botão na ação, desligar, 401 e telemóvel');
 })();
