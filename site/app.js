@@ -252,10 +252,21 @@
     c.apur = c.ok + c.no + c.sc;
     return c;
   };
+  /* texto curto (dica das barras e cabeçalho do bloco) */
   var resumoRes = function (c) {
     var G = Math.round(D.criterios.ganho * 100);
-    return nOps(c.n) + (c.n ? ': <b class="ps-pos">' + c.ok + ' chegaram a +' + G + '%</b>' + (c.apur ? ' (' + pp(c.ok / c.apur) + ')' : '') + ', <b class="ps-neg">' + (c.no + c.sc) + ' não chegaram</b>' + (c.sc ? ' (' + c.sc + ' sem cotação)' : '') + (c.pa ? ', ' + c.pa + ' por apurar' : '') +
-      (c.alt ? '; <b class="ps-alt">' + c.alt + ' das que não chegaram passavam só com critério alargado</b> (+' + altG() + ' em ' + D.criterios.sessoes + ' sessões: ' + c.ra + '; +' + G + '% em ' + altS() + ' sessões: ' + c.rl + ')' : '') : '');
+    return nOps(c.n) + (c.n ? ': ' + c.ok + ' chegaram a +' + G + '%' + (c.alt ? ', ' + c.alt + ' só com critério alargado' : '') + ', ' + (c.no + c.sc - c.alt) + ' não chegaram' + (c.pa ? ', ' + c.pa + ' por apurar' : '') : '');
+  };
+  /* barra horizontal empilhada com o número e a percentagem de cada parte da legenda */
+  var barraRes = function (c) {
+    if (!c.n) return '<div class="ps-hb ps-hb-vazia">Sem oportunidades</div>';
+    var G = Math.round(D.criterios.ganho * 100);
+    var partes = [['ok', c.ok, 'Chegou a +' + G + '%'], ['alt', c.alt, 'Só com critério alargado'], ['no', c.no + c.sc - c.alt, 'Não chegou (ou sem cotação)'], ['pa', c.pa, 'Por apurar']];
+    return '<div class="ps-hb" role="img" aria-label="' + e(partes.filter(function (x) { return x[1]; }).map(function (x) { return x[2] + ': ' + x[1] + ' (' + pp(x[1] / c.n) + ')'; }).join('; ')) + '">' +
+      partes.filter(function (x) { return x[1]; }).map(function (x) {
+        var f = x[1] / c.n, txt = f >= 0.09 ? x[1] + ' · ' + pp(f) : f >= 0.03 ? String(x[1]) : '';
+        return '<span class="ps-hb-s ' + x[0] + '" style="flex:' + x[1] + ' 1 0" title="' + e(x[2] + ': ' + x[1] + ' (' + pp(f) + ')') + '">' + txt + '</span>';
+      }).join('') + '</div>';
   };
   var timelinePassado = function () {
     var base = passadoBase(), sem = semanasPassado(), N = sem.length, max = 0, pos = {};
@@ -278,12 +289,12 @@
       return '<button type="button" class="ps-tl-m' + (m.c === selM ? ' on' : '') + '" style="grid-column:' + (m.ini + 1) + ' / span ' + m.span + '" data-a="tlp" data-v="m:' + m.c + '" aria-pressed="' + (m.c === selM) + '" title="Ver as oportunidades de ' + nm + '">' + MESES_C[mes] + (mes === 0 || k === 0 ? ' ' + ano : '') + '</button>';
     }).join('');
     var sel = base.filter(function (x) { return noPeriodo(x.dt, tl); }), cs = contaRes(sel), ler;
-    if (selW) { var ws = deStr(selW); ler = 'Semana ' + isoSemana(ws).sem + ' · ' + intervaloTl(ws, soma(ws, 6)) + ': ' + resumoRes(cs); }
-    else if (selM) ler = MESES_L[+selM.slice(5) - 1] + ' de ' + selM.slice(0, 4) + ': ' + resumoRes(cs);
-    else ler = 'Todas as semanas: ' + resumoRes(cs);
-    if (tl) ler += ' · <button type="button" data-a="tlp" data-v="">Ver todas</button>';
+    if (selW) { var ws = deStr(selW); ler = 'Semana ' + isoSemana(ws).sem + ' · ' + intervaloTl(ws, soma(ws, 6)); }
+    else if (selM) ler = MESES_L[+selM.slice(5) - 1] + ' de ' + selM.slice(0, 4);
+    else ler = 'Todas as semanas';
+    ler += ' · ' + nOps(cs.n) + (tl ? ' · <button type="button" data-a="tlp" data-v="">Ver todas</button>' : '');
     return '<div class="ps-tl-cab"><div class="ps-leg" aria-hidden="true"><span><i class="r ps-tlp-ok"></i>Chegou a +' + Math.round(D.criterios.ganho * 100) + '%</span><span><i class="r ps-tlp-alt"></i>Só com critério alargado (+' + altG() + ' em ' + D.criterios.sessoes + ' sessões ou +' + Math.round(D.criterios.ganho * 100) + '% em ' + altS() + ' sessões)</span><span><i class="r ps-tlp-no"></i>Não chegou (ou sem cotação)</span><span><i class="r ps-tlp-pa"></i>Por apurar</span></div>' +
-      '<div class="ps-tl-ler" aria-live="polite">' + ler + '</div></div>' +
+      '<div class="ps-tl-ler" aria-live="polite">' + ler + '</div></div>' + barraRes(cs) +
       '<div class="ps-tl-scroll"><div class="ps-tl-g" role="group" aria-label="Semanas de há um ano, com as oportunidades que chegaram e não chegaram a +' + Math.round(D.criterios.ganho * 100) + '%" style="grid-template-columns:repeat(' + N + ',minmax(14px,1fr))">' + barras + rotulos + '</div></div>';
   };
   var linhasPassado = function () {
@@ -315,9 +326,8 @@
   };
   var blocoPassado = function () {
     if (!PS) return '<div class="ps-card-body ps-mut ps-small">O histórico das oportunidades de há um ano ainda não foi calculado (scripts/semanas_5pct.py --passado).</div>';
-    var G = Math.round(D.criterios.ganho * 100), sp = semanasPassado().filter(function (w) { return w.s; }), sa = sp[0].s, sb = sp[sp.length - 1].fim;
+    var G = Math.round(D.criterios.ganho * 100);
     return '<div class="ps-tl" data-timeline-passado>' + timelinePassado() + '</div>' +
-      '<div class="ps-card-body ps-small ps-mut"><p>Em cada dia de ' + e(fmt(sa)) + ' a ' + e(fmt(sb)) + ' estão as oportunidades que existiam <b>nesse dia</b>: a lista foi refeita só com os anos anteriores à entrada (as mesmas regras de hoje: +' + G + '% em ' + D.criterios.sessoes + ' sessões em todos os anos do histórico, mínimo ' + D.criterios.min_anos + ' anos e ' + D.criterios.min_historico + ' anos de histórico), sem saber o que ia acontecer. As colunas <b>+' + altG() + ' em ' + D.criterios.sessoes + ' sessões</b> e <b>+' + G + '% em ' + altS() + ' sessões</b> mostram se a mesma entrada teria passado com um critério mais largo (só muda o resultado: a lista de oportunidades é a mesma); as que <b class="ps-alt">só passam assim</b> ficam a laranja. Por isso não é a lista de hoje: uma oportunidade de hoje com ' + D.criterios.min_anos + ' anos ainda não existia há um ano, e uma que falhou já saiu da lista. Cada barra está por baixo da semana com o mesmo número na linha do tempo de cima (as oportunidades definem-se pelo número da semana ISO e pelo dia da semana); uma semana 53 que não exista no ano anterior fica vazia. Dados até ' + e(fmt(deStr(PS.dados_ate))) + '.</p></div>' +
       '<div class="ps-tw"><table class="ps-t" data-tab="opsp"><thead><tr><th>Entrada</th><th>Ação</th><th>Empresa</th><th class="dir">Semana</th><th>Dia</th><th class="dir">Anos antes</th><th>Resultado</th><th class="dir">Ganho máximo</th><th class="dir">Sessão do +' + G + '%</th><th>+' + altG() + ' em ' + D.criterios.sessoes + ' sessões</th><th>+' + G + '% em ' + altS() + ' sessões</th><th>Passa com</th><th>Na lista de hoje</th></tr></thead>' +
       '<tbody data-corpo-passado>' + linhasPassado() + '</tbody></table></div>';
   };
