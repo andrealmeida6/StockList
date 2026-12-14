@@ -603,7 +603,7 @@ button.ps-av:focus-visible{outline:2px solid var(--secondary);outline-offset:3px
 .ps-mcb-v{text-align:right;font-variant-numeric:tabular-nums}
 @media (max-width:640px){.ps-mcb-l{grid-template-columns:1fr;gap:3px}.ps-mcb-v{text-align:left}}
 .ps-calc-d summary{cursor:pointer;font-size:13.5px;font-weight:600;color:var(--primary)}
-.ps-calc-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 14px;margin:10px 0 4px}
+.ps-calc-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px 14px;margin:10px 0 4px}
 .ps-calc-c{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 .ps-calc-c input{font:inherit;font-size:14px;color:var(--text);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface,#fff);width:100%;box-sizing:border-box}
 .ps-calc-c input.ps-calc-err{border-color:#c62828;outline-color:#c62828}
