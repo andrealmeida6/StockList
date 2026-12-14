@@ -236,7 +236,7 @@
     var q = U.q.trim().toLowerCase(), chaves = {};
     semanasPassado().forEach(function (w) { if (w.s) chaves[w.chave] = true; });
     return PS.entradas.map(function (l) { return { s: l[0], w: l[1], d: l[2], dt: deStr(l[3]), anos: l[4], r: l[5], g: l[6], ses: l[7], ent: l[8], sai: l[9], dsai: l[10], gmin: l[11], gmed: l[12],
-                                   ra: l[13], sa: l[14], rl: l[15], sl: l[16], f5: l[17], f30: l[18] }; })
+                                   ra: l[13], sa: l[14], rl: l[15], sl: l[16], f5: l[17], f30: l[18], sr: l[19], rr: l[20] }; })
       .filter(function (x) {
         var a = PS.acoes[x.s] || {};
         return chaves[isoSemana(x.dt).ano + '-' + x.w] && (U.dia === '0' || +U.dia === x.d) &&
@@ -292,6 +292,27 @@
       '<thead><tr><th scope="col">Saída</th><th scope="col">Operações</th><th scope="col">Com ganho</th><th scope="col">Resultado</th><th scope="col">Por operação</th><th scope="col">Banca</th></tr></thead><tbody>' + linhas + '</tbody></table>' +
       '<p class="ps-small ps-mut">Compra na abertura; vende no alvo ou, se não chegar, no fecho da última sessão. Sem custos.</p></div>';
   };
+  /* regra de saída do André (14/12/2026): 1 000 USD em cada oportunidade, compra na abertura do dia; vende logo que
+     chegue a +5% nas primeiras 5 sessões; a partir da 6.ª sessão vende logo que chegue a +2,5%; se não chegar até à
+     30.ª sessão, vende no fecho dessa sessão. Retorno de cada operação calculado em scripts/semanas_5pct.py
+     (ret_regra). Sem custos. Não contam as entradas sem cotação (não houve compra) nem as ainda em aberto. */
+  var VALOR_OP = 1000;
+  var tabelaRegra = function (l) {
+    var G = D.criterios.ganho, Ga = (PS && PS.criterios.ganho_alt) || 0.025, S5 = D.criterios.sessoes;
+    var comp = l.filter(function (x) { return x.r === 1 || x.r === 0; });
+    var f = comp.filter(function (x) { return x.rr != null; }), ab = comp.length - f.length, soma = 0, a5 = 0, a25 = 0, fim = 0;
+    f.forEach(function (x) { soma += x.rr; if (x.sr == null) fim++; else if (x.sr <= S5) a5++; else a25++; });
+    var usd = function (v) { return (v < 0 ? '−' : v > 0 ? '+' : '') + num(Math.round(Math.abs(v))) + ' USD'; };
+    var crit = 'Vende a +' + Math.round(G * 100) + '% até à ' + S5 + '.ª sessão; a +' + altG() + ' a partir da ' + (S5 + 1) + '.ª; no fecho da ' + altS() + '.ª se não chegar';
+    var lucro = soma * VALOR_OP, cl = lucro > 0 ? 'ps-pos' : lucro < 0 ? 'ps-neg' : '';
+    var corpo = f.length
+      ? '<tr><th scope="row">' + crit + '</th><td>' + num(f.length * VALOR_OP) + ' USD</td><td class="' + cl + '"><b>' + usd(lucro) + '</b> (' + (soma / f.length * 100 >= 0 ? '+' : '−') + Math.abs(soma / f.length * 100).toFixed(1).replace('.', ',') + '%)</td></tr>'
+      : '<tr><th scope="row">' + crit + '</th><td colspan="2" class="ps-mut">sem operações fechadas</td></tr>';
+    return '<div class="ps-sim-w"><table class="ps-sim ps-regra"><caption>Visão macro: ' + num(VALOR_OP) + ' USD em cada oportunidade</caption>' +
+      '<thead><tr><th scope="col">Critério</th><th scope="col">Total colocado</th><th scope="col">Lucro</th></tr></thead><tbody>' + corpo + '</tbody></table>' +
+      '<p class="ps-small ps-mut">' + nOps(f.length) + ' fechadas: ' + a5 + ' a +' + Math.round(G * 100) + '%, ' + a25 + ' a +' + altG() + ', ' + fim + ' no fecho da ' + altS() + '.ª sessão' +
+      (ab ? '; ' + ab + ' em aberto (não contam)' : '') + '. Compra na abertura do dia da entrada. Sem custos.</p></div>';
+  };
   var timelinePassado = function () {
     var base = passadoBase(), sem = semanasPassado(), N = sem.length, max = 0, pos = {};
     sem.forEach(function (w, k) { w.l = []; pos[w.chave] = k; });
@@ -319,7 +340,7 @@
     ler += ' · ' + nOps(cs.n) + (tl ? ' · <button type="button" data-a="tlp" data-v="">Ver todas</button>' : '');
     return '<div class="ps-tl-cab"><div class="ps-leg" aria-hidden="true"><span><i class="r ps-tlp-ok"></i>Chegou a +' + Math.round(D.criterios.ganho * 100) + '%</span><span><i class="r ps-tlp-alt"></i>Só com critério alargado (+' + altG() + ' em ' + D.criterios.sessoes + ' sessões ou +' + Math.round(D.criterios.ganho * 100) + '% em ' + altS() + ' sessões)</span><span><i class="r ps-tlp-no"></i>Não chegou (ou sem cotação)</span><span><i class="r ps-tlp-pa"></i>Por apurar</span></div>' +
       '<div class="ps-tl-ler" aria-live="polite">' + ler + '</div></div>' +
-      '<div class="ps-tl-scroll"><div class="ps-tl-g" role="group" aria-label="Semanas de há um ano, com as oportunidades que chegaram e não chegaram a +' + Math.round(D.criterios.ganho * 100) + '%" style="grid-template-columns:repeat(' + N + ',minmax(14px,1fr))">' + barras + rotulos + '</div></div>' + barraRes(cs) + simulacao(sel);
+      '<div class="ps-tl-scroll"><div class="ps-tl-g" role="group" aria-label="Semanas de há um ano, com as oportunidades que chegaram e não chegaram a +' + Math.round(D.criterios.ganho * 100) + '%" style="grid-template-columns:repeat(' + N + ',minmax(14px,1fr))">' + barras + rotulos + '</div></div>' + barraRes(cs) + tabelaRegra(sel) + '<details class="ps-sim-mais"><summary>Outras saídas (1 unidade por oportunidade)</summary>' + simulacao(sel) + '</details>';
   };
   var linhasPassado = function () {
     var l = passadoBase().filter(function (x) { return noPeriodo(x.dt, U.tlp); }), G = Math.round(D.criterios.ganho * 100);

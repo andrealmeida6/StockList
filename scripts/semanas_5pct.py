@@ -24,7 +24,8 @@ Sem pasta (ou com "-"), descarrega os anos do Storage público para a memória.
 Com --json, grava também os dados do site (index.html): oportunidades, resultado de cada ano e nomes do AllSTK.xlsx.
 Com --passado, grava as oportunidades que existiam no último ano e o que aconteceu (ver passado()), e também se
 teriam passado com critérios mais largos: +GANHO_ALT (2,5%) nas mesmas SESSOES sessões, e +GANHO nas SESSOES_ALT (30)
-sessões (pedido do André, 13/12/2026).
+sessões (pedido do André, 13/12/2026), e o retorno da regra de saída +GANHO até à sessão SESSOES e +GANHO_ALT
+depois, até SESSOES_ALT sessões (pedido do André, 14/12/2026).
 """
 import datetime as dt
 import io
@@ -88,14 +89,17 @@ def analisar(df):
     # critérios alargados (só para o --passado): sessão em que chega a +GANHO_ALT nas SESSOES sessões,
     # e sessão em que chega a +GANHO nas SESSOES_ALT sessões (c_alt: há as SESSOES_ALT sessões todas)
     alvo_alt = df["open"] * (1 + GANHO_ALT)
-    s_alt, s_longo = (pd.Series(float("nan"), index=df.index) for _ in range(2))
+    # regra de saída do André (14/12/2026): vende a +GANHO nas primeiras SESSOES sessões; a partir da sessão
+    # SESSOES+1 o alvo baixa para +GANHO_ALT; até SESSOES_ALT sessões (s_regra: sessão da venda)
+    s_alt, s_longo, s_regra = (pd.Series(float("nan"), index=df.index) for _ in range(3))
     for k in range(max(SESSOES, SESSOES_ALT)):
         h = df["high"] if k == 0 else g.shift(-k)
         if k < SESSOES:
             s_alt = s_alt.where(s_alt.notna() | ~(h >= alvo_alt), float(k + 1))
         if k < SESSOES_ALT:
             s_longo = s_longo.where(s_longo.notna() | ~(h >= alvo), float(k + 1))
-    df["s_alt"], df["s_longo"] = s_alt, s_longo
+            s_regra = s_regra.where(s_regra.notna() | ~(h >= (alvo if k < SESSOES else alvo_alt)), float(k + 1))
+    df["s_alt"], df["s_longo"], df["s_regra"] = s_alt, s_longo, s_regra
     df["c_longo"] = g.shift(-(SESSOES_ALT - 1)).notna()
     # fecho da última sessão de cada janela (para a simulação da banca: sem alvo, vende-se aí)
     gc = df.groupby("symbol", sort=False)["close"]
@@ -225,6 +229,14 @@ def ret(fecho, abertura):
     return None if math.isnan(f) or not abertura else round(f / float(abertura) - 1, 4)
 
 
+def ret_regra(s_regra, x):
+    """Retorno da regra de saída do André: +GANHO se vendeu nas SESSOES primeiras sessões, +GANHO_ALT se vendeu
+    depois; sem venda, o fecho da sessão SESSOES_ALT; None se ainda não vendeu e faltam sessões (em aberto)."""
+    if s_regra is not None:
+        return GANHO if s_regra <= SESSOES else GANHO_ALT
+    return ret(x["fecho_longo"], x["open"]) if bool(x["c_longo"]) else None
+
+
 def passado(caminho, df, span):
     """Oportunidades de cada dia do último ano tal como existiam nesse dia, e o que aconteceu.
 
@@ -270,19 +282,21 @@ def passado(caminho, df, span):
                     x = x.iloc[0]
                 s_alt = None if math.isnan(x["s_alt"]) else int(x["s_alt"])
                 s_longo = None if math.isnan(x["s_longo"]) else int(x["s_longo"])
+                s_regra = None if math.isnan(x["s_regra"]) else int(x["s_regra"])
                 linhas.append([row.symbol, int(row.semana), int(row.dia), D.isoformat(), int(row.anos),
                                1 if bool(x["acerto"]) else 0, round(float(x["ganho_max"]), 4),
                                None if math.isnan(x["sessao"]) else int(x["sessao"]), preco(x["open"]), preco(x["saida"]),
                                x["data_saida"].strftime("%Y-%m-%d"), round(float(row.gmin), 4), round(float(row.gmed), 4),
                                1 if s_alt else 0, s_alt,
                                1 if s_longo else (0 if bool(x["c_longo"]) else None), s_longo,
-                               ret(x["fecho"], x["open"]), ret(x["fecho_longo"], x["open"])])
+                               ret(x["fecho"], x["open"]), ret(x["fecho_longo"], x["open"]),
+                               s_regra, ret_regra(s_regra, x)])
             else:
                 apurado = D <= span.loc[row.symbol, "ultima_entrada"].date()
                 linhas.append([row.symbol, int(row.semana), int(row.dia), D.isoformat(), int(row.anos),
                                -1 if apurado else None, None, None, None, None, None,
                                round(float(row.gmin), 4), round(float(row.gmed), 4),
-                               -1 if apurado else None, None, -1 if apurado else None, None, None, None])
+                               -1 if apurado else None, None, -1 if apurado else None, None, None, None, None, None])
     linhas.sort(key=lambda l: (l[3], l[0]))
     nomes = nomes_allstk()
     acoes = {s: {"nome": (nomes.get(s) or (None,))[0] or s, "industria": (nomes.get(s) or (None, None))[1]}
@@ -293,7 +307,7 @@ def passado(caminho, df, span):
              "colunas": ["s", "semana", "dia", "data_entrada", "anos_antes", "resultado", "ganho_max", "sessao_5pct",
                          "entrada", "saida", "data_saida", "gmin_antes", "gmed_antes",
                          "resultado_ganho_alt", "sessao_ganho_alt", "resultado_sessoes_alt", "sessao_sessoes_alt",
-                         "ret_fecho_sessoes", "ret_fecho_sessoes_alt"],
+                         "ret_fecho_sessoes", "ret_fecho_sessoes_alt", "sessao_regra", "ret_regra"],
              "resultado": {"1": "chegou a +GANHO", "0": "não chegou", "-1": "sem cotação nesse dia (falha)",
                            "null": "ainda por apurar"},
              "acoes": acoes, "entradas": linhas}
@@ -307,6 +321,10 @@ def passado(caminho, df, span):
     print(f"  das {len(falha)} que não chegaram: +{GANHO_ALT:.1%} em {SESSOES} sessões {sum(l[13] == 1 for l in falha)}, "
           f"+{GANHO:.0%} em {SESSOES_ALT} sessões {sum(l[15] == 1 for l in falha)} (por apurar {sum(l[15] is None for l in falha)}), "
           f"só com algum critério alargado {sum(l[13] == 1 or l[15] == 1 for l in falha)}")
+    rr = [l[20] for l in linhas if l[5] in (0, 1)]
+    feitas = [v for v in rr if v is not None]
+    print(f"  regra +{GANHO:.0%} até à sessão {SESSOES}, +{GANHO_ALT:.1%} depois (até {SESSOES_ALT}): {len(feitas)} fechadas, "
+          f"{len(rr) - len(feitas)} em aberto, soma dos retornos {sum(feitas):+.4f}")
 
 
 def main():
