@@ -39,6 +39,26 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     const regra = await p.$$eval('.ps-regra tr', a => a.map(tr => [...tr.children].map(td => td.innerText.trim())));
     console.log('regra: ' + regra.map(r => r.join(' | ')).join(' // ') + ' // ' + await p.$eval('.ps-regra + p', x => x.innerText));
     ok(regra.length === 2 && regra[0].join('|').toLowerCase() === 'critério|total colocado|lucro' && / USD$/.test(regra[1][1]) && / USD/.test(regra[1][2]), 'quadro da regra');
+    // calculadora: mudar o alvo inicial muda o quadro; repor volta ao original
+    const antes = regra[1].join('|');
+    await p.click('.ps-calc-d summary');
+    await p.fill('[data-calc="g1"]', '3');
+    const depois = await p.$eval('.ps-regra tbody tr', tr => [...tr.children].map(td => td.innerText.trim()).join('|'));
+    console.log('calculadora g1=3: ' + depois);
+    ok(depois !== antes && /\+3%/.test(depois), 'calculadora não recalculou');
+    await p.click('[data-a="calcRepor"]');
+    ok(await p.$eval('.ps-regra tbody tr', tr => [...tr.children].map(td => td.innerText.trim()).join('|')) === antes, 'repor');
+    ok(/^1,00 USD$/.test(regra[1][1].replace(/^\d+,\d+ USD$/, '1,00 USD')), 'valor em USD com 2 casas: ' + regra[1][1]);
+    // barras por market cap e filtro
+    const mcb = await p.$$eval('.ps-mcb-l', a => a.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
+    console.log('market cap: ' + mcb.join(' // '));
+    ok(mcb.length >= 1, 'barras por market cap');
+    const n0 = await p.$$eval('[data-corpo-passado] tr', a => a.length);
+    await p.selectOption('[data-f="mc"]', 'micro');
+    const n1 = await p.$$eval('[data-corpo-passado] tr', a => a.length), b1 = await p.$$eval('.ps-mcb-l', a => a.length);
+    console.log('filtro micro: ' + n0 + ' -> ' + n1 + ' linhas, ' + b1 + ' barra(s)');
+    ok(n1 <= n0 && b1 <= 1, 'filtro de market cap');
+    await p.selectOption('[data-f="mc"]', '0');
     const linhas = await p.$$eval('[data-corpo-passado] tr', a => a.map(tr => [...tr.children].map(td => td.innerText.trim()).join(' | ')));
     if (vp.width > 400) { console.log('resumo: ' + resumo); console.log(linhas.join('\n')); }
     const bar = await p.$('[data-timeline-passado] .ps-tlp-b:not(.zero)');

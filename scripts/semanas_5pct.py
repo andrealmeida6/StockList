@@ -25,7 +25,8 @@ Com --json, grava também os dados do site (index.html): oportunidades, resultad
 Com --passado, grava as oportunidades que existiam no último ano e o que aconteceu (ver passado()), e também se
 teriam passado com critérios mais largos: +GANHO_ALT (2,5%) nas mesmas SESSOES sessões, e +GANHO nas SESSOES_ALT (30)
 sessões (pedido do André, 13/12/2026), e o retorno da regra de saída +GANHO até à sessão SESSOES e +GANHO_ALT
-depois, até SESSOES_ALT sessões (pedido do André, 14/12/2026).
+depois, até SESSOES_ALT sessões (pedido do André, 14/12/2026). Grava também o percurso diário de cada entrada
+(abertura, máximo, mínimo e fecho de SESSOES_CALC sessões sobre a abertura da entrada) para a calculadora do site.
 """
 import datetime as dt
 import io
@@ -45,6 +46,7 @@ MIN_ANOS = int(os.environ.get("MIN_ANOS", 10))
 MIN_HISTORICO = float(os.environ.get("MIN_HISTORICO", 10))
 GANHO_ALT = float(os.environ.get("GANHO_ALT", 0.025))     # critério alargado 1: +2,5% nas mesmas SESSOES sessões
 SESSOES_ALT = int(os.environ.get("SESSOES_ALT", 30))      # critério alargado 2: +GANHO em 30 sessões
+SESSOES_CALC = int(os.environ.get("SESSOES_CALC", 60))    # sessões do percurso de cada entrada (calculadora do site)
 ANOS = range(2010, 2027)
 DIAS = {1: "segunda", 2: "terça", 3: "quarta", 4: "quinta", 5: "sexta"}
 
@@ -55,11 +57,11 @@ def ler(pasta):
         if pasta:
             caminho = os.path.join(pasta, f"{ano}.parquet")
             if os.path.exists(caminho):
-                partes.append(pq.read_table(caminho, columns=["symbol", "data", "open", "high", "close"]).to_pandas())
+                partes.append(pq.read_table(caminho, columns=["symbol", "data", "open", "high", "low", "close"]).to_pandas())
         else:
             r = requests.get(f"{SUPABASE_URL}/storage/v1/object/public/stocklist/anos/{ano}.parquet", timeout=180)
             if r.status_code == 200:
-                partes.append(pq.read_table(io.BytesIO(r.content), columns=["symbol", "data", "open", "high", "close"]).to_pandas())
+                partes.append(pq.read_table(io.BytesIO(r.content), columns=["symbol", "data", "open", "high", "low", "close"]).to_pandas())
     return pd.concat(partes, ignore_index=True)
 
 
@@ -237,7 +239,47 @@ def ret_regra(s_regra, x):
     return ret(x["fecho_longo"], x["open"]) if bool(x["c_longo"]) else None
 
 
-def passado(caminho, df, span):
+def percursos(bruto, linhas):
+    """Percurso diário de cada entrada comprada, para a calculadora do site (pedido do André, 14/12/2026).
+
+    Para a entrada na data D: as SESSOES_CALC sessões a partir de D (inclusive), com abertura, máximo, mínimo e
+    fecho de cada sessão em retorno sobre a abertura de D (4 casas). Mínimo em falta: min(abertura, fecho).
+    None para as entradas sem cotação ou por apurar."""
+    syms = {l[0] for l in linhas if l[8] is not None}
+    x = bruto[bruto["symbol"].isin(syms)].dropna(subset=["open", "high"])
+    x = x[(x["open"] > 0) & (x["high"] > 0)].copy()
+    x["data"] = pd.to_datetime(x["data"])
+    x["close"] = x["close"].fillna(x["open"])
+    x["low"] = x["low"].fillna(x[["open", "close"]].min(axis=1))
+    por = {s: v.sort_values("data").reset_index(drop=True) for s, v in x.groupby("symbol")}
+    for l in linhas:
+        if l[8] is None:
+            l.append(None)
+            continue
+        v = por[l[0]]
+        i = int(v.index[v["data"] == pd.Timestamp(l[3])][0])
+        w = v.iloc[i:i + SESSOES_CALC]
+        o0 = float(w["open"].iloc[0])
+        l.append([[round(float(z) / o0 - 1, 4) for z in w[c]] for c in ("open", "high", "low", "close")])
+
+
+def caps_entrada(bruto, linhas, nomes):
+    """Market cap estimado no dia da entrada (filtro e barras por escalão no site, pedido do André, 14/12/2026).
+
+    Não há o histórico do número de ações, por isso: market cap do AllSTK.xlsx × abertura da entrada / último fecho
+    da ação nos dados (supõe o número de ações constante; nas que emitiram ou consolidaram ações é só aproximado).
+    None sem market cap no AllSTK ou sem cotação na entrada."""
+    syms = {l[0] for l in linhas if l[8] is not None}
+    x = bruto[bruto["symbol"].isin(syms)].dropna(subset=["close"])
+    x = x[x["close"] > 0]
+    ultimo = x.sort_values("data").groupby("symbol")["close"].last()
+    for l in linhas:
+        mc = (nomes.get(l[0]) or (None, None, None))[2]
+        u = ultimo.get(l[0])
+        l.append(int(round(mc * float(l[8]) / float(u))) if mc and l[8] is not None and u else None)
+
+
+def passado(caminho, df, span, bruto=None):
     """Oportunidades de cada dia do último ano tal como existiam nesse dia, e o que aconteceu.
 
     Para uma entrada na data D (ano ISO Y, semana w, dia d), a combinação (ação, w, d) é uma oportunidade
@@ -299,15 +341,20 @@ def passado(caminho, df, span):
                                -1 if apurado else None, None, -1 if apurado else None, None, None, None, None, None])
     linhas.sort(key=lambda l: (l[3], l[0]))
     nomes = nomes_allstk()
-    acoes = {s: {"nome": (nomes.get(s) or (None,))[0] or s, "industria": (nomes.get(s) or (None, None))[1]}
+    if bruto is not None:
+        percursos(bruto, linhas)
+        caps_entrada(bruto, linhas, nomes)
+    acoes = {s: {"nome": (nomes.get(s) or (None,))[0] or s, "industria": (nomes.get(s) or (None, None))[1],
+                 "mc": (nomes.get(s) or (None, None, None))[2]}
              for s in sorted({l[0] for l in linhas})}
     dados = {"gerado": dt.date.today().isoformat(), "dados_ate": fim.isoformat(), "desde": ini.isoformat(), "ate": ate.isoformat(),
              "criterios": {"ganho": GANHO, "sessoes": SESSOES, "min_anos": MIN_ANOS, "min_historico": MIN_HISTORICO,
-                           "ganho_alt": GANHO_ALT, "sessoes_alt": SESSOES_ALT},
+                           "ganho_alt": GANHO_ALT, "sessoes_alt": SESSOES_ALT, "sessoes_calc": SESSOES_CALC},
              "colunas": ["s", "semana", "dia", "data_entrada", "anos_antes", "resultado", "ganho_max", "sessao_5pct",
                          "entrada", "saida", "data_saida", "gmin_antes", "gmed_antes",
                          "resultado_ganho_alt", "sessao_ganho_alt", "resultado_sessoes_alt", "sessao_sessoes_alt",
-                         "ret_fecho_sessoes", "ret_fecho_sessoes_alt", "sessao_regra", "ret_regra"],
+                         "ret_fecho_sessoes", "ret_fecho_sessoes_alt", "sessao_regra", "ret_regra"]
+                        + (["percurso", "mc_entrada"] if bruto is not None else []),
              "resultado": {"1": "chegou a +GANHO", "0": "não chegou", "-1": "sem cotação nesse dia (falha)",
                            "null": "ainda por apurar"},
              "acoes": acoes, "entradas": linhas}
@@ -345,7 +392,7 @@ def main():
     print(f"Lidas {len(df):,} linhas de {total:,} ações")
     r, det, span = analisar(df)
     if saida_passado:
-        passado(saida_passado, det, span)
+        passado(saida_passado, det, span, df)
 
     print(f"\nCritério: open → high ≥ +{GANHO:.0%} em {SESSOES} sessões, 100% dos anos")
     print("  (as linhas \"mínimo N anos\" contam só os anos com cotação nesse dia)")

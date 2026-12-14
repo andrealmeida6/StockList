@@ -595,5 +595,17 @@ button.ps-av:focus-visible{outline:2px solid var(--secondary);outline-offset:3px
 .ps-sim tbody th{font-weight:600;color:var(--text)}
 .ps-sim-w p{margin:8px 0 0}
 .ps-regra tbody th{white-space:normal}
+.ps-calc-d{margin:0 0 10px}
+.ps-mcb{margin:14px 0 4px}
+.ps-mcb-cab{margin:0 0 6px;font-size:13.5px}
+.ps-mcb-l{display:grid;grid-template-columns:150px minmax(0,1fr) 230px;gap:10px;align-items:center;margin:4px 0;font-size:12.5px}
+.ps-mcb-l .ps-hb{margin:0}
+.ps-mcb-v{text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:640px){.ps-mcb-l{grid-template-columns:1fr;gap:3px}.ps-mcb-v{text-align:left}}
+.ps-calc-d summary{cursor:pointer;font-size:13.5px;font-weight:600;color:var(--primary)}
+.ps-calc-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 14px;margin:10px 0 4px}
+.ps-calc-c{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.ps-calc-c input{font:inherit;font-size:14px;color:var(--text);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface,#fff);width:100%;box-sizing:border-box}
+.ps-calc-c input.ps-calc-err{border-color:#c62828;outline-color:#c62828}
 .ps-sim-mais{margin:4px 0 0}
 .ps-sim-mais summary{cursor:pointer;font-size:13px;color:var(--muted)}
