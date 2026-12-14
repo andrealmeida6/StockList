@@ -35,6 +35,10 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
       return c.filter((v, i) => v !== q[i]).length + ' diferentes: ' + c.slice(0, 3) + ' | ' + q.slice(0, 3);
     });
     console.log('alinhamento: ' + alinh); ok(/^0 diferentes/.test(alinh), 'alinhamento das semanas');
+    // quadro curto da regra de saída (14/12/2026): uma linha, Critério | Total colocado | Lucro, em USD
+    const regra = await p.$$eval('.ps-regra tr', a => a.map(tr => [...tr.children].map(td => td.innerText.trim())));
+    console.log('regra: ' + regra.map(r => r.join(' | ')).join(' // ') + ' // ' + await p.$eval('.ps-regra + p', x => x.innerText));
+    ok(regra.length === 2 && regra[0].join('|').toLowerCase() === 'critério|total colocado|lucro' && / USD$/.test(regra[1][1]) && / USD/.test(regra[1][2]), 'quadro da regra');
     const linhas = await p.$$eval('[data-corpo-passado] tr', a => a.map(tr => [...tr.children].map(td => td.innerText.trim()).join(' | ')));
     if (vp.width > 400) { console.log('resumo: ' + resumo); console.log(linhas.join('\n')); }
     const bar = await p.$('[data-timeline-passado] .ps-tlp-b:not(.zero)');
