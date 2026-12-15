@@ -22,6 +22,17 @@ Validação (o ótimo de uma grelha grande sobre o passado está enviesado para 
     ao início da janela, com os percursos cortados nesse dia (o que se sabia então), e mede-se na janela k;
   - bootstrap por ação (as entradas da mesma ação são muito dependentes): intervalo de 95% do lucro por operação.
 
+Extremos (o ótimo da grelha base fica na borda, no alvo mais baixo): a grelha alargada junta o alvo de 0,5%, os
+prazos de 1 a 3 sessões e os stops de 1 a 3%. Com dados diários não se sabe se, numa sessão, veio primeiro o
+mínimo ou o máximo: a regra do site dá a vez ao stop (limite inferior); o limite superior dá a vez ao alvo, salvo
+quando a sessão abre já no stop. A distância entre os dois mede o que os dados diários não deixam decidir.
+
+Deriva: o retorno da abertura da entrada ao fecho da sessão h, sem regra de saída, e a parte das entradas cujo
+máximo chega a cada alvo até à sessão h. É o que explica o resultado de todas as regras.
+Referência: as mesmas contas (chegar a +5% em 5 sessões; retorno a 5 sessões) nos outros dias das mesmas ações,
+isto é, em todas as sessões do percurso de cada entrada depois da 5.ª. Mede se o dia escolhido é melhor do que
+um dia qualquer da mesma ação.
+
 Uso: python scripts/otimo_regra.py estudo_5anos.npz [--json site/dados/otimo_regra.json] [--sem-mc]
 """
 import datetime as dt
@@ -41,6 +52,12 @@ NMAX = [0, 5, 10, 21, 30, 42, 63, 126, 252]     # 0 = sem prazo
 STOP = [0, 5, 10, 15, 20, 30, 50]                # 0 = sem stop
 MC_POS = list(range(0, 61, 5))                   # posições do slider do site (0 = sem mínimo, 60 = sem máximo)
 PADRAO = {"g1": 5, "n1": 5, "g2": 2.5, "nmax": 0, "stop": 0}
+# grelha alargada nos extremos: alvo de 0,5%, prazos de 1 a 3 sessões, stops de 1 a 3%
+G1_AL = [0.5] + G1
+NMAX_AL = [0, 1, 2, 3] + NMAX[1:]
+STOP_AL = [0, 1, 2, 3] + STOP[1:]
+HORIZONTES = [1, 2, 3, 5, 10, 21, 42, 63, 126, 252]   # sessões da deriva
+ALVOS_DERIVA = [1, 2.5, 5, 10]
 MODOS = ["g1", "g2", "stop", "fim", "aberta"]
 
 
@@ -118,10 +135,12 @@ class Dados:
             self._fs[s] = (k, np.where(k < BIG, np.minimum(-s, o), np.nan).astype(np.float64))
         return self._fs[s]
 
-    def operar(self, P, n_ef=None):
+    def operar(self, P, n_ef=None, otimista=False):
         """Resultado de cada entrada com os parâmetros P = {g1, n1, g2, nmax, stop} (percentagens e sessões).
 
         n_ef: sessões conhecidas de cada entrada (por omissão todas; menos no treino do walk-forward).
+        otimista: na sessão em que o mínimo toca o stop e o máximo toca o alvo, a vez é do alvo (salvo se a sessão
+        abre já no stop ou abaixo dele). Por omissão a vez é do stop, como no site.
         Devolve (retorno, dividendos, índice da sessão de saída, modo) — modo: 0 g1, 1 g2, 2 stop, 3 fim, 4 aberta."""
         n = self.n if n_ef is None else n_ef
         g1, g2, n1, nmax = round(P["g1"] * 100), round(P["g2"] * 100), int(P["n1"]), int(P["nmax"])
@@ -134,8 +153,13 @@ class Dados:
             S, pS = self.fs(round(P["stop"] * 100))
         else:
             S, pS = np.full(self.N, BIG), np.zeros(self.N)
-        e_stop = (S <= T) & (S < lim)
-        e_alvo = (T < S) & (T < lim)
+        if otimista and P["stop"] > 0:
+            abre_no_stop = self.O[self.i, np.minimum(S, self.Lmax - 1)] <= -round(P["stop"] * 100)
+            e_alvo = (T < lim) & ((T < S) | ((T == S) & ~abre_no_stop))
+            e_stop = (S <= T) & (S < lim) & ~e_alvo
+        else:
+            e_stop = (S <= T) & (S < lim)
+            e_alvo = (T < S) & (T < lim)
         ult = np.maximum(lim, 1) - 1
         k = np.where(e_stop, S, np.where(e_alvo, T, ult))
         preco = np.where(e_stop, pS, np.where(e_alvo, np.where(tA < BIG, g1, g2), self.C[self.i, ult]))
@@ -147,7 +171,7 @@ class Dados:
         return preco / 1e4 + d, d, k, modo
 
 
-def grelha():
+def grelha(G1=G1, N1=N1, G2=G2, NMAX=NMAX, STOP=STOP):
     """Combinações (g1, n1, g2, nmax, stop) sem repetições equivalentes."""
     out = []
     for nmax in NMAX:
@@ -179,7 +203,7 @@ def mascaras_mc(D):
     return pares, M
 
 
-def procurar(D, combos, sel=None, n_ef=None, mc=None):
+def procurar(D, combos, sel=None, n_ef=None, mc=None, otimista=False):
     """Lucro total de cada combinação nas entradas sel (todas por omissão). Com mc = (pares, M): também o melhor
     intervalo de market cap de cada combinação. Devolve (totais, melhores_mc, indices_mc)."""
     w = np.ones(D.N) if sel is None else sel.astype(np.float64)
@@ -187,7 +211,7 @@ def procurar(D, combos, sel=None, n_ef=None, mc=None):
     bmc, imc = (np.empty(len(combos)), np.empty(len(combos), dtype=np.int64)) if mc else (None, None)
     Mw = mc[1] * w if mc else None
     for j, P in enumerate(combos):
-        r = D.operar(P, n_ef)[0]
+        r = D.operar(P, n_ef, otimista)[0]
         if n_ef is not None:
             r = np.where(n_ef > 0, r, 0.0)
         tot[j] = float(r @ w)
@@ -247,6 +271,92 @@ def bootstrap(D, regras, sel=None, B=5000, semente=20261215):
     return {"acoes": int(len(syms)), "B": B, "por_op": [q(v) for v in med],
             "diferenca_para_a_primeira": [q(v - med[0]) for v in med[1:]],
             "p_melhor_que_a_primeira": [round(float((v > med[0]).mean()), 4) for v in med[1:]]}
+
+
+def boot_media(D, r, m, B=5000, semente=20261215):
+    """Intervalo de 95% da média de r nas entradas m, por bootstrap por ação."""
+    syms, inv = np.unique(D.s[m], return_inverse=True)
+    S = np.bincount(inv, weights=r[m], minlength=len(syms))
+    cnt = np.bincount(inv, minlength=len(syms)).astype(np.float64)
+    idx = np.random.default_rng(semente).integers(0, len(syms), size=(B, len(syms)))
+    return [round(float(x), 5) for x in np.percentile(S[idx].sum(1) / cnt[idx].sum(1), [2.5, 97.5])]
+
+
+def deriva(D):
+    """Sem regra de saída: retorno da abertura da entrada ao fecho da sessão h (só as entradas que já têm h
+    sessões; sem dividendos) e a parte de todas as entradas cujo máximo chega a cada alvo até à sessão h."""
+    out = {"fecho": [], "chegam": {}}
+    for h in HORIZONTES:
+        m = D.n >= h
+        r = D.C[D.i, np.minimum(h, D.n) - 1].astype(np.float64) / 1e4
+        out["fecho"].append({"sessao": h, "n": int(m.sum()), "media": round(float(r[m].mean()), 5), "ic95": boot_media(D, r, m),
+                             "mediana": round(float(np.median(r[m])), 5), "positivas": round(float((r[m] > 0).mean()), 4)})
+    for g in ALVOS_DERIVA:
+        k = D.fh(round(g * 100))
+        out["chegam"][f"{g:g}"] = [[h, round(float((k < h).mean()), 4)] for h in HORIZONTES] + [["fim", round(float((k < D.n).mean()), 4)]]
+    return out
+
+
+def referencia(D, h=5, g=5.0, ate=None, piso=0.1):
+    """O dia da entrada contra os outros dias da mesma ação: para cada entrada com pelo menos 2h sessões, a parte das
+    janelas de h sessões começadas nas sessões h+1, h+2, ... do seu percurso (abertura da sessão j -> máximos das
+    sessões j..j+h-1) que chegam a +g%, e o retorno médio da abertura ao fecho da h-ésima sessão da janela.
+    ate: só as janelas começadas até à sessão `ate` (por omissão todas). piso: só as janelas cuja abertura vale pelo
+    menos `piso` vezes a abertura da entrada, porque os percursos têm 4 casas decimais sobre essa abertura (com
+    piso = 0,1 o arredondamento é no máximo 0,05% do preço da janela).
+    Devolve as médias por entrada e o intervalo de 95% (bootstrap por ação) da diferença entrada - referência."""
+    O, H, C = (1.0 + X.astype(np.float64) / 1e4 for X in (D.O, D.H, D.C))
+    W = D.Lmax - h + 1
+    Hm = np.full((D.N, W), -np.inf)
+    for t in range(h):                                            # máximo das sessões j..j+h-1 (NaN no fim: fora)
+        Hm = np.maximum(Hm, H[:, t:t + W])
+    j = np.arange(W)[None, :]
+    ok = (j >= h) & (j + h <= D.n[:, None])                       # janelas completas, depois da janela da entrada
+    todas = int(ok.sum())
+    if ate:
+        ok &= j < ate
+        todas = int(ok.sum())
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ok &= O[:, :W] >= piso
+        ch = np.where(ok, Hm >= O[:, :W] * (1 + g / 100) - 1e-9, False)
+        rt = np.where(ok, C[:, h - 1:] / np.where(ok, O[:, :W], 1.0) - 1, 0.0)
+    m = ok.any(1)
+    nj = np.maximum(ok.sum(1), 1)
+    ref_ch, ref_rt = ch.sum(1) / nj, rt.sum(1) / nj
+    ent_ch = (D.fh(round(g * 100)) < h).astype(np.float64)
+    ent_rt = D.C[D.i, np.minimum(h, D.n) - 1].astype(np.float64) / 1e4
+    q = lambda v: round(float(v[m].mean()), 5)
+    return {"h": h, "alvo": g, "ate": ate, "piso": piso, "n": int(m.sum()), "janelas": int(ok.sum()), "janelas_abaixo_do_piso": todas - int(ok.sum()),
+            "chegam_entrada": q(ent_ch), "chegam_referencia": q(ref_ch), "chegam_diferenca_ic95": boot_media(D, ent_ch - ref_ch, m),
+            "retorno_entrada": q(ent_rt), "retorno_referencia": q(ref_rt), "retorno_diferenca_ic95": boot_media(D, ent_rt - ref_rt, m)}
+
+
+def fora_da_amostra(D, combos, J, otimo, mc=None):
+    """Walk-forward: para cada janela k = 2.. escolhe o ótimo só com as entradas anteriores ao início da janela e
+    com os percursos cortados nesse dia, e mede-o na janela. Devolve (linhas, totais)."""
+    f = []
+    for jn in range(1, len(J)):
+        a, b = J[jn]
+        corte = a + 1                                             # primeiro dia da janela de teste
+        n_tr = np.where(D.ord < corte, (D.DT < (corte - D.ord)[:, None]).sum(1), 0).astype(np.int64)
+        n_tr = np.minimum(n_tr, D.n)
+        treino, teste = n_tr > 0, (D.ord > a) & (D.ord <= b)
+        t, bm, im = procurar(D, combos, sel=treino, n_ef=n_tr, mc=mc)
+        jt = int(np.argmax(t))
+        linha = {"de": dt.date.fromordinal(a + 1).isoformat(), "ate": dt.date.fromordinal(b).isoformat(),
+                 "treino_n": int(treino.sum()), "regra": combos[jt], "treino_lucro": round(float(t[jt]), 4),
+                 "teste": medidas(D, combos[jt], teste), "teste_padrao": medidas(D, PADRAO, teste),
+                 "teste_otimo_global": medidas(D, otimo, teste)}
+        if mc:
+            jq = int(np.argmax(bm))
+            mq = mc[0][int(im[jq])]
+            linha["mc"] = {"regra": combos[jq], "mc_pos": list(mq), "teste": medidas(D, combos[jq], teste, mq)}
+        f.append(linha)
+    soma = lambda ch: {"n": sum(x[ch]["n"] for x in f), "lucro": round(sum(x[ch]["lucro"] for x in f), 4)}
+    total = {"escolhido_antes": soma("teste"), "padrao": soma("teste_padrao"), "otimo_global": soma("teste_otimo_global")}
+    if mc:
+        total["escolhido_antes_com_mc"] = {"n": sum(x["mc"]["teste"]["n"] for x in f), "lucro": round(sum(x["mc"]["teste"]["lucro"] for x in f), 4)}
+    return f, total
 
 
 def txt(P, mcr=None):
@@ -320,37 +430,69 @@ def main():
             print(f"  {x['de']} a {x['ate']}: {x['padrao']['n']:>4} {x['padrao']['lucro']:+8.3f} | {x['otimo']['n']:>4} {x['otimo']['lucro']:+8.3f}"
                   + (f" | {x['otimo_mc']['n']:>4} {x['otimo_mc']['lucro']:+8.3f}" if mc else ""))
         print("\nFora da amostra: ótimo escolhido só com o que se sabia no início de cada janela")
-        for jn in range(1, len(J)):
-            a, b = J[jn]
-            corte = a + 1                                             # primeiro dia da janela de teste
-            n_tr = np.where(D.ord < corte, (D.DT < (corte - D.ord)[:, None]).sum(1), 0).astype(np.int64)
-            n_tr = np.minimum(n_tr, D.n)
-            treino, teste = n_tr > 0, (D.ord > a) & (D.ord <= b)
-            t, bm, im = procurar(D, combos, sel=treino, n_ef=n_tr, mc=mc)
-            jt = int(np.argmax(t))
-            linha = {"de": dt.date.fromordinal(a + 1).isoformat(), "ate": dt.date.fromordinal(b).isoformat(),
-                     "treino_n": int(treino.sum()), "regra": combos[jt], "treino_lucro": round(float(t[jt]), 4),
-                     "teste": medidas(D, combos[jt], teste), "teste_padrao": medidas(D, PADRAO, teste),
-                     "teste_otimo_global": medidas(D, otimo, teste)}
-            if mc:
-                jq = int(np.argmax(bm))
-                mq = mc[0][int(im[jq])]
-                linha["mc"] = {"regra": combos[jq], "mc_pos": list(mq), "teste": medidas(D, combos[jq], teste, mq)}
-            res["fora_da_amostra"].append(linha)
-            print(f"  {linha['de']} a {linha['ate']} (treino {linha['treino_n']}): {txt(combos[jt])} -> teste {linha['teste']['n']} ops "
+        res["fora_da_amostra"], res["fora_da_amostra_total"] = fora_da_amostra(D, combos, J, otimo, mc)
+        for linha in res["fora_da_amostra"]:
+            print(f"  {linha['de']} a {linha['ate']} (treino {linha['treino_n']}): {txt(linha['regra'])} -> teste {linha['teste']['n']} ops "
                   f"{linha['teste']['lucro']:+.3f} | padrão {linha['teste_padrao']['lucro']:+.3f} | ótimo global {linha['teste_otimo_global']['lucro']:+.3f}"
                   + (f" | com market cap ({txt(linha['mc']['regra'], tuple(linha['mc']['mc_pos']))}) {linha['mc']['teste']['n']} ops {linha['mc']['teste']['lucro']:+.3f}" if mc else ""))
-        f = res["fora_da_amostra"]
-        soma = lambda ch: {"n": sum(x[ch]["n"] for x in f), "lucro": round(sum(x[ch]["lucro"] for x in f), 4)}
-        res["fora_da_amostra_total"] = {"escolhido_antes": soma("teste"), "padrao": soma("teste_padrao"), "otimo_global": soma("teste_otimo_global")}
-        if mc:
-            res["fora_da_amostra_total"]["escolhido_antes_com_mc"] = {"n": sum(x["mc"]["teste"]["n"] for x in f), "lucro": round(sum(x["mc"]["teste"]["lucro"] for x in f), 4)}
         print(f"  total das janelas 2 a {len(J)}: {res['fora_da_amostra_total']}")
 
     # 4) bootstrap por ação
     res["bootstrap"] = bootstrap(D, [PADRAO, otimo])
     print(f"\nBootstrap por ação ({res['bootstrap']['acoes']} ações): lucro por operação, IC 95%: padrão {res['bootstrap']['por_op'][0]}, "
           f"ótimo {res['bootstrap']['por_op'][1]}, diferença {res['bootstrap']['diferenca_para_a_primeira'][0]}")
+
+    # 5) grelha alargada nos extremos, com os dois limites da ordem dentro da sessão
+    comb_al = grelha(G1_AL, N1, G2, NMAX_AL, STOP_AL)
+    tal = procurar(D, comb_al)[0]
+    tot_ot = procurar(D, comb_al, otimista=True)[0]
+    oal = np.argsort(-tal, kind="stable")
+    mel = comb_al[int(oal[0])]
+    pos = [comb_al[j] for j in np.flatnonzero(tal > 0)]
+    al = {"grelha": {"g1": G1_AL, "n1": N1, "g2": G2, "nmax": NMAX_AL, "stop": STOP_AL, "combinacoes": len(comb_al)},
+          "positivas": len(pos), "positivas_stop_prazo": sorted({(P["stop"], P["nmax"]) for P in pos}),
+          "otimo": {"regra": mel, **medidas(D, mel), "lucro_limite_superior": round(float(tot_ot[oal[0]]), 4)},
+          "top": [{"regra": comb_al[int(j)], "lucro": round(float(tal[j]), 4), "lucro_limite_superior": round(float(tot_ot[j]), 4)} for j in oal[:10]],
+          "perfis": {}, "ordem_na_sessao": []}
+    print(f"\nGrelha alargada: {len(comb_al)} combinações; com lucro > 0: {len(pos)}, (stop, prazo) dessas: {al['positivas_stop_prazo']}")
+    print(f"Ótimo  : {txt(mel)}: {al['otimo']}")
+    print("Top 10 (lucro com a vez do stop | com a vez do alvo):")
+    for x in al["top"]:
+        print(f"  {x['lucro']:+9.3f} | {x['lucro_limite_superior']:+9.3f}  {txt(x['regra'])}")
+    for nome, vals in (("g1", G1_AL), ("nmax", NMAX_AL), ("stop", STOP_AL)):
+        al["perfis"][nome] = [[v, round(float(max(tal[j] for j, P in enumerate(comb_al) if P[nome] == v)), 4)] for v in vals]
+        print(f"  perfil {nome}: " + ", ".join(f"{v:g}: {x:+.2f}" for v, x in al["perfis"][nome]))
+    # por stop: o melhor lucro com cada convenção e a maior distância entre as duas numa mesma regra
+    for sv in STOP_AL[1:]:
+        js = np.array([j for j, P in enumerate(comb_al) if P["stop"] == sv])
+        al["ordem_na_sessao"].append({"stop": sv, "melhor_vez_do_stop": round(float(tal[js].max()), 4), "melhor_vez_do_alvo": round(float(tot_ot[js].max()), 4),
+                                      "maior_distancia": round(float((tot_ot[js] - tal[js]).max()), 4), "distancia_mediana": round(float(np.median(tot_ot[js] - tal[js])), 4)})
+    print("  ordem dentro da sessão, por stop (melhor com a vez do stop | melhor com a vez do alvo | maior distância numa regra | mediana):")
+    for x in al["ordem_na_sessao"]:
+        print(f"    stop {x['stop']:g}%: {x['melhor_vez_do_stop']:+.2f} | {x['melhor_vez_do_alvo']:+.2f} | {x['maior_distancia']:.2f} | {x['distancia_mediana']:.2f}")
+    if anos >= 2:
+        al["fora_da_amostra"], al["fora_da_amostra_total"] = fora_da_amostra(D, comb_al, J, mel)
+        for linha in al["fora_da_amostra"]:
+            print(f"  fora da amostra {linha['de']} a {linha['ate']}: {txt(linha['regra'])} -> {linha['teste']['n']} ops {linha['teste']['lucro']:+.3f}")
+        print(f"  fora da amostra, total: {al['fora_da_amostra_total']}")
+    al["bootstrap"] = bootstrap(D, [PADRAO, otimo, mel])
+    print(f"  bootstrap por ação, lucro por operação, IC 95%: ótimo da grelha alargada {al['bootstrap']['por_op'][2]}")
+    res["alargada"] = al
+
+    # 6) deriva depois da entrada, sem regra de saída
+    res["deriva"] = deriva(D)
+    print("\nDeriva: da abertura da entrada ao fecho da sessão h (n, média, IC 95% por ação, mediana, parte positiva)")
+    for x in res["deriva"]["fecho"]:
+        print(f"  h = {x['sessao']:>3}: {x['n']:>4}  {x['media']:+.4f}  [{x['ic95'][0]:+.4f}, {x['ic95'][1]:+.4f}]  {x['mediana']:+.4f}  {x['positivas']:.2f}")
+    print("Parte das entradas cujo máximo chega ao alvo até à sessão h:")
+    for g, v in res["deriva"]["chegam"].items():
+        print(f"  +{g}%: " + ", ".join(f"{h}: {x:.2f}" for h, x in v))
+    res["referencia"] = [referencia(D, ate=a) for a in (None, 252, 63)]
+    print("Referência: o dia da entrada contra os outros dias das mesmas ações (janelas de 5 sessões, alvo de +5%)")
+    for x in res["referencia"]:
+        print(f"  janelas {'de todo o percurso' if not x['ate'] else f"até à sessão {x['ate']}"} ({x['n']} entradas, {x['janelas']} janelas, {x['janelas_abaixo_do_piso']} fora pelo piso): "
+              f"chegam a +{x['alvo']:g}%: entrada {x['chegam_entrada']:.3f}, outros dias {x['chegam_referencia']:.3f}, diferença IC 95% {x['chegam_diferenca_ic95']}; "
+              f"retorno a {x['h']} sessões: entrada {x['retorno_entrada']:+.4f}, outros dias {x['retorno_referencia']:+.4f}, diferença IC 95% {x['retorno_diferenca_ic95']}")
     res["segundos"] = round(time.time() - t0, 1)
     if saida:
         with open(saida, "w", encoding="utf-8") as fo:

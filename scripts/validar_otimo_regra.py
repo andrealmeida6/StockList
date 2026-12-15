@@ -53,6 +53,13 @@ def main():
             i = int(np.argmax(mau))
             print("DIFERENÇA", P, D.s[i], D.data[i], "python", r[i], d[i], k[i] + 1, modo[i], "site", ref[i])
     print(f"{len(regras)} regras x {D.N} entradas: {dif} diferenças")
+    # limite superior da ordem dentro da sessão: nunca abaixo da regra do site, e só difere nas regras com stop
+    pior = 0
+    for P in regras:
+        r, ro = D.operar(P)[0], D.operar(P, otimista=True)[0]
+        pior += int((ro < r - 1e-12).sum()) + (int((ro != r).sum()) if not P["stop"] else 0)
+    print(f"convenção otimista: {pior} casos abaixo da regra do site ou diferentes sem stop")
+    dif += pior
     # posições do slider do market cap
     mcs = [o.mc_de(p) for p in range(61)]
     assert mcs[0] == 1e6 and mcs[20] == 1e8 and mcs[60] == 1e12 and mcs[5] == 3.2e6, mcs[:6]
