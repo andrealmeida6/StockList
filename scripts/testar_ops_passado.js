@@ -61,6 +61,17 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     ok(+(await p.$eval('[data-calc="mc1"]', x => x.value)) === 20, 'os cursores não se cruzam');
     await p.click('[data-a="calcRepor"]');
     ok(await tabT() === antes && await p.$eval('[data-mc-txt]', x => x.innerText) === 'todos os market caps', 'repor o market cap');
+    // anos mínimos (15/12/2026): com mais 2 anos ficam menos operações, o critério aparece no quadro e repor volta ao total
+    const anosMin = +(await p.$eval('[data-calc="anos"]', x => x.min)), anosMax = +(await p.$eval('[data-calc="anos"]', x => x.max));
+    ok(+(await p.$eval('[data-calc="anos"]', x => x.value)) === anosMin && anosMax > anosMin, 'anos mínimos de origem: ' + anosMin + ' a ' + anosMax);
+    await p.fill('[data-calc="anos"]', String(anosMin + 2));
+    const comAnos = await tabT();
+    console.log('anos mínimos ' + (anosMin + 2) + ' (de ' + anosMin + ' a ' + anosMax + '): ' + comAnos);
+    ok(+comAnos.split('|')[1] < +antes.split('|')[1] && new RegExp('pelo menos ' + (anosMin + 2) + ' anos').test(await p.$eval('.ps-regra-crit', x => x.innerText)), 'anos mínimos: ' + comAnos + ' contra ' + antes);
+    await p.fill('[data-calc="anos"]', String(anosMin - 1));
+    ok(await p.$eval('[data-calc="anos"]', x => x.classList.contains('ps-calc-err')) && await tabT() === comAnos, 'anos abaixo do mínimo dos dados tem de ser recusado');
+    await p.click('[data-a="calcRepor"]');
+    ok(await tabT() === antes && +(await p.$eval('[data-calc="anos"]', x => x.value)) === anosMin, 'repor os anos');
     ok(/^\d+,\d\d USD$/.test(tot[2]), 'valor em USD com 2 casas: ' + tot[2]);
     // barras por market cap e filtro
     const mcb = await p.$$eval('.ps-mcb-l', a => a.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
