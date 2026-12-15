@@ -607,5 +607,5 @@ button.ps-av:focus-visible{outline:2px solid var(--secondary);outline-offset:3px
 .ps-calc-c{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 .ps-calc-c input{font:inherit;font-size:14px;color:var(--text);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface,#fff);width:100%;box-sizing:border-box}
 .ps-calc-c input.ps-calc-err{border-color:#c62828;outline-color:#c62828}
-.ps-sim-mais{margin:4px 0 0}
-.ps-sim-mais summary{cursor:pointer;font-size:13px;color:var(--muted)}
+.ps-regra thead th:last-child{text-align:left}
+.ps-regra td.ps-regra-onde{text-align:left;white-space:normal;line-height:1.5}

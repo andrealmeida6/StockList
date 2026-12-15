@@ -25,7 +25,9 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     const resumo = await p.$eval('[data-passado] summary', x => x.innerText);
     ok(!(await p.$eval('[data-passado]', x => x.open)), 'fechado por omissão');
     await p.click('[data-passado] summary');
-    await p.waitForSelector('[data-corpo-passado] tr');
+    await p.waitForSelector('[data-timeline-passado] .ps-regra');
+    const nOps = async () => +((await p.$eval('[data-timeline-passado] .ps-tl-ler', x => x.innerText)).match(/(\d+) oportunidade/) || [0, 0])[1];
+    ok(!(await p.$('[data-tab="opsp"]')) && !(await p.$('.ps-sim-mais')), 'tabelas retiradas ainda na página');
     const nb = await p.$$eval('[data-timeline-passado] .ps-tlp-b', a => a.length), nf = await p.$$eval('[data-timeline] .ps-tl-b', a => a.length);
     ok(nb === nf && nb === 53, 'barras ' + nb + '/' + nf);
     // cada barra de baixo tem o mesmo número de semana ISO que a de cima
@@ -38,7 +40,7 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     // quadro curto da regra de saída (14/12/2026): uma linha, Critério | Total colocado | Lucro, em USD
     const regra = await p.$$eval('.ps-regra tr', a => a.map(tr => [...tr.children].map(td => td.innerText.trim())));
     console.log('regra: ' + regra.map(r => r.join(' | ')).join(' // ') + ' // ' + await p.$eval('.ps-regra + p', x => x.innerText));
-    ok(regra.length === 2 && regra[0].join('|').toLowerCase() === 'critério|total colocado|lucro' && / USD$/.test(regra[1][1]) && / USD/.test(regra[1][2]), 'quadro da regra');
+    ok(regra.length === 2 && regra[0].join('|').toLowerCase() === 'critério|total colocado|lucro|onde fechou' && / USD$/.test(regra[1][1]) && / USD/.test(regra[1][2]), 'quadro da regra');
     // calculadora: mudar o alvo inicial muda o quadro; repor volta ao original
     const antes = regra[1].join('|');
     await p.click('.ps-calc-d summary');
@@ -53,25 +55,24 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     const mcb = await p.$$eval('.ps-mcb-l', a => a.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
     console.log('market cap: ' + mcb.join(' // '));
     ok(mcb.length >= 1, 'barras por market cap');
-    const n0 = await p.$$eval('[data-corpo-passado] tr', a => a.length);
+    const n0 = await nOps();
     await p.selectOption('[data-f="mc"]', 'micro');
-    const n1 = await p.$$eval('[data-corpo-passado] tr', a => a.length), b1 = await p.$$eval('.ps-mcb-l', a => a.length);
+    const n1 = await nOps(), b1 = await p.$$eval('.ps-mcb-l', a => a.length);
     console.log('filtro micro: ' + n0 + ' -> ' + n1 + ' linhas, ' + b1 + ' barra(s)');
     ok(n1 <= n0 && b1 <= 1, 'filtro de market cap');
     await p.selectOption('[data-f="mc"]', '0');
-    const linhas = await p.$$eval('[data-corpo-passado] tr', a => a.map(tr => [...tr.children].map(td => td.innerText.trim()).join(' | ')));
-    if (vp.width > 400) { console.log('resumo: ' + resumo); console.log(linhas.join('\n')); }
+    if (vp.width > 400) console.log('resumo: ' + resumo);
     const bar = await p.$('[data-timeline-passado] .ps-tlp-b:not(.zero)');
     if (bar) {
       await bar.click(); await p.waitForTimeout(300);
-      console.log('semana: ' + await p.$eval('[data-timeline-passado] .ps-tl-ler', x => x.innerText) + ' → ' + (await p.$$('[data-corpo-passado] tr')).length + ' linhas');
+      console.log('semana: ' + await p.$eval('[data-timeline-passado] .ps-tl-ler', x => x.innerText) + ' → ' + await nOps() + ' oportunidades');
       await p.click('[data-timeline-passado] .ps-tl-ler button'); await p.waitForTimeout(300);
     }
     await p.locator('[data-passado]').screenshot({ path: pasta + '/ops_passado_' + vp.width + '.png' });
     // o filtro do dia aplica-se também ao passado
     await p.selectOption('[data-f="dia"]', '2'); await p.waitForTimeout(300);
-    const dias = await p.$$eval('[data-corpo-passado] td[data-l="Dia"]', a => [...new Set(a.map(x => x.innerText))]);
-    ok(dias.length <= 1 && (!dias.length || dias[0] === 'terça'), 'filtro do dia: ' + dias);
+    const nd = await nOps();
+    ok(nd <= n0, 'filtro do dia: ' + nd + ' de ' + n0);
     await p.selectOption('[data-f="dia"]', '0');
     let larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     ok(larg[0] <= larg[1], 'Oportunidades mais larga do que o ecrã: ' + larg);
