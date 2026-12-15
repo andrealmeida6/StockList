@@ -34,6 +34,7 @@ import json
 import math
 import os
 import sys
+import time
 
 import pandas as pd
 import pyarrow.parquet as pq
@@ -46,7 +47,8 @@ MIN_ANOS = int(os.environ.get("MIN_ANOS", 10))
 MIN_HISTORICO = float(os.environ.get("MIN_HISTORICO", 10))
 GANHO_ALT = float(os.environ.get("GANHO_ALT", 0.025))     # critério alargado 1: +2,5% nas mesmas SESSOES sessões
 SESSOES_ALT = int(os.environ.get("SESSOES_ALT", 30))      # critério alargado 2: +GANHO em 30 sessões
-SESSOES_CALC = int(os.environ.get("SESSOES_CALC", 60))    # sessões do percurso de cada entrada (calculadora do site)
+SESSOES_CALC = int(os.environ.get("SESSOES_CALC", 0))     # sessões do percurso de cada entrada (calculadora); 0 = até à última cotação
+YAHOO = "https://query2.finance.yahoo.com/v8/finance/chart/{}"   # só para os dividendos do --passado
 ANOS = range(2010, 2027)
 DIAS = {1: "segunda", 2: "terça", 3: "quarta", 4: "quinta", 5: "sexta"}
 
@@ -239,28 +241,79 @@ def ret_regra(s_regra, x):
     return ret(x["fecho_longo"], x["open"]) if bool(x["c_longo"]) else None
 
 
-def percursos(bruto, linhas):
-    """Percurso diário de cada entrada comprada, para a calculadora do site (pedido do André, 14/12/2026).
+def dividendos_yahoo(syms, desde):
+    """Dividendos (data ex-dividendo, valor por ação) de cada ação desde a data dada, do Yahoo (events=div).
 
-    Para a entrada na data D: as SESSOES_CALC sessões a partir de D (inclusive), com abertura, máximo, mínimo e
-    fecho de cada sessão em retorno sobre a abertura de D (4 casas). Mínimo em falta: min(abertura, fecho).
-    None para as entradas sem cotação ou por apurar."""
-    syms = {l[0] for l in linhas if l[8] is not None}
-    x = bruto[bruto["symbol"].isin(syms)].dropna(subset=["open", "high"])
+    Valores ajustados a splits, como os preços. None se o pedido falhar (o site diz que faltam)."""
+    s = requests.Session()
+    s.headers["User-Agent"] = "Mozilla/5.0"   # ver scripts/precos.py: o Yahoo só aceita este
+    p1 = int(dt.datetime.combine(desde, dt.time(), tzinfo=dt.timezone.utc).timestamp())
+    out = {}
+    for sym in sorted(syms):
+        out[sym] = None
+        for tentativa in range(4):
+            try:
+                r = s.get(YAHOO.format(sym), params={"period1": p1, "period2": int(time.time()), "interval": "1d",
+                                                     "events": "div"}, timeout=30)
+                if r.status_code == 429:
+                    time.sleep(5 * (tentativa + 1))
+                    continue
+                if r.status_code == 404:
+                    out[sym] = []
+                    break
+                r.raise_for_status()
+                res = (r.json().get("chart") or {}).get("result") or [{}]
+                ev = ((res[0] or {}).get("events") or {}).get("dividends") or {}
+                out[sym] = sorted((dt.datetime.fromtimestamp(int(v["date"]), dt.timezone.utc).date(), float(v["amount"]))
+                                  for v in ev.values() if v.get("amount"))
+                break
+            except Exception as e:  # noqa: BLE001
+                print(f"  dividendos de {sym}: {e}")
+                time.sleep(2)
+        time.sleep(0.35)
+    falhas = [k for k, v in out.items() if v is None]
+    print(f"  dividendos: {len(out)} ações, {sum(len(v) for v in out.values() if v)} pagamentos, falharam {len(falhas)} {falhas[:10]}")
+    return out
+
+
+def percursos(bruto, linhas):
+    """Percurso diário de cada entrada comprada, para a calculadora do site (pedidos do André, 14 e 15/12/2026).
+
+    Para a entrada na data D: todas as sessões de D (inclusive) até à última cotação (ou SESSOES_CALC, se > 0), com
+    abertura, máximo, mínimo e fecho de cada sessão em retorno sobre a abertura de D (4 casas). Mínimo em falta:
+    min(abertura, fecho). None se não houve cotação em D (não houve compra).
+    Acrescenta também os dividendos: lista de [k, valor / abertura de D] com k o índice (0 = D) da primeira sessão
+    na data ex-dividendo ou depois; só os com k >= 1 (quem compra na abertura do dia ex-dividendo já não o recebe).
+    None se o Yahoo falhou para essa ação."""
+    x = bruto[bruto["symbol"].isin({l[0] for l in linhas})].dropna(subset=["open", "high"])
     x = x[(x["open"] > 0) & (x["high"] > 0)].copy()
     x["data"] = pd.to_datetime(x["data"])
     x["close"] = x["close"].fillna(x["open"])
     x["low"] = x["low"].fillna(x[["open", "close"]].min(axis=1))
     por = {s: v.sort_values("data").reset_index(drop=True) for s, v in x.groupby("symbol")}
+    compradas = [l for l in linhas if l[0] in por and (por[l[0]]["data"] == pd.Timestamp(l[3])).any()]
+    div = dividendos_yahoo({l[0] for l in compradas}, min(dt.date.fromisoformat(l[3]) for l in compradas)) if compradas else {}
     for l in linhas:
-        if l[8] is None:
-            l.append(None)
+        v = por.get(l[0])
+        hit = v.index[v["data"] == pd.Timestamp(l[3])] if v is not None else []
+        if not len(hit):
+            l.extend([None, None])
             continue
-        v = por[l[0]]
-        i = int(v.index[v["data"] == pd.Timestamp(l[3])][0])
-        w = v.iloc[i:i + SESSOES_CALC]
+        i = int(hit[0])
+        w = v.iloc[i:i + SESSOES_CALC] if SESSOES_CALC > 0 else v.iloc[i:]
         o0 = float(w["open"].iloc[0])
         l.append([[round(float(z) / o0 - 1, 4) for z in w[c]] for c in ("open", "high", "low", "close")])
+        dv = div.get(l[0])
+        if dv is None:
+            l.append(None)
+            continue
+        datas = w["data"].dt.date.tolist()
+        lst = []
+        for d_ex, valor in dv:
+            k = next((n for n, d in enumerate(datas) if d >= d_ex), None)
+            if k is not None and k >= 1:
+                lst.append([k, round(valor / o0, 6)])
+        l.append(lst)
 
 
 def caps_entrada(bruto, linhas, nomes):
@@ -349,12 +402,13 @@ def passado(caminho, df, span, bruto=None):
              for s in sorted({l[0] for l in linhas})}
     dados = {"gerado": dt.date.today().isoformat(), "dados_ate": fim.isoformat(), "desde": ini.isoformat(), "ate": ate.isoformat(),
              "criterios": {"ganho": GANHO, "sessoes": SESSOES, "min_anos": MIN_ANOS, "min_historico": MIN_HISTORICO,
-                           "ganho_alt": GANHO_ALT, "sessoes_alt": SESSOES_ALT, "sessoes_calc": SESSOES_CALC},
+                           "ganho_alt": GANHO_ALT, "sessoes_alt": SESSOES_ALT,
+                           "sessoes_calc": max([len(l[21][0]) for l in linhas if len(l) > 21 and l[21]] or [SESSOES_ALT])},
              "colunas": ["s", "semana", "dia", "data_entrada", "anos_antes", "resultado", "ganho_max", "sessao_5pct",
                          "entrada", "saida", "data_saida", "gmin_antes", "gmed_antes",
                          "resultado_ganho_alt", "sessao_ganho_alt", "resultado_sessoes_alt", "sessao_sessoes_alt",
                          "ret_fecho_sessoes", "ret_fecho_sessoes_alt", "sessao_regra", "ret_regra"]
-                        + (["percurso", "mc_entrada"] if bruto is not None else []),
+                        + (["percurso", "dividendos", "mc_entrada"] if bruto is not None else []),
              "resultado": {"1": "chegou a +GANHO", "0": "não chegou", "-1": "sem cotação nesse dia (falha)",
                            "null": "ainda por apurar"},
              "acoes": acoes, "entradas": linhas}

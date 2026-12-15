@@ -37,20 +37,21 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
       return c.filter((v, i) => v !== q[i]).length + ' diferentes: ' + c.slice(0, 3) + ' | ' + q.slice(0, 3);
     });
     console.log('alinhamento: ' + alinh); ok(/^0 diferentes/.test(alinh), 'alinhamento das semanas');
-    // quadro curto da regra de saída (14/12/2026): uma linha, Critério | Total colocado | Lucro, em USD
+    // quadro da regra de saída (15/12/2026): uma linha por critério e o total
     const regra = await p.$$eval('.ps-regra tr', a => a.map(tr => [...tr.children].map(td => td.innerText.trim())));
     console.log('regra: ' + regra.map(r => r.join(' | ')).join(' // ') + ' // ' + await p.$eval('.ps-regra + p', x => x.innerText));
-    ok(regra.length === 2 && regra[0].join('|').toLowerCase() === 'critério|total colocado|lucro|onde fechou' && / USD$/.test(regra[1][1]) && / USD/.test(regra[1][2]), 'quadro da regra');
+    const tot = regra[regra.length - 1], soma = regra.slice(1, -1).reduce((a, r) => a + +r[1], 0);
+    ok(regra.length >= 3 && regra[0].join('|').toLowerCase() === 'critério|operações|total colocado|lucro|dos quais dividendos' && tot[0] === 'Total' && +tot[1] === soma && / USD$/.test(tot[2]), 'quadro da regra');
     // calculadora: mudar o alvo inicial muda o quadro; repor volta ao original
-    const antes = regra[1].join('|');
+    const antes = tot.join('|'), tabT = () => p.$eval('.ps-regra tbody tr:last-child', tr => [...tr.children].map(td => td.innerText.trim()).join('|'));
     await p.click('.ps-calc-d summary');
     await p.fill('[data-calc="g1"]', '3');
-    const depois = await p.$eval('.ps-regra tbody tr', tr => [...tr.children].map(td => td.innerText.trim()).join('|'));
+    const depois = await tabT();
     console.log('calculadora g1=3: ' + depois);
-    ok(depois !== antes && /\+3%/.test(depois), 'calculadora não recalculou');
+    ok(depois !== antes && /\+3%/.test(await p.$eval('.ps-regra', x => x.innerText)), 'calculadora não recalculou');
     await p.click('[data-a="calcRepor"]');
-    ok(await p.$eval('.ps-regra tbody tr', tr => [...tr.children].map(td => td.innerText.trim()).join('|')) === antes, 'repor');
-    ok(/^1,00 USD$/.test(regra[1][1].replace(/^\d+,\d+ USD$/, '1,00 USD')), 'valor em USD com 2 casas: ' + regra[1][1]);
+    ok(await tabT() === antes, 'repor');
+    ok(/^\d+,\d\d USD$/.test(tot[2]), 'valor em USD com 2 casas: ' + tot[2]);
     // barras por market cap e filtro
     const mcb = await p.$$eval('.ps-mcb-l', a => a.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
     console.log('market cap: ' + mcb.join(' // '));

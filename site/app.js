@@ -242,7 +242,7 @@
     var q = U.q.trim().toLowerCase(), chaves = {};
     semanasPassado().forEach(function (w) { if (w.s) chaves[w.chave] = true; });
     return PS.entradas.map(function (l) { return { s: l[0], w: l[1], d: l[2], dt: deStr(l[3]), anos: l[4], r: l[5], g: l[6], ses: l[7], ent: l[8], sai: l[9], dsai: l[10], gmin: l[11], gmed: l[12],
-                                   ra: l[13], sa: l[14], rl: l[15], sl: l[16], f5: l[17], f30: l[18], sr: l[19], rr: l[20], pc: l[21], mc: l[22] != null ? l[22] : (PS.acoes[l[0]] || {}).mc }; })
+                                   ra: l[13], sa: l[14], rl: l[15], sl: l[16], f5: l[17], f30: l[18], sr: l[19], rr: l[20], pc: l[21], dv: l[22], mc: l[23] != null ? l[23] : (PS.acoes[l[0]] || {}).mc }; })
       .filter(function (x) {
         var a = PS.acoes[x.s] || {};
         return chaves[isoSemana(x.dt).ano + '-' + x.w] && (U.dia === '0' || +U.dia === x.d) && mcOk(x.mc) &&
@@ -274,50 +274,63 @@
         return '<span class="ps-hb-s ' + x[0] + '" style="flex:' + x[1] + ' 1 0" title="' + e(x[2] + ': ' + x[1] + ' (' + pp(f) + ')') + '">' + txt + '</span>';
       }).join('') + '</div>';
   };
-  /* regra de saída do André (14/12/2026): 1 USD em cada oportunidade (unidade), compra na abertura do dia da entrada;
-     vende logo que o máximo chegue a +5% nas primeiras 5 sessões; a partir da 6.ª sessão, logo que chegue a +2,5%;
-     se não chegar até à 30.ª sessão, vende no fecho dessa sessão. Sem custos.
-     Calculadora (14/12/2026): os mesmos passos com outros parâmetros, sobre o percurso diário de cada entrada
-     (scripts/semanas_5pct.py: abertura, máximo, mínimo e fecho de até 60 sessões, em retorno sobre a abertura da
-     entrada). Com stop: se o mínimo da sessão chegar ao stop, vende no stop (ou na abertura, se abrir abaixo); se na
-     mesma sessão chegar ao stop e ao alvo, conta o stop (conservador). No alvo vende sempre ao preço do alvo.
-     Não contam as entradas sem cotação (não houve compra) nem as ainda em aberto. */
-  var CALC0 = { v: 1, g1: 5, n1: 5, g2: 2.5, nmax: 30, stop: 0, custo: 0 }, CALC = {}, CALC_SEL = [];
+  /* regra de saída do André (14/12/2026; 15/12/2026: sem venda forçada): 1 USD em cada oportunidade, compra na
+     abertura do dia da entrada; vende logo que o máximo chegue a +5% nas primeiras 5 sessões; a partir da 6.ª sessão,
+     logo que chegue a +2,5%, demore o que demorar. As que ainda não chegaram ficam avaliadas ao último fecho dos dados.
+     Em todas somam-se os dividendos com data ex-dividendo depois do dia da compra e até ao dia da venda (inclusive:
+     quem vende nesse dia tinha a ação no fecho da véspera). Sem custos.
+     Calculadora: os mesmos passos com outros parâmetros, sobre o percurso diário de cada entrada (scripts/semanas_5pct.py:
+     abertura, máximo, mínimo e fecho de cada sessão até à última cotação, em retorno sobre a abertura da entrada, e os
+     dividendos do Yahoo em fração da abertura da entrada). Com "sessões máximas" > 0, se não chegar ao alvo vende no
+     fecho dessa sessão. Com stop: se o mínimo da sessão chegar ao stop, vende no stop (ou na abertura, se abrir abaixo);
+     se na mesma sessão chegar ao stop e ao alvo, conta o stop (conservador). No alvo vende sempre ao preço do alvo.
+     Não entram as entradas sem cotação (não houve compra). */
+  var CALC0 = { v: 1, g1: 5, n1: 5, g2: 2.5, nmax: 0, stop: 0, custo: 0 }, CALC = {}, CALC_SEL = [];
   Object.keys(CALC0).forEach(function (k) { CALC[k] = CALC0[k]; });
   var CALC_MAX = function () { return (PS && PS.criterios.sessoes_calc) || 30; };
-  /* resultado de uma entrada com os parâmetros P: { r: retorno, s: sessão da venda, m: 'g1' | 'g2' | 'stop' | 'fim' }, ou null se em aberto */
+  /* resultado de uma entrada com os parâmetros P: { r: retorno total, d: dos quais dividendos, s: sessão da venda (ou
+     da avaliação), m: 'g1' | 'g2' | 'stop' | 'fim' | 'aberta' }, ou null se não houve compra */
   var operar = function (x, P) {
-    var pc = x.pc, n = pc ? pc[1].length : 0, g1 = P.g1 / 100, g2 = P.g2 / 100, sl = P.stop > 0 ? -P.stop / 100 : null, c = P.custo / 100;
-    if (!pc) {   // dados antigos sem percurso: só a regra por defeito
-      if (x.rr == null) return null;
-      return { r: x.rr - c, s: x.sr, m: x.sr == null ? 'fim' : x.sr <= P.n1 ? 'g1' : 'g2' };
-    }
-    for (var k = 0; k < Math.min(P.nmax, n); k++) {
-      if (sl != null && pc[2][k] <= sl) return { r: Math.min(sl, pc[0][k]) - c, s: k + 1, m: 'stop' };
+    var pc = x.pc;
+    if (!pc) return null;
+    var n = pc[1].length, g1 = P.g1 / 100, g2 = P.g2 / 100, sl = P.stop > 0 ? -P.stop / 100 : null, c = P.custo / 100;
+    var lim = P.nmax > 0 ? Math.min(P.nmax, n) : n, res = null;
+    for (var k = 0; k < lim && !res; k++) {
       var t = k < P.n1 ? g1 : g2;
-      if (pc[1][k] >= t) return { r: t - c, s: k + 1, m: k < P.n1 ? 'g1' : 'g2' };
+      if (sl != null && pc[2][k] <= sl) res = { p: Math.min(sl, pc[0][k]), s: k + 1, m: 'stop' };
+      else if (pc[1][k] >= t) res = { p: t, s: k + 1, m: k < P.n1 ? 'g1' : 'g2' };
     }
-    return n >= P.nmax ? { r: pc[3][P.nmax - 1] - c, s: P.nmax, m: 'fim' } : null;
+    if (!res) res = P.nmax > 0 && n >= P.nmax ? { p: pc[3][P.nmax - 1], s: P.nmax, m: 'fim' } : { p: pc[3][n - 1], s: n, m: 'aberta' };
+    var d = 0;
+    (x.dv || []).forEach(function (q) { if (q[0] >= 1 && q[0] <= res.s - 1) d += q[1]; });
+    return { r: res.p + d - c, d: d, s: res.s, m: res.m };
   };
   var pct = function (v) { return String(Math.round(v * 100) / 100).replace('.', ','); };
   var usd2 = function (v, sinal) { var a = Math.abs(v), t = a >= 1000 ? num(Math.round(a)) : a.toFixed(2).replace('.', ','); return (sinal ? (v < 0 ? '−' : v > 0 ? '+' : '') : '') + t + ' USD'; };
+  var pOp = function (soma, n) { return (soma >= 0 ? '+' : '−') + Math.abs(soma / n * 100).toFixed(1).replace('.', ',') + '%'; };
   var tabelaRegra = function (l) {
-    var P = CALC, comp = l.filter(function (x) { return x.r === 1 || x.r === 0; }), soma = 0, ab = 0, q = { g1: 0, g2: 0, stop: 0, fim: 0 }, nf = 0;
-    comp.forEach(function (x) { var o = operar(x, P); if (!o) { ab++; return; } nf++; soma += o.r; q[o.m]++; });
-    var crit = 'Vende a +' + pct(P.g1) + '% até à ' + P.n1 + '.ª sessão' + (P.n1 < P.nmax ? '; a +' + pct(P.g2) + '% a partir da ' + (P.n1 + 1) + '.ª' : '') +
-      (P.stop > 0 ? '; stop a −' + pct(P.stop) + '%' : '') + '; no fecho da ' + P.nmax + '.ª se não chegar' + (P.custo > 0 ? '; custos ' + pct(P.custo) + '%' : '');
-    var lucro = soma * P.v, cl = lucro > 0 ? 'ps-pos' : lucro < 0 ? 'ps-neg' : '';
-    var partes = [q.g1 + ' a +' + pct(P.g1) + '%'];
-    if (P.n1 < P.nmax) partes.push(q.g2 + ' a +' + pct(P.g2) + '%');
-    if (P.stop > 0) partes.push(q.stop + ' no stop');
-    partes.push(q.fim + ' no fecho da ' + P.nmax + '.ª sessão');
-    var corpo = nf
-      ? '<tr><th scope="row">' + crit + '</th><td>' + usd2(nf * P.v) + '</td><td class="' + cl + '"><b>' + usd2(lucro, true) + '</b> (' + (soma >= 0 ? '+' : '−') + Math.abs(soma / nf * 100).toFixed(1).replace('.', ',') + '%)</td><td class="ps-regra-onde">' + partes.join('<br>') + '</td></tr>'
-      : '<tr><th scope="row">' + crit + '</th><td colspan="3" class="ps-mut">sem operações fechadas</td></tr>';
-    return '<table class="ps-sim ps-regra"><caption>Visão macro: ' + usd2(P.v) + ' em cada oportunidade</caption>' +
-      '<thead><tr><th scope="col">Critério</th><th scope="col">Total colocado</th><th scope="col">Lucro</th><th scope="col">Onde fechou</th></tr></thead><tbody>' + corpo + '</tbody></table>' +
-      '<p class="ps-small ps-mut">' + nOps(nf) + ' fechadas' + (ab ? '; ' + ab + ' em aberto (não contam)' : '') +
-      '. Compra na abertura do dia da entrada; no alvo vende ao preço do alvo.' + (P.custo > 0 ? '' : ' Sem custos.') + '</p>';
+    var P = CALC, q = {}, tot = { n: 0, r: 0, d: 0 }, semDiv = 0, ultima = PS && PS.dados_ate ? fmt(deStr(PS.dados_ate)) : 'último fecho';
+    l.forEach(function (x) {
+      var o = operar(x, P); if (!o) return;
+      var g = q[o.m] = q[o.m] || { n: 0, r: 0, d: 0 }; g.n++; g.r += o.r; g.d += o.d;
+      tot.n++; tot.r += o.r; tot.d += o.d; if (x.dv == null) semDiv++;
+    });
+    var linhas = [['g1', 'Fechou a +' + pct(P.g1) + '% até à ' + P.n1 + '.ª sessão'], ['g2', 'Fechou a +' + pct(P.g2) + '% a partir da ' + (P.n1 + 1) + '.ª sessão'],
+                  ['stop', 'Fechou no stop (−' + pct(P.stop) + '%)'], ['fim', 'Vendida no fecho da ' + P.nmax + '.ª sessão'],
+                  ['aberta', 'Ainda não chegou: avaliada ao fecho de ' + ultima]];
+    var lin = function (rot, g, forte) {
+      var lucro = g.r * P.v, cl = lucro > 0 ? 'ps-pos' : lucro < 0 ? 'ps-neg' : '', b = forte ? ['<b>', '</b>'] : ['', ''];
+      return '<tr' + (forte ? ' class="ps-regra-tot"' : '') + '><th scope="row">' + rot + '</th><td>' + g.n + '</td><td>' + usd2(g.n * P.v) + '</td>' +
+        '<td class="' + cl + '">' + b[0] + usd2(lucro, true) + b[1] + (g.n ? ' <span class="ps-mut">(' + pOp(g.r, g.n) + ')</span>' : '') + '</td><td>' + (g.d ? usd2(g.d * P.v, true) : '—') + '</td></tr>';
+    };
+    var corpo = linhas.filter(function (x) { return q[x[0]]; }).map(function (x) { return lin(x[1], q[x[0]]); }).join('') +
+      (tot.n ? lin('Total', tot, true) : '<tr><th scope="row">Total</th><td colspan="4" class="ps-mut">sem operações</td></tr>');
+    var crit = 'Vende a +' + pct(P.g1) + '% até à ' + P.n1 + '.ª sessão e a +' + pct(P.g2) + '% depois' + (P.stop > 0 ? '; stop a −' + pct(P.stop) + '%' : '') +
+      (P.nmax > 0 ? '; vende no fecho da ' + P.nmax + '.ª sessão se não chegar' : '; sem prazo') + (P.custo > 0 ? '; custos ' + pct(P.custo) + '%' : '');
+    return '<table class="ps-sim ps-regra"><caption>Visão macro: ' + usd2(P.v) + ' em cada oportunidade · ' + crit + '</caption>' +
+      '<thead><tr><th scope="col">Critério</th><th scope="col">Operações</th><th scope="col">Total colocado</th><th scope="col">Lucro</th><th scope="col">Dos quais dividendos</th></tr></thead><tbody>' + corpo + '</tbody></table>' +
+      '<p class="ps-small ps-mut">Compra na abertura do dia da entrada; no alvo vende ao preço do alvo. Dividendos do Yahoo com data ex-dividendo entre a compra e a venda.' +
+      (semDiv ? ' Faltam os dividendos de ' + semDiv + ' operaç' + (semDiv === 1 ? 'ão' : 'ões') + ' (o Yahoo não respondeu).' : '') + (P.custo > 0 ? '' : ' Sem custos.') + '</p>';
   };
   /* uma barra empilhada por escalão de market cap (da seleção), com o resultado da calculadora em cada escalão */
   var barrasMc = function (l) {
@@ -327,8 +340,8 @@
     return '<div class="ps-mcb"><div class="ps-mcb-cab"><b>Por market cap</b><span class="ps-small ps-mut"> · estimado no dia da entrada; à direita, o lucro com os critérios da calculadora</span></div>' +
       bins.map(function (b) {
         var g = gr[b[0]], soma = 0, nf = 0;
-        g.forEach(function (x) { if (x.r !== 1 && x.r !== 0) return; var o = operar(x, CALC); if (o) { nf++; soma += o.r; } });
-        var res = nf ? '<span class="' + (soma > 0 ? 'ps-pos' : soma < 0 ? 'ps-neg' : '') + '">' + usd2(soma * CALC.v, true) + '</span> <span class="ps-mut">em ' + nf + ' · ' + (soma >= 0 ? '+' : '−') + Math.abs(soma / nf * 100).toFixed(1).replace('.', ',') + '%</span>' : '<span class="ps-mut">sem operações fechadas</span>';
+        g.forEach(function (x) { var o = operar(x, CALC); if (o) { nf++; soma += o.r; } });
+        var res = nf ? '<span class="' + (soma > 0 ? 'ps-pos' : soma < 0 ? 'ps-neg' : '') + '">' + usd2(soma * CALC.v, true) + '</span> <span class="ps-mut">em ' + nf + ' · ' + pOp(soma, nf) + '</span>' : '<span class="ps-mut">sem compras</span>';
         return '<div class="ps-mcb-l"><span class="ps-mcb-r">' + b[1] + ' <span class="ps-mut">(' + g.length + ')</span></span>' + barraRes(contaRes(g)) + '<span class="ps-mcb-v" data-mcb="' + b[0] + '">' + res + '</span></div>';
       }).join('') + '</div>';
   };
@@ -344,7 +357,7 @@
       calcCampo('g1', 'Alvo inicial (%)', 0.1, 0.1, 100, 'Vende logo que o máximo da sessão chegue a este ganho') +
       calcCampo('n1', 'Alvo inicial até à sessão', 1, 0, mx, 'Número de sessões com o alvo inicial (0 = só o alvo depois)') +
       calcCampo('g2', 'Alvo depois (%)', 0.1, 0.1, 100, 'Alvo a partir da sessão seguinte') +
-      calcCampo('nmax', 'Sessões máximas', 1, 1, mx, 'Se não chegar ao alvo, vende no fecho desta sessão (até ' + mx + ')') +
+      calcCampo('nmax', 'Sessões máximas (0 = sem prazo)', 1, 0, mx, 'Se não chegar ao alvo, vende no fecho desta sessão; 0 = fica até chegar (as que ainda não chegaram ficam avaliadas ao último fecho)') +
       calcCampo('stop', 'Stop (%; 0 = sem stop)', 0.5, 0, 100, 'Vende se o mínimo da sessão cair esta percentagem abaixo da entrada') +
       calcCampo('custo', 'Custos por operação (%)', 0.05, 0, 10, 'Custos de compra e venda somados, em % do valor') +
       '</div><p class="ps-small"><button type="button" data-a="calcRepor">Repor os valores de origem</button></p></details>' +
@@ -358,7 +371,7 @@
   var calcLer = function (k, v) {
     var x = parseFloat(String(v).replace(',', '.')), mx = CALC_MAX();
     if (!isFinite(x)) return false;
-    if (k === 'n1' || k === 'nmax') { x = Math.round(x); if (x < (k === 'n1' ? 0 : 1) || x > mx) return false; }
+    if (k === 'n1' || k === 'nmax') { x = Math.round(x); if (x < 0 || x > mx) return false; }
     else if (k === 'v' ? x <= 0 : x < 0 || (k !== 'stop' && k !== 'custo' && x <= 0) || x > 100) return false;
     CALC[k] = x;
     return true;
