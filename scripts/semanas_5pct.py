@@ -19,7 +19,7 @@ o +5% foi atingido. Os preços são os do Yahoo, ajustados a desdobramentos (spl
 Lê os Parquet anuais do bucket `stocklist` (anos/AAAA.parquet). Só lê: não escreve no Supabase.
 
 Uso: python scripts/semanas_5pct.py [pasta_com_parquets] [saida.csv] [--json site/dados/oportunidades.json]
-                                     [--passado site/dados/oportunidades_passado.json]
+                                     [--passado site/dados/oportunidades_passado.json] [--estudo estudo_5anos.npz]
 Sem pasta (ou com "-"), descarrega os anos do Storage público para a memória.
 Com --json, grava também os dados do site (index.html): oportunidades, resultado de cada ano e nomes do AllSTK.xlsx.
 Com --passado, grava as oportunidades que existiam no último ano e o que aconteceu (ver passado()), e também se
@@ -27,6 +27,9 @@ teriam passado com critérios mais largos: +GANHO_ALT (2,5%) nas mesmas SESSOES 
 sessões (pedido do André, 13/12/2026), e o retorno da regra de saída +GANHO até à sessão SESSOES e +GANHO_ALT
 depois, até SESSOES_ALT sessões (pedido do André, 14/12/2026). Grava também o percurso diário de cada entrada
 (abertura, máximo, mínimo e fecho de SESSOES_CALC sessões sobre a abertura da entrada) para a calculadora do site.
+Com --estudo, grava as oportunidades dos últimos ANOS_ESTUDO anos tal como existiam em cada dia, com o percurso
+diário, os dividendos e o market cap estimado de cada entrada comprada, num .npz para scripts/otimo_regra.py
+(procura dos critérios de saída ótimos, pedido do André, 15/12/2026). Ver estudo().
 """
 import datetime as dt
 import io
@@ -36,6 +39,7 @@ import os
 import sys
 import time
 
+import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 import requests
@@ -225,6 +229,7 @@ def gravar_json(caminho, sel, df, span, resumo):
 
 
 DIAS_PASSADO = int(os.environ.get("DIAS_PASSADO", 400))
+ANOS_ESTUDO = int(os.environ.get("ANOS_ESTUDO", 5))      # janela do --estudo, em anos até à última cotação
 
 
 def ret(fecho, abertura):
@@ -284,7 +289,9 @@ def percursos(bruto, linhas):
     min(abertura, fecho). None se não houve cotação em D (não houve compra).
     Acrescenta também os dividendos: lista de [k, valor / abertura de D] com k o índice (0 = D) da primeira sessão
     na data ex-dividendo ou depois; só os com k >= 1 (quem compra na abertura do dia ex-dividendo já não o recebe).
-    None se o Yahoo falhou para essa ação."""
+    None se o Yahoo falhou para essa ação.
+    Devolve, para cada linha, as datas das sessões do percurso (None se não houve compra)."""
+    datas_out = []
     x = bruto[bruto["symbol"].isin({l[0] for l in linhas})].dropna(subset=["open", "high"])
     x = x[(x["open"] > 0) & (x["high"] > 0)].copy()
     x["data"] = pd.to_datetime(x["data"])
@@ -298,22 +305,25 @@ def percursos(bruto, linhas):
         hit = v.index[v["data"] == pd.Timestamp(l[3])] if v is not None else []
         if not len(hit):
             l.extend([None, None])
+            datas_out.append(None)
             continue
         i = int(hit[0])
         w = v.iloc[i:i + SESSOES_CALC] if SESSOES_CALC > 0 else v.iloc[i:]
         o0 = float(w["open"].iloc[0])
         l.append([[round(float(z) / o0 - 1, 4) for z in w[c]] for c in ("open", "high", "low", "close")])
+        datas = w["data"].dt.date.tolist()
+        datas_out.append(datas)
         dv = div.get(l[0])
         if dv is None:
             l.append(None)
             continue
-        datas = w["data"].dt.date.tolist()
         lst = []
         for d_ex, valor in dv:
             k = next((n for n, d in enumerate(datas) if d >= d_ex), None)
             if k is not None and k >= 1:
                 lst.append([k, round(valor / o0, 6)])
         l.append(lst)
+    return datas_out
 
 
 def caps_entrada(bruto, linhas, nomes):
@@ -332,21 +342,8 @@ def caps_entrada(bruto, linhas, nomes):
         l.append(int(round(mc * float(l[8]) / float(u))) if mc and l[8] is not None and u else None)
 
 
-def passado(caminho, df, span, bruto=None):
-    """Oportunidades de cada dia do último ano tal como existiam nesse dia, e o que aconteceu.
-
-    Para uma entrada na data D (ano ISO Y, semana w, dia d), a combinação (ação, w, d) é uma oportunidade
-    "em D" se, só com os anos ISO anteriores a Y (tudo o que já se sabia em D), cumpria as regras de hoje:
-    acerto em todos os anos em que esse dia caiu entre a primeira cotação e D, pelo menos MIN_ANOS anos e
-    MIN_HISTORICO anos de histórico da primeira cotação até D. Não se usa nada do ano Y: é a lista que um
-    investidor teria nesse dia, sem ver o resultado.
-
-    Resultado no ano Y: 1 se o máximo das SESSOES sessões chegou a +GANHO, 0 se não chegou, -1 se não houve
-    cotação nesse dia antes da última entrada completa (falha, como nas regras), None se ainda faltam sessões.
-    Entram as datas D dos últimos DIAS_PASSADO dias até à última cotação e as das 3 semanas seguintes (por apurar).
-    """
-    fim = span["max"].max().date()
-    ini, ate = fim - dt.timedelta(days=DIAS_PASSADO), fim + dt.timedelta(days=21)   # depois da última cotação: por apurar
+def entradas_passado(df, span, ini, ate):
+    """Entradas com data entre ini e ate que eram oportunidades nesse dia (ver passado()), ordenadas por data e ação."""
     anos_alvo = sorted({(ini + dt.timedelta(days=k)).isocalendar()[0] for k in range((ate - ini).days + 1)})
     linhas = []
     idx = df.set_index(["symbol", "ano", "semana", "dia"]).sort_index()
@@ -393,6 +390,25 @@ def passado(caminho, df, span, bruto=None):
                                round(float(row.gmin), 4), round(float(row.gmed), 4),
                                -1 if apurado else None, None, -1 if apurado else None, None, None, None, None, None])
     linhas.sort(key=lambda l: (l[3], l[0]))
+    return linhas
+
+
+def passado(caminho, df, span, bruto=None):
+    """Oportunidades de cada dia do último ano tal como existiam nesse dia, e o que aconteceu.
+
+    Para uma entrada na data D (ano ISO Y, semana w, dia d), a combinação (ação, w, d) é uma oportunidade
+    "em D" se, só com os anos ISO anteriores a Y (tudo o que já se sabia em D), cumpria as regras de hoje:
+    acerto em todos os anos em que esse dia caiu entre a primeira cotação e D, pelo menos MIN_ANOS anos e
+    MIN_HISTORICO anos de histórico da primeira cotação até D. Não se usa nada do ano Y: é a lista que um
+    investidor teria nesse dia, sem ver o resultado.
+
+    Resultado no ano Y: 1 se o máximo das SESSOES sessões chegou a +GANHO, 0 se não chegou, -1 se não houve
+    cotação nesse dia antes da última entrada completa (falha, como nas regras), None se ainda faltam sessões.
+    Entram as datas D dos últimos DIAS_PASSADO dias até à última cotação e as das 3 semanas seguintes (por apurar).
+    """
+    fim = span["max"].max().date()
+    ini, ate = fim - dt.timedelta(days=DIAS_PASSADO), fim + dt.timedelta(days=21)   # depois da última cotação: por apurar
+    linhas = entradas_passado(df, span, ini, ate)
     nomes = nomes_allstk()
     if bruto is not None:
         percursos(bruto, linhas)
@@ -428,9 +444,68 @@ def passado(caminho, df, span, bruto=None):
           f"{len(rr) - len(feitas)} em aberto, soma dos retornos {sum(feitas):+.4f}")
 
 
+def estudo(caminho, df, span, bruto):
+    """Dados do estudo dos critérios de saída: as oportunidades dos últimos ANOS_ESTUDO anos e o que lhes aconteceu.
+
+    As mesmas regras de passado() (a lista de cada dia só usa os anos ISO anteriores), para as datas de entrada dos
+    últimos ANOS_ESTUDO anos até à última cotação. Só ficam as entradas compradas (houve cotação no dia). Para cada
+    uma: percurso diário até à última cotação (abertura, máximo, mínimo e fecho em retorno sobre a abertura da
+    entrada, 4 casas, como no site, guardados em décimas de milésima: inteiros), dias de calendário de cada sessão
+    desde a entrada, dividendos e market cap estimado na entrada. Grava um .npz (numpy) para scripts/otimo_regra.py."""
+    fim = span["max"].max().date()
+    try:
+        ini = fim.replace(year=fim.year - ANOS_ESTUDO) + dt.timedelta(days=1)
+    except ValueError:   # 29 de fevereiro
+        ini = fim.replace(year=fim.year - ANOS_ESTUDO, day=28) + dt.timedelta(days=1)
+    linhas = entradas_passado(df, span, ini, fim)
+    datas = percursos(bruto, linhas)
+    nomes = nomes_allstk()
+    caps_entrada(bruto, linhas, nomes)
+    mc_hoje = lambda sym: (nomes.get(sym) or (None, None, None))[2]   # sem estimativa na entrada: o de hoje, como no site
+    comp = [(l, d) for l, d in zip(linhas, datas) if l[21]]
+    N, L = len(comp), max([len(l[21][0]) for l, _ in comp] or [1])
+    P = np.full((4, N, L), np.nan, dtype=np.float32)          # décimas de milésima: inteiros exatos em float32
+    DT = np.full((N, L), 65535, dtype=np.uint16)
+    dvi, dvk, dvv, sem_div = [], [], [], 0
+    for i, (l, d) in enumerate(comp):
+        n = len(d)
+        for c in range(4):
+            P[c, i, :n] = np.rint(np.asarray(l[21][c], dtype=np.float64) * 1e4)
+        d0 = dt.date.fromisoformat(l[3])
+        DT[i, :n] = [min((x - d0).days, 65534) for x in d]
+        if l[22] is None:
+            sem_div += 1
+        for k, v in (l[22] or []):
+            dvi.append(i), dvk.append(k), dvv.append(v)
+    res = [l[5] for l in linhas]
+    meta = {"gerado": dt.date.today().isoformat(), "dados_ate": fim.isoformat(), "desde": ini.isoformat(), "anos": ANOS_ESTUDO,
+            "criterios": {"ganho": GANHO, "sessoes": SESSOES, "min_anos": MIN_ANOS, "min_historico": MIN_HISTORICO},
+            "entradas": len(linhas), "compradas": N, "sem_cotacao": res.count(-1), "acoes": len({l[0] for l, _ in comp}),
+            "sem_dividendos": sem_div, "unidade_percurso": 1e-4}
+    os.makedirs(os.path.dirname(os.path.abspath(caminho)), exist_ok=True)
+    np.savez_compressed(
+        caminho, meta=json.dumps(meta, ensure_ascii=False),
+        s=np.array([l[0] for l, _ in comp]), data=np.array([l[3] for l, _ in comp]),
+        semana=np.array([l[1] for l, _ in comp], dtype=np.int16), dia=np.array([l[2] for l, _ in comp], dtype=np.int8),
+        anos=np.array([l[4] for l, _ in comp], dtype=np.int16),
+        r=np.array([-9 if l[5] is None else l[5] for l, _ in comp], dtype=np.int8),
+        ent=np.array([np.nan if l[8] is None else l[8] for l, _ in comp], dtype=np.float64),
+        mc=np.array([l[23] if l[23] is not None else (mc_hoje(l[0]) or np.nan) for l, _ in comp], dtype=np.float64),
+        n=np.array([len(d) for _, d in comp], dtype=np.int32),
+        O=P[0], H=P[1], L=P[2], C=P[3], DT=DT,
+        dvi=np.array(dvi, dtype=np.int32), dvk=np.array(dvk, dtype=np.int32), dvv=np.array(dvv, dtype=np.float64))
+    por_ano = {}
+    for l, _ in comp:
+        por_ano[l[3][:4]] = por_ano.get(l[3][:4], 0) + 1
+    print(f"Gravado {caminho} ({os.path.getsize(caminho) / 1e6:.1f} MB): {len(linhas)} entradas de {ini} a {fim}, "
+          f"{N} compradas de {meta['acoes']} ações (sem cotação {meta['sem_cotacao']}); percurso até {L} sessões; "
+          f"{len(dvi)} dividendos, {sem_div} entradas sem dividendos (Yahoo falhou)")
+    print("  compradas por ano civil da entrada: " + ", ".join(f"{a}: {n}" for a, n in sorted(por_ano.items())))
+
+
 def main():
     args = sys.argv[1:]
-    saida_json = saida_passado = None
+    saida_json = saida_passado = saida_estudo = None
     if "--json" in args:
         i = args.index("--json")
         saida_json = args[i + 1]
@@ -438,6 +513,10 @@ def main():
     if "--passado" in args:
         i = args.index("--passado")
         saida_passado = args[i + 1]
+        del args[i:i + 2]
+    if "--estudo" in args:
+        i = args.index("--estudo")
+        saida_estudo = args[i + 1]
         del args[i:i + 2]
     pasta = args[0] if args and args[0] != "-" else None
     saida = args[1] if len(args) > 1 else "semanas_5pct.csv"
@@ -447,6 +526,8 @@ def main():
     r, det, span = analisar(df)
     if saida_passado:
         passado(saida_passado, det, span, df)
+    if saida_estudo:
+        estudo(saida_estudo, det, span, df)
 
     print(f"\nCritério: open → high ≥ +{GANHO:.0%} em {SESSOES} sessões, 100% dos anos")
     print("  (as linhas \"mínimo N anos\" contam só os anos com cotação nesse dia)")

@@ -1,0 +1,41 @@
+# Ótimo da regra de saída: as oportunidades dos últimos 5 anos tal como existiam em cada dia e a procura dos
+# critérios de saída (scripts/semanas_5pct.py --estudo e scripts/otimo_regra.py). Ver docs/otimo-regra-saida.md.
+# Não usa secrets: lê o Storage público do Supabase (anos/*.parquet) e os dividendos do Yahoo.
+# Não escreve no repositório: os resultados ficam nos artefactos do run (estudo_5anos.npz e otimo_regra.json).
+# Só corre a pedido (Actions -> "Ótimo da regra de saída" -> Run workflow).
+name: Ótimo da regra de saída
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: otimo-regra
+  cancel-in-progress: false
+
+jobs:
+  otimo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      - run: python scripts/semanas_5pct.py - semanas_5pct.csv --estudo estudo_5anos.npz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: estudo-5anos
+          path: estudo_5anos.npz
+          retention-days: 90
+      - run: python scripts/otimo_regra.py estudo_5anos.npz --json otimo_regra.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: otimo-regra
+          path: otimo_regra.json
+          retention-days: 90
