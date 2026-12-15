@@ -17,7 +17,7 @@ A especificação propõe construir o sistema por fases (secção 26.3). Estão 
 | Média | 7, 8 | VECM `Δy − μ = α z₋₁ + Γ(Δy₋₁ − μ) + ε` se as séries forem I(1), cointegradas a 5% na janela e a 10% na metade recente, HL ≤ 63, α da ação < 0 e sistema estável; caso contrário VAR(1) nos retornos | `media_condicional` |
 | Volatilidade | 12 | GJR-GARCH(1,1) com t de Student padronizada, máxima verosimilhança | `gjr_ajustar` |
 | Diagnósticos | 23.8 | Ljung–Box em z e z², ARCH-LM, Jarque–Bera | `diagnosticos` |
-| Simulação | 16 | 10 000 trajetórias de 63 sessões; bootstrap conjunto e centrado dos resíduos padronizados; variância pela recursão do GJR | `simular` |
+| Simulação | 16 | 10 000 trajetórias de 63 sessões; bootstrap conjunto e centrado dos resíduos padronizados; variância pela recursão do GJR; inovação diária limitada a ±1 em retorno logarítmico (ver "Limite da inovação simulada") | `simular` |
 | Medidas | 17 | A 5, 21 e 63 sessões: retorno esperado, P(subida), P(superar o custo), P(tocar −10% nos fechos), quantis, VaR e ES a 95% | `medidas` |
 | Custo | 18.2 | C = max(spread de Corwin–Schultz dos 60 dias, 0,05%): um spread por ida e volta | `joao_score.py`, `liquidezEm` no site |
 | Score | 21 | 100 σ(θ Σ ± Z_rob), Z com mediana e MAD no universo, θ = 0,25, sem os termos de câmbio e de notícias | `joao_score.py juntar` |
@@ -58,6 +58,7 @@ Do Draft de Investimentos: as probabilidades são do mundo real (medida históri
 6. Índice de mercado de pesos iguais, com as ações ativas hoje (viés de sobrevivência), sem dividendos.
 7. −10% verificado nos fechos, como na secção 17.4, não nos mínimos do dia.
 8. θ_j = 0,25 no score (pesos transparentes iniciais).
+9. Inovação simulada limitada a ±1 em retorno logarítmico diário. É uma regularização, não está na especificação. Nos ajustes degenerados do GJR-GARCH (persistência no limite, ν perto de 2) a previsão continua má, mas finita. A alternativa de fundo é restringir a estimação (persistência ou ν) ou padronizar os resíduos do bootstrap.
 
 ## Validação dos cálculos (08/12/2026)
 
@@ -79,6 +80,41 @@ Do Draft de Investimentos: as probabilidades são do mundo real (medida históri
 | Probabilidades simuladas (geradores diferentes) | ≤ 1,5 pontos percentuais |
 
 O modelo escolhido (VECM ou VAR) foi o mesmo nos 7 casos. As medidas simuladas usam geradores diferentes (numpy no Python, mulberry32 no browser) e por isso coincidem só dentro do erro de Monte Carlo: com S = 10 000, o desvio-padrão de uma probabilidade é no máximo 0,5 pontos e o da diferença entre duas simulações 0,7.
+
+## Limite da inovação simulada (15/12/2026)
+
+**O problema.** No cálculo do universo de 08/12/2026 (4 772 ações analisadas, 797 sem análise por histórico curto), parte dos resultados vinha com valores impossíveis:
+
+| Grandeza publicada a 08/12 | Ações |
+| --- | ---: |
+| Retorno esperado a 21 sessões acima de +100% | 585 |
+| Retorno esperado a 21 sessões acima de 10⁶ | 266 |
+| Retorno esperado sem valor (transbordo) | 9 |
+| Skill João (21 sessões) abaixo de −1 | 61 de 4 327 (mínimo −4 × 10³⁹) |
+| Skill a 63 sessões abaixo de −1 | 92 de 4 212 (mínimo −6 × 10⁷²) |
+
+**A causa.** Na simulação, ε = σ z, com z tirado dos resíduos padronizados do ajuste, e σ² segue a recursão do GJR, σ²′ = ω + (α + γ 1[ε < 0]) ε² + β σ². Em micro-caps com dias de ±100%, o ajuste fica degenerado (persistência no limite de 0,9999 e ν perto de 2) e os resíduos têm valores extremos. Um z muito grande multiplica σ² por α z², e alguns seguidos fazem a variância crescer sem limite: havia trajetórias com retornos logarítmicos de 10³⁹. A mediana, os quantis e as probabilidades quase não mudavam; a média do retorno simples e o CRPS, que dependem das caudas, ficavam dominados por essas trajetórias.
+
+**A correção.** A inovação simulada fica limitada a [−1, 1] em retorno logarítmico diário (×e ou ÷e num dia), `LIM_EPS` em `scripts/joao.py` e em `site/joao.js`. É o mesmo limite dos retornos dos modelos de Lévy. Com |ε| ≤ 1, σ² ≤ (ω + α + γ)/(1 − β) e a recursão deixa de explodir. Nas ações comuns o limite nunca atua: na KO seria preciso um choque de 50 desvios-padrão.
+
+**Verificação.**
+
+- Os 7 casos de referência do Python (`scripts/validar_joao_ref.py`) ficam iguais byte a byte com e sem o limite.
+- JavaScript contra Python (`scripts/validar_joao.js`): as mesmas diferenças da tabela acima (probabilidades simuladas ≤ 1,5 pontos percentuais).
+- As 8 ações com o pior skill a 08/12, recalculadas (`joao_score.py acoes`):
+
+| Ação | Retorno esperado a 21 sessões: antes | Depois | Skill a 21 sessões: antes | Depois | Cobertura de 90%: antes | Depois |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| CIIT | sem valor | 0,401 | −9 × 10¹² | −3,42 | 99,2% | 71,1% |
+| CLSK | 0,0732 | 0,0732 | −3 × 10¹³ | −5,46 | 78,1% | 75,0% |
+| GORO | 4 × 10²⁸ | 0,237 | −6 × 10¹⁷ | −2,91 | 98,3% | 86,0% |
+| LCU | sem valor | 0,109 | −1 × 10¹⁴ | −2,94 | 100% | 85,1% |
+| NCPL | 9 × 10⁹ | 0,200 | −2 × 10⁹ | −0,28 | 95,9% | 92,6% |
+| NMAD | 16,6 | 0,069 | −8 × 10¹⁶ | −1,77 | 95,9% | 91,7% |
+| OGG | 0,0139 | 0,0139 | −4 × 10³⁹ | −6,98 | 66,1% | 63,6% |
+| PCSA | −0,0172 | −0,0179 | −6 × 10¹⁸ | −3,00 | 75,2% | 64,5% |
+
+Na CLSK e na OGG a previsão de hoje fica igual em todos os algarismos (o limite não atua hoje; atuava em origens antigas da validação). O skill destas ações continua muito negativo, e é o resultado certo: nelas o modelo é pior do que a referência. A diferença é que agora o número é finito e comparável.
 
 ## Como correr
 

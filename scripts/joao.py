@@ -24,6 +24,11 @@ Notação: y_t = (ln P_ação,t, ln P_mercado,t)ᵀ, Δy_t = y_t − y_{t−1}, 
 4. Simulação conjunta (secção 16): S trajetórias de H_MAX sessões; em cada dia sorteia-se, com reposição, um dia
    da janela e usam-se os dois resíduos padronizados desse dia (bootstrap conjunto, centrado), o que mantém a
    dependência e as caudas sem supor normalidade; as variâncias seguem a recursão do GJR-GARCH.
+   A inovação simulada ε fica limitada a [−LIM_EPS, LIM_EPS] = [−1, 1] em retorno logarítmico diário (×e ou ÷e num
+   dia), o mesmo limite dos retornos dos modelos de Lévy. Assim σ² ≤ (ω + α + γ)/(1 − β) e a recursão não explode
+   quando o ajuste é degenerado (persistência no limite e ν perto de 2, em micro-caps com dias de ±100%): em
+   08/12/2026, sem o limite, 61 de 4 327 ações tinham trajetórias com retornos de 10³⁹. Nas ações comuns nunca
+   atua (na KO seria preciso um choque de 50 desvios-padrão).
 5. Medidas (secção 17), por horizonte h: retorno esperado, P(subida), P(superar o custo C), P(tocar −10% nos fechos),
    quantis, VaR e ES a 95% da perda em rentabilidade simples.
 """
@@ -294,6 +299,9 @@ def diagnosticos(g):
 
 # ---------------------------------------------------------------- simulação e medidas
 
+LIM_EPS = 1.0   # inovação diária simulada limitada a ±1 em retorno logarítmico (como r_i em scripts/levy.py)
+
+
 def simular(M, G, S=S_SIM, dias=H_MAX, semente=1):
     """Retorno logarítmico acumulado da ação em cada sessão (S × dias). G: os dois ajustes GJR (ação, mercado)."""
     rng = np.random.default_rng(semente)
@@ -311,7 +319,7 @@ def simular(M, G, S=S_SIM, dias=H_MAX, semente=1):
     out = np.empty((S, dias))
     vecm = M["modelo"] == "VECM"
     for k in range(dias):
-        eps = np.sqrt(s2) * Z[rng.integers(0, n, S)]
+        eps = np.clip(np.sqrt(s2) * Z[rng.integers(0, n, S)], -LIM_EPS, LIM_EPS)
         m = dprev @ M["gama"].T
         if vecm:
             m = m + z[:, None] * M["alfa"]

@@ -20,7 +20,7 @@
   'use strict';
 
   var CFG = { HORIZONTES: [5, 21, 63], H_MAX: 63, JANELA: 1000, MIN_JANELA: 500, K_MAX: 5, DELTA: 0.5, HL_MAX: 63,
-    S_SIM: 10000, STOP: -0.10, PROBS: [0.05, 0.25, 0.5, 0.75, 0.95], ALFA_RISCO: 0.95, C_MIN: 0.0005 };
+    S_SIM: 10000, STOP: -0.10, PROBS: [0.05, 0.25, 0.5, 0.75, 0.95], ALFA_RISCO: 0.95, C_MIN: 0.0005, LIM_EPS: 1 };
   // MacKinnon (2010): valor crítico = b0 + b1/T + b2/T² + b3/T³, a 1%, 5% e 10%
   var MACKINNON = {
     c1: [[-3.43035, -6.5393, -16.786, -79.433], [-2.86154, -2.8903, -4.234, -40.04], [-2.56677, -1.5384, -2.809, 0.0]],
@@ -314,13 +314,14 @@
     return function () { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   }
   // retorno logarítmico acumulado da ação: matriz S × dias em linha (traj[s * dias + k])
+  var lim = function (x) { return x > CFG.LIM_EPS ? CFG.LIM_EPS : x < -CFG.LIM_EPS ? -CFG.LIM_EPS : x; };
   function simular(M, G, S, dias, semente) {
     var rnd = gerador(semente), n = G[0].z.length, m0 = media(G[0].z), m1 = media(G[1].z), z0 = G[0].z, z1 = G[1].z;
     var traj = new Float64Array(S * dias), vecm = M.modelo === 'VECM', g = M.gama, a0 = G[0], a1 = G[1];
     for (var s = 0; s < S; s++) {
       var s20 = a0.sigma2_seg, s21 = a1.sigma2_seg, p0 = M.d_ult[0], p1 = M.d_ult[1], z = M.z_ult, cum = 0;
       for (var k = 0; k < dias; k++) {
-        var u = Math.floor(rnd() * n), e0 = Math.sqrt(s20) * (z0[u] - m0), e1 = Math.sqrt(s21) * (z1[u] - m1);
+        var u = Math.floor(rnd() * n), e0 = lim(Math.sqrt(s20) * (z0[u] - m0)), e1 = lim(Math.sqrt(s21) * (z1[u] - m1));   // |ε| ≤ LIM_EPS, como no Python
         var c0 = g[0][0] * p0 + g[0][1] * p1 + (vecm ? M.alfa[0] * z : 0) + e0, c1 = g[1][0] * p0 + g[1][1] * p1 + (vecm ? M.alfa[1] * z : 0) + e1;
         var x0 = c0 + M.mu[0], x1 = c1 + M.mu[1];
         cum += x0; z += x0 - M.beta * x1;
