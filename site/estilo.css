@@ -614,6 +614,24 @@ button.ps-av:focus-visible{outline:2px solid var(--secondary);outline-offset:3px
 .ps-calc-c small{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ps-calc-c:has(input.ps-calc-err) .ps-calc-i{border-color:#c62828}
 .ps-calc-a{margin-top:12px;display:flex;justify-content:flex-end}
+.ps-calc-mc{margin-top:16px;padding-top:14px;border-top:1px solid var(--line-soft)}
+.ps-calc-mc-cab{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:8px}
+.ps-calc-mc-cab b{font-size:14px;color:var(--primary);font-variant-numeric:tabular-nums}
+.ps-calc-mc-cab small{font-size:11.5px;color:var(--muted)}
+.ps-dr{position:relative;height:28px;margin:0 9px}
+.ps-dr-t,.ps-dr-f{position:absolute;top:12px;height:4px;border-radius:2px}
+.ps-dr-t{left:0;right:0;background:var(--line)}
+.ps-dr-f{background:var(--secondary)}
+.ps-dr input{position:absolute;left:-9px;width:calc(100% + 18px);top:0;height:28px;margin:0;background:transparent;pointer-events:none;-webkit-appearance:none;appearance:none}
+.ps-dr input::-webkit-slider-runnable-track{background:transparent;height:28px}
+.ps-dr input::-moz-range-track{background:transparent}
+.ps-dr input::-webkit-slider-thumb{-webkit-appearance:none;pointer-events:auto;width:18px;height:18px;margin-top:5px;border-radius:50%;background:#fff;border:2px solid var(--primary);box-shadow:0 1px 3px rgba(0,0,0,.2);cursor:grab}
+.ps-dr input::-moz-range-thumb{pointer-events:auto;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid var(--primary);cursor:grab}
+.ps-dr input:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var(--primary-50)}
+.ps-dr input.ps-cima{z-index:2}
+.ps-dr-esc{position:relative;height:16px;font-size:11px;color:var(--muted);margin:2px 9px 0}
+.ps-dr-esc span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.ps-dr-esc span:first-child{transform:none}.ps-dr-esc span:last-child{transform:translateX(-100%)}
 .ps-regra-divm{display:none}
 .ps-regra .ps-ct{display:none}
 .ps-regra-crit{display:block;font-weight:400;font-size:12.5px;color:var(--muted);margin-top:2px}
@@ -625,6 +643,7 @@ button.ps-av:focus-visible{outline:2px solid var(--secondary);outline-offset:3px
   .ps-regra tbody th{white-space:normal;min-width:96px}
   .ps-regra .ps-lg{display:none}.ps-regra .ps-ct{display:inline}
   .ps-regra-pc{display:block;font-size:11.5px}
+  .ps-dr-esc span:nth-child(even){display:none}
   .ps-regra th:nth-child(5),.ps-regra td:nth-child(5){display:none}
   .ps-regra-divm{display:inline}
 }

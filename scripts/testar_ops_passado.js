@@ -51,6 +51,16 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     ok(depois !== antes && /\+3%/.test(await p.$eval('.ps-regra', x => x.innerText)), 'calculadora não recalculou');
     await p.click('[data-a="calcRepor"]');
     ok(await tabT() === antes, 'repor');
+    // slider do market cap (15/12/2026): mínimo de 100 M USD (posição 20) reduz as operações; repor volta ao total
+    const mover = (k, v) => p.$eval('[data-calc="' + k + '"]', (x, v) => { x.value = v; x.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+    await mover('mc0', 20);
+    const comMc = await tabT(), txtMc = await p.$eval('[data-mc-txt]', x => x.innerText), nBins = await p.$$eval('.ps-mcb-l', a => a.length);
+    console.log('market cap ' + txtMc + ': ' + comMc + ' (' + nBins + ' escalões)');
+    ok(/a partir de 100 M USD/.test(txtMc) && +comMc.split('|')[1] < +antes.split('|')[1] && /market cap/.test(await p.$eval('.ps-regra-crit', x => x.innerText)), 'slider do market cap');
+    await mover('mc1', 10);
+    ok(+(await p.$eval('[data-calc="mc1"]', x => x.value)) === 20, 'os cursores não se cruzam');
+    await p.click('[data-a="calcRepor"]');
+    ok(await tabT() === antes && await p.$eval('[data-mc-txt]', x => x.innerText) === 'todos os market caps', 'repor o market cap');
     ok(/^\d+,\d\d USD$/.test(tot[2]), 'valor em USD com 2 casas: ' + tot[2]);
     // barras por market cap e filtro
     const mcb = await p.$$eval('.ps-mcb-l', a => a.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
