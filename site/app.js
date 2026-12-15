@@ -321,15 +321,15 @@
     var lin = function (rot, g, forte) {
       var lucro = g.r * P.v, cl = lucro > 0 ? 'ps-pos' : lucro < 0 ? 'ps-neg' : '', b = forte ? ['<b>', '</b>'] : ['', ''];
       return '<tr' + (forte ? ' class="ps-regra-tot"' : '') + '><th scope="row">' + rot + '</th><td>' + g.n + '</td><td>' + usd2(g.n * P.v) + '</td>' +
-        '<td class="' + cl + '">' + b[0] + usd2(lucro, true) + b[1] + (g.n ? ' <span class="ps-mut">(' + pOp(g.r, g.n) + ')</span>' : '') + '</td><td>' + (g.d ? usd2(g.d * P.v, true) : '—') + '</td></tr>';
+        '<td class="' + cl + '">' + b[0] + usd2(lucro, true) + b[1] + (g.n ? ' <span class="ps-mut ps-regra-pc">(' + pOp(g.r, g.n) + ')</span>' : '') + '</td><td>' + (g.d ? usd2(g.d * P.v, true) : '—') + '</td></tr>';
     };
     var corpo = linhas.filter(function (x) { return q[x[0]]; }).map(function (x) { return lin(x[1], q[x[0]]); }).join('') +
       (tot.n ? lin('Total', tot, true) : '<tr><th scope="row">Total</th><td colspan="4" class="ps-mut">sem operações</td></tr>');
     var crit = 'Vende a +' + pct(P.g1) + '% até à ' + P.n1 + '.ª sessão e a +' + pct(P.g2) + '% depois' + (P.stop > 0 ? '; stop a −' + pct(P.stop) + '%' : '') +
       (P.nmax > 0 ? '; vende no fecho da ' + P.nmax + '.ª sessão se não chegar' : '; sem prazo') + (P.custo > 0 ? '; custos ' + pct(P.custo) + '%' : '');
-    return '<table class="ps-sim ps-regra"><caption>Visão macro: ' + usd2(P.v) + ' em cada oportunidade · ' + crit + '</caption>' +
-      '<thead><tr><th scope="col">Critério</th><th scope="col">Operações</th><th scope="col">Total colocado</th><th scope="col">Lucro</th><th scope="col">Dos quais dividendos</th></tr></thead><tbody>' + corpo + '</tbody></table>' +
-      '<p class="ps-small ps-mut">Compra na abertura do dia da entrada; no alvo vende ao preço do alvo. Dividendos do Yahoo com data ex-dividendo entre a compra e a venda.' +
+    return '<table class="ps-sim ps-regra"><caption>Visão macro: ' + usd2(P.v) + ' em cada oportunidade<span class="ps-regra-crit">' + crit + '</span></caption>' +
+      '<thead><tr><th scope="col">Critério</th><th scope="col"><span class="ps-lg">Operações</span><span class="ps-ct" aria-hidden="true">N.º</span></th><th scope="col">Total colocado</th><th scope="col">Lucro</th><th scope="col">Dos quais dividendos</th></tr></thead><tbody>' + corpo + '</tbody></table>' +
+      '<p class="ps-small ps-mut"><span class="ps-regra-divm">Dividendos recebidos: ' + (tot.d ? usd2(tot.d * P.v, true) : 'nenhum') + '. </span>Compra na abertura do dia da entrada; no alvo vende ao preço do alvo. Dividendos do Yahoo com data ex-dividendo entre a compra e a venda.' +
       (semDiv ? ' Faltam os dividendos de ' + semDiv + ' operaç' + (semDiv === 1 ? 'ão' : 'ões') + ' (o Yahoo não respondeu).' : '') + (P.custo > 0 ? '' : ' Sem custos.') + '</p>';
   };
   /* uma barra empilhada por escalão de market cap (da seleção), com o resultado da calculadora em cada escalão */
@@ -345,22 +345,22 @@
         return '<div class="ps-mcb-l"><span class="ps-mcb-r">' + b[1] + ' <span class="ps-mut">(' + g.length + ')</span></span>' + barraRes(contaRes(g)) + '<span class="ps-mcb-v" data-mcb="' + b[0] + '">' + res + '</span></div>';
       }).join('') + '</div>';
   };
-  var calcCampo = function (k, rot, passo, min, max, dica) {
-    return '<label class="ps-calc-c" title="' + e(dica) + '"><span>' + rot + '</span><input type="number" inputmode="decimal" data-calc="' + k + '" value="' + CALC[k] + '" step="' + passo + '" min="' + min + '"' + (max != null ? ' max="' + max + '"' : '') + '></label>';
+  var calcCampo = function (k, rot, un, passo, min, max, nota, dica) {
+    return '<label class="ps-calc-c" title="' + e(dica) + '"><span class="ps-calc-l">' + rot + '</span><span class="ps-calc-i"><input type="number" inputmode="decimal" data-calc="' + k + '" value="' + CALC[k] + '" step="' + passo + '" min="' + min + '"' + (max != null ? ' max="' + max + '"' : '') + '><em>' + un + '</em></span><small>' + nota + '</small></label>';
   };
   var calculadora = function (l) {
     CALC_SEL = l;
     var mx = CALC_MAX(), mud = Object.keys(CALC0).some(function (k) { return CALC[k] !== CALC0[k]; });
-    return '<div class="ps-sim-w ps-calc" data-calc-w><details class="ps-calc-d"' + (mud ? ' open' : '') + '><summary>Calculadora: mudar os critérios' + (mud ? ' <b class="ps-alt">(alterada)</b>' : '') + '</summary>' +
-      '<div class="ps-calc-g">' +
-      calcCampo('v', 'Valor por oportunidade (USD)', 'any', 0.01, null, 'Quanto se coloca em cada oportunidade') +
-      calcCampo('g1', 'Alvo inicial (%)', 0.1, 0.1, 100, 'Vende logo que o máximo da sessão chegue a este ganho') +
-      calcCampo('n1', 'Alvo inicial até à sessão', 1, 0, mx, 'Número de sessões com o alvo inicial (0 = só o alvo depois)') +
-      calcCampo('g2', 'Alvo depois (%)', 0.1, 0.1, 100, 'Alvo a partir da sessão seguinte') +
-      calcCampo('nmax', 'Sessões máximas (0 = sem prazo)', 1, 0, mx, 'Se não chegar ao alvo, vende no fecho desta sessão; 0 = fica até chegar (as que ainda não chegaram ficam avaliadas ao último fecho)') +
-      calcCampo('stop', 'Stop (%; 0 = sem stop)', 0.5, 0, 100, 'Vende se o mínimo da sessão cair esta percentagem abaixo da entrada') +
-      calcCampo('custo', 'Custos por operação (%)', 0.05, 0, 10, 'Custos de compra e venda somados, em % do valor') +
-      '</div><p class="ps-small"><button type="button" data-a="calcRepor">Repor os valores de origem</button></p></details>' +
+    return '<div class="ps-sim-w ps-calcw" data-calc-w><details class="ps-calc-d"' + (mud ? ' open' : '') + '><summary>Calculadora: mudar os critérios' + (mud ? ' <b class="ps-alt">(alterada)</b>' : '') + '</summary>' +
+      '<div class="ps-calc-p"><div class="ps-calc-g">' +
+      calcCampo('v', 'Valor por oportunidade', 'USD', 'any', 0.01, null, 'em cada compra', 'Quanto se coloca em cada oportunidade') +
+      calcCampo('g1', 'Alvo inicial', '%', 0.1, 0.1, 100, 'vende logo que chegue', 'Vende logo que o máximo da sessão chegue a este ganho') +
+      calcCampo('n1', 'Alvo inicial até à', 'sessão', 1, 0, mx, '0 = só o alvo depois', 'Número de sessões com o alvo inicial') +
+      calcCampo('g2', 'Alvo depois', '%', 0.1, 0.1, 100, 'a partir da sessão seguinte', 'Alvo a partir da sessão seguinte') +
+      calcCampo('nmax', 'Prazo máximo', 'sessões', 1, 0, mx, '0 = sem prazo', 'Se não chegar ao alvo, vende no fecho desta sessão; 0 = fica até chegar (as que ainda não chegaram ficam avaliadas ao último fecho)') +
+      calcCampo('stop', 'Stop', '%', 0.5, 0, 100, '0 = sem stop', 'Vende se o mínimo da sessão cair esta percentagem abaixo da entrada') +
+      calcCampo('custo', 'Custos por operação', '%', 0.05, 0, 10, 'compra + venda', 'Custos de compra e venda somados, em % do valor') +
+      '</div><div class="ps-calc-a"><button type="button" class="ps-btn ps-btn-s" data-a="calcRepor">Repor os valores de origem</button></div></div></details>' +
       '<div data-regra-t>' + tabelaRegra(l) + '</div></div>';
   };
   var calcRedesenhar = function () {

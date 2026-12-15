@@ -41,7 +41,7 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     const regra = await p.$$eval('.ps-regra tr', a => a.map(tr => [...tr.children].map(td => td.innerText.trim())));
     console.log('regra: ' + regra.map(r => r.join(' | ')).join(' // ') + ' // ' + await p.$eval('.ps-regra + p', x => x.innerText));
     const tot = regra[regra.length - 1], soma = regra.slice(1, -1).reduce((a, r) => a + +r[1], 0);
-    ok(regra.length >= 3 && regra[0].join('|').toLowerCase() === 'critério|operações|total colocado|lucro|dos quais dividendos' && tot[0] === 'Total' && +tot[1] === soma && / USD$/.test(tot[2]), 'quadro da regra');
+    ok(regra.length >= 3 && /^critério\|(operações|n\.º)\|total colocado\|lucro\|(dos quais dividendos)?$/.test(regra[0].join('|').toLowerCase()) && tot[0] === 'Total' && +tot[1] === soma && / USD$/.test(tot[2]), 'quadro da regra');
     // calculadora: mudar o alvo inicial muda o quadro; repor volta ao original
     const antes = tot.join('|'), tabT = () => p.$eval('.ps-regra tbody tr:last-child', tr => [...tr.children].map(td => td.innerText.trim()).join('|'));
     await p.click('.ps-calc-d summary');
