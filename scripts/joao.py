@@ -27,8 +27,9 @@ Notação: y_t = (ln P_ação,t, ln P_mercado,t)ᵀ, Δy_t = y_t − y_{t−1}, 
    A inovação simulada ε fica limitada a [−LIM_EPS, LIM_EPS] = [−1, 1] em retorno logarítmico diário (×e ou ÷e num
    dia), o mesmo limite dos retornos dos modelos de Lévy. Assim σ² ≤ (ω + α + γ)/(1 − β) e a recursão não explode
    quando o ajuste é degenerado (persistência no limite e ν perto de 2, em micro-caps com dias de ±100%): em
-   08/12/2026, sem o limite, 61 de 4 327 ações tinham trajetórias com retornos de 10³⁹. Nas ações comuns nunca
-   atua (na KO seria preciso um choque de 50 desvios-padrão).
+   08/12/2026, sem o limite, 61 de 4 327 ações tinham trajetórias com retornos de 10³⁹. Nas ações grandes e
+   líquidas não atua na previsão de hoje (KO, AAPL); no universo muda o retorno esperado a 21 sessões em mais de
+   1 ponto percentual em 954 de 4 772 ações (docs/analise-joao.md, "Resultados do universo").
 5. Medidas (secção 17), por horizonte h: retorno esperado, P(subida), P(superar o custo C), P(tocar −10% nos fechos),
    quantis, VaR e ES a 95% da perda em rentabilidade simples.
 """

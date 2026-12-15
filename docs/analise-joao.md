@@ -95,7 +95,7 @@ O modelo escolhido (VECM ou VAR) foi o mesmo nos 7 casos. As medidas simuladas u
 
 **A causa.** Na simulação, ε = σ z, com z tirado dos resíduos padronizados do ajuste, e σ² segue a recursão do GJR, σ²′ = ω + (α + γ 1[ε < 0]) ε² + β σ². Em micro-caps com dias de ±100%, o ajuste fica degenerado (persistência no limite de 0,9999 e ν perto de 2) e os resíduos têm valores extremos. Um z muito grande multiplica σ² por α z², e alguns seguidos fazem a variância crescer sem limite: havia trajetórias com retornos logarítmicos de 10³⁹. A mediana, os quantis e as probabilidades quase não mudavam; a média do retorno simples e o CRPS, que dependem das caudas, ficavam dominados por essas trajetórias.
 
-**A correção.** A inovação simulada fica limitada a [−1, 1] em retorno logarítmico diário (×e ou ÷e num dia), `LIM_EPS` em `scripts/joao.py` e em `site/joao.js`. É o mesmo limite dos retornos dos modelos de Lévy. Com |ε| ≤ 1, σ² ≤ (ω + α + γ)/(1 − β) e a recursão deixa de explodir. Nas ações comuns o limite nunca atua: na KO seria preciso um choque de 50 desvios-padrão.
+**A correção.** A inovação simulada fica limitada a [−1, 1] em retorno logarítmico diário (×e ou ÷e num dia), `LIM_EPS` em `scripts/joao.py` e em `site/joao.js`. É o mesmo limite dos retornos dos modelos de Lévy. Com |ε| ≤ 1, σ² ≤ (ω + α + γ)/(1 − β) e a recursão deixa de explodir. Nas ações grandes e líquidas o limite não atua na previsão de hoje (KO e AAPL ficam iguais em todas as casas). No universo atua em mais ações do que as dos valores impossíveis: ver "Resultados do universo".
 
 **Verificação.**
 
@@ -115,6 +115,30 @@ O modelo escolhido (VECM ou VAR) foi o mesmo nos 7 casos. As medidas simuladas u
 | PCSA | −0,0172 | −0,0179 | −6 × 10¹⁸ | −3,00 | 75,2% | 64,5% |
 
 Na CLSK e na OGG a previsão de hoje fica igual em todos os algarismos (o limite não atua hoje; atuava em origens antigas da validação). O skill destas ações continua muito negativo, e é o resultado certo: nelas o modelo é pior do que a referência. A diferença é que agora o número é finito e comparável.
+
+## Resultados do universo (15/12/2026)
+
+Cálculo de 15/12/2026 no Actions, já com o limite da inovação e os preços até 01/12/2026. As 8 ações da tabela acima saem iguais ao teste local.
+
+- **Universo:** 4 772 ações analisadas e 797 sem análise (histórico curto). Média condicional: VAR em 4 509 (94,5%) e VECM em 263 (5,5%). Com validação (pelo menos 30 origens): 4 327 ações; a 63 sessões, 4 212.
+- **Skill João (CRPS a 21 sessões):** mediana +0,8%, quartis −0,6% e +2,6%, percentis 5 e 95 de −2,9% e +7,9%. Positivo em 2 814 ações (65%). A 5 sessões a mediana é +1,8% e a 63 sessões +0,3%.
+- **Diebold–Mariano a 21 sessões** (a 5% bilateral): o modelo é melhor do que a referência em 748 ações (17,3%) e pior em 126 (2,9%). Sem diferença real, esperavam-se 2,5% de cada lado.
+- **Cobertura:** o intervalo de 90% cobre em mediana 89,3% (média 89,1%) e o de 50% cobre 50,4% (média 50,2%). O teste de Kupiec rejeita os 90% em 380 ações (8,8%, contra 5% esperados).
+- **Direção:** o skill de P(subida) contra a frequência histórica tem mediana +0,1% e quartis −1,6% e +1,4%. O modelo não prevê a direção melhor do que a frequência histórica.
+- **P(tocar −10%):** skill com mediana +0,5%.
+- **Retorno esperado a 21 sessões:** mediana 2,1%, percentil 95 de 13,3%. Ainda há 17 ações acima de +100% (máximo 7,5 na ZYN): são ajustes degenerados em que a média do retorno simples continua dominada pela cauda. Nessas, a mediana e os quantis são a leitura certa.
+
+O que mudou em relação a 08/12, só pelo limite:
+
+| Grandeza | 08/12 | 15/12 |
+| --- | ---: | ---: |
+| Retorno esperado a 21 sessões sem valor | 9 | 0 |
+| Retorno esperado acima de +100% | 585 | 17 |
+| Retorno esperado acima de 10⁶ | 266 | 0 |
+| Skill a 21 sessões abaixo de −1 | 61 | 28 (mínimo −15,8) |
+| Skill a 63 sessões abaixo de −1 | 92 | 36 |
+
+O limite atua em mais ações do que estas. O retorno esperado de hoje mudou em 1 948 ações e em 954 mudou mais de 1 ponto percentual: a média do retorno simples é sensível a poucas trajetórias extremas. As medidas que não dependem da cauda quase não mudam: P(subida) mudou mais de 1 ponto em 6 ações, e a cobertura de 90% em 99. É esta sensibilidade que justifica a opção 9 da lista a rever.
 
 ## Como correr
 
