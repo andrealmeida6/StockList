@@ -3,10 +3,19 @@
 # Não usa secrets: lê o Storage público do Supabase (anos/*.parquet) e os dividendos do Yahoo.
 # Não escreve no repositório: os resultados ficam nos artefactos do run (estudo_5anos.npz e otimo_regra.json).
 # Só corre a pedido (Actions -> "Ótimo da regra de saída" -> Run workflow).
+# min_anos e min_historico: o estudo guarda as entradas com pelo menos esses anos (por omissão 5, para estudar o
+# mínimo de anos); o otimo_regra.py faz as contas principais só na amostra de base (10 anos, a regra do site).
 name: Ótimo da regra de saída
 
 on:
   workflow_dispatch:
+    inputs:
+      min_anos:
+        description: "Mínimo de anos (todos com acerto) das entradas guardadas no estudo"
+        default: "5"
+      min_historico:
+        description: "Mínimo de anos de histórico até à entrada"
+        default: "5"
 
 permissions:
   contents: read
@@ -28,6 +37,9 @@ jobs:
           cache-dependency-path: scripts/requirements.txt
       - run: pip install -r scripts/requirements.txt
       - run: python scripts/semanas_5pct.py - semanas_5pct.csv --estudo estudo_5anos.npz
+        env:
+          MIN_ANOS: ${{ inputs.min_anos }}
+          MIN_HISTORICO: ${{ inputs.min_historico }}
       - uses: actions/upload-artifact@v4
         with:
           name: estudo-5anos

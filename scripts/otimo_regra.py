@@ -33,6 +33,13 @@ Referência: as mesmas contas (chegar a +5% em 5 sessões; retorno a 5 sessões)
 isto é, em todas as sessões do percurso de cada entrada depois da 5.ª. Mede se o dia escolhido é melhor do que
 um dia qualquer da mesma ação.
 
+Mínimo de anos (pedido do André, 15/12/2026): quando o .npz foi gerado com MIN_ANOS e MIN_HISTORICO abaixo de 10,
+traz também as entradas com menos anos. Tudo o que está acima corre só na amostra de base (pelo menos ANOS_BASE
+anos, todos com acerto, e ANOS_BASE anos de histórico: a regra do site). A secção dos anos usa todas as entradas e
+mede a variável a = mínimo de anos (entradas com pelo menos a anos e a anos de histórico): resultado por limiar,
+por número exato de anos, tendência do acerto com os anos (com e sem efeito fixo do ano civil, bootstrap por ação)
+e fora da amostra com a escolhido antes de cada janela.
+
 Uso: python scripts/otimo_regra.py estudo_5anos.npz [--json site/dados/otimo_regra.json] [--sem-mc]
 """
 import datetime as dt
@@ -52,10 +59,11 @@ NMAX = [0, 5, 10, 21, 30, 42, 63, 126, 252]     # 0 = sem prazo
 STOP = [0, 5, 10, 15, 20, 30, 50]                # 0 = sem stop
 MC_POS = list(range(0, 61, 5))                   # posições do slider do site (0 = sem mínimo, 60 = sem máximo)
 PADRAO = {"g1": 5, "n1": 5, "g2": 2.5, "nmax": 0, "stop": 0}
-# grelha alargada nos extremos: alvo de 0,5%, prazos de 1 a 3 sessões, stops de 1 a 3%
+# grelha alargada nos extremos: alvo de 0,5%, prazos de 1 a 3 sessões, stops a partir de 1% (múltiplos de 0,5%)
 G1_AL = [0.5] + G1
 NMAX_AL = [0, 1, 2, 3] + NMAX[1:]
-STOP_AL = [0, 1, 2, 3] + STOP[1:]
+STOP_AL = [0, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7.5, 10, 12.5, 15, 20, 25, 30, 40, 50]
+ANOS_BASE = 10                                         # amostra de base: a regra do site (10 anos, 10 de histórico)
 HORIZONTES = [1, 2, 3, 5, 10, 21, 42, 63, 126, 252]   # sessões da deriva
 ALVOS_DERIVA = [1, 2.5, 5, 10]
 MODOS = ["g1", "g2", "stop", "fim", "aberta"]
@@ -83,6 +91,12 @@ class Dados:
             self.DT = z["DT"].astype(np.int64)
             self.dvi, self.dvk, self.dvv = z["dvi"].astype(np.int64), z["dvk"].astype(np.int64), z["dvv"]
             self.mc = z["mc"]
+            self.anos = z["anos"].astype(np.int64)
+            # dias de histórico até à entrada; os .npz antigos (só amostra de base) não o trazem
+            self.hist_dias = z["hist_dias"].astype(np.int64) if "hist_dias" in z.files else np.full(len(self.s), 10 ** 6, dtype=np.int64)
+        self._preparar()
+
+    def _preparar(self):
         self.N, self.Lmax = self.H.shape
         self.ord = np.array([dt.date.fromisoformat(str(d)).toordinal() for d in self.data], dtype=np.int64)
         self.fim = dt.date.fromisoformat(self.meta["dados_ate"])
@@ -107,6 +121,24 @@ class Dados:
         self.dvv = np.array([x[2] for x in dv], dtype=np.float64)
         ac = d.get("acoes", {})
         self.mc = np.array([l[23] if l[23] is not None else (ac.get(l[0], {}).get("mc") or np.nan) for l in e], dtype=np.float64)
+        self.anos = np.array([l[4] for l in e], dtype=np.int64)
+        self.hist_dias = np.full(N, 10 ** 6, dtype=np.int64)       # o JSON do site só tem a amostra de base
+
+    def com_anos(self, a):
+        """Entradas com pelo menos a anos (todos com acerto) e a anos de histórico: a regra com MIN_ANOS = MIN_HISTORICO = a."""
+        return (self.anos >= a) & (self.hist_dias / 365.25 >= a)
+
+    def filtrar(self, m):
+        """Os mesmos dados só com as entradas m (máscara)."""
+        import copy
+        F = copy.copy(self)
+        for k in ("s", "data", "n", "mc", "anos", "hist_dias", "O", "H", "L", "C", "DT"):
+            setattr(F, k, getattr(self, k)[m])
+        novo = np.cumsum(m) - 1
+        q = m[self.dvi] if len(self.dvi) else np.zeros(0, dtype=bool)
+        F.dvi, F.dvk, F.dvv = novo[self.dvi[q]], self.dvk[q], self.dvv[q]
+        F._preparar()
+        return F
 
     # --- primeiras sessões (índice a contar de 0; BIG se nunca) ---
     def fh(self, g):
@@ -359,6 +391,105 @@ def fora_da_amostra(D, combos, J, otimo, mc=None):
     return f, total
 
 
+def tendencia(T, y, m, B=5000, semente=20261215):
+    """Declive de y nos anos (mínimos quadrados) nas entradas m, simples e com efeito fixo do ano civil da entrada
+    (desvios à média de cada ano), com intervalo de 95% por bootstrap por ação."""
+    x, yy = T.anos[m].astype(np.float64), y[m].astype(np.float64)
+    syms, inv = np.unique(T.s[m], return_inverse=True)
+    idx = np.random.default_rng(semente).integers(0, len(syms), size=(B, len(syms)))
+    S = lambda v: np.bincount(inv, weights=v, minlength=len(syms))
+
+    def declive(x, yy):
+        n, sx, sy, sxy, sxx = S(np.ones_like(x)), S(x), S(yy), S(x * yy), S(x * x)
+        f = lambda n, sx, sy, sxy, sxx: (sxy - sx * sy / n) / (sxx - sx * sx / n)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            b = f(n[idx].sum(1), sx[idx].sum(1), sy[idx].sum(1), sxy[idx].sum(1), sxx[idx].sum(1))
+        b = b[np.isfinite(b)]
+        return {"declive": round(float(f(n.sum(), sx.sum(), sy.sum(), sxy.sum(), sxx.sum())), 5),
+                "ic95": [round(float(v), 5) for v in np.percentile(b, [2.5, 97.5])]}
+
+    ano = np.array([int(str(d)[:4]) for d in T.data[m]])
+    xd, yd = x.copy(), yy.copy()
+    for a in np.unique(ano):
+        q = ano == a
+        xd[q] -= x[q].mean()
+        yd[q] -= yy[q].mean()
+    return {"n": int(m.sum()), "simples": declive(x, yy), "com_ano_civil": declive(xd, yd)}
+
+
+def anos_minimos(T, combos, otimo, J):
+    """A variável a = mínimo de anos: entradas com pelo menos a anos (todos com acerto) e a anos de histórico.
+    Por limiar e por número exato de anos: operações, acerto (+5% em 5 sessões), fecho da 5.ª sessão, regra padrão,
+    regra ótima da amostra de base e a melhor regra da grelha nesse limiar. Tendência do acerto e do resultado com os
+    anos. Fora da amostra: a (e a regra) escolhidos só com o que se sabia no início de cada janela."""
+    lim = list(range(int(T.anos.min()), int(T.anos.max()) + 1))
+    M = np.array([T.com_anos(a) for a in lim], dtype=np.float64)                  # limiares x N
+    rp, ro = T.operar(PADRAO)[0], T.operar(otimo)[0]
+    crit = T.meta.get("criterios", {})
+    g, h = round(crit.get("ganho", 0.05) * 1e4), int(crit.get("sessoes", 5))
+    ch = (T.fh(g) < h).astype(np.float64)
+    ch5 = T.C[T.i, np.minimum(h, T.n) - 1].astype(np.float64) / 1e4
+    tem = T.n >= h
+    R = np.empty((len(combos), len(lim)))
+    for j, P in enumerate(combos):
+        R[j] = M @ T.operar(P)[0]
+    arr = lambda v: round(float(v), 5)
+
+    def linha(a, m, q=None):
+        x = {"a": a, "n": int(m.sum()), "acoes": int(len(set(T.s[m].tolist()))),
+             "chegam": arr(ch[m].mean()), "chegam_ic95": boot_media(T, ch, m),
+             "fecho": arr(ch5[m & tem].mean()) if (m & tem).any() else None,
+             "padrao": {"lucro": round(float(rp[m].sum()), 4), "por_op": arr(rp[m].mean()), "ic95": boot_media(T, rp, m)},
+             "otimo": {"lucro": round(float(ro[m].sum()), 4), "por_op": arr(ro[m].mean()), "ic95": boot_media(T, ro, m)}}
+        if q is not None:
+            jb = int(R[:, q].argmax())
+            x["melhor"] = {"regra": combos[jb], "lucro": round(float(R[jb, q]), 4), "por_op": arr(R[jb, q] / m.sum())}
+            x["positivas"] = int((R[:, q] > 0).sum())
+        return x
+
+    out = {"limiares": [], "exatos": [], "regra_otima_da_base": otimo}
+    for q, a in enumerate(lim):
+        m = M[q] > 0
+        if m.any():
+            out["limiares"].append(linha(a, m, q))
+        m = m & (T.anos == a)
+        if m.any():
+            out["exatos"].append(linha(a, m))
+    todas = M[0] > 0
+    out["tendencia"] = {"chegam": tendencia(T, ch, todas), "padrao": tendencia(T, rp, todas), "otimo": tendencia(T, ro, todas)}
+
+    # fora da amostra: (i) regra padrão e a escolhido pelo lucro por operação no treino (mínimo de 30 operações);
+    # (ii) regra e a escolhidos em conjunto pelo lucro total no treino
+    out["fora_da_amostra"] = []
+    for jn in range(1, len(J)):
+        a0, b0 = J[jn]
+        corte = a0 + 1
+        n_tr = np.where(T.ord < corte, (T.DT < (corte - T.ord)[:, None]).sum(1), 0).astype(np.int64)
+        n_tr = np.minimum(n_tr, T.n)
+        treino, teste = (n_tr > 0).astype(np.float64), (T.ord > a0) & (T.ord <= b0)
+        Mtr = M * treino
+        cnt = Mtr.sum(1)
+        Rtr = np.empty((len(combos), len(lim)))
+        for j, P in enumerate(combos):
+            Rtr[j] = Mtr @ np.where(n_tr > 0, T.operar(P, n_tr)[0], 0.0)
+        rpt = Mtr @ np.where(n_tr > 0, T.operar(PADRAO, n_tr)[0], 0.0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            med = np.where(cnt >= 30, rpt / cnt, -np.inf)
+        qi = int(med.argmax())
+        jj, qq = np.unravel_index(int(Rtr.argmax()), Rtr.shape)
+        out["fora_da_amostra"].append({
+            "de": dt.date.fromordinal(a0 + 1).isoformat(), "ate": dt.date.fromordinal(b0).isoformat(),
+            "padrao_a": lim[qi], "padrao_treino_por_op": arr(med[qi]), "padrao_teste": medidas(T, PADRAO, teste & (M[qi] > 0)),
+            "padrao_base_teste": medidas(T, PADRAO, teste & T.com_anos(ANOS_BASE)),
+            "conjunto_a": lim[int(qq)], "conjunto_regra": combos[int(jj)], "conjunto_treino": round(float(Rtr[jj, qq]), 4),
+            "conjunto_teste": medidas(T, combos[int(jj)], teste & (M[int(qq)] > 0))})
+    f = out["fora_da_amostra"]
+    soma = lambda ch_: {"n": sum(x[ch_]["n"] for x in f), "lucro": round(sum(x[ch_]["lucro"] for x in f), 4)}
+    out["fora_da_amostra_total"] = {"padrao_com_a_escolhido": soma("padrao_teste"), "padrao_base": soma("padrao_base_teste"),
+                                    "regra_e_a_escolhidos": soma("conjunto_teste")}
+    return out
+
+
 def txt(P, mcr=None):
     s = f"+{P['g1']:g}% até à {P['n1']}.ª sessão, +{P['g2']:g}% depois, " + (f"prazo {P['nmax']}" if P["nmax"] else "sem prazo") + \
         ", " + (f"stop {P['stop']:g}%" if P["stop"] else "sem stop")
@@ -377,7 +508,11 @@ def main():
     com_mc = "--sem-mc" not in args
     args = [a for a in args if a != "--sem-mc"]
     t0 = time.time()
-    D = Dados(args[0])
+    T = Dados(args[0])                                       # todas as entradas do .npz
+    base = T.com_anos(ANOS_BASE)
+    D = T if base.all() else T.filtrar(base)                 # amostra de base: a regra do site
+    if not base.all():
+        print(f"{T.N} entradas no ficheiro (mínimo de {int(T.anos.min())} anos); amostra de base (pelo menos {ANOS_BASE} anos e {ANOS_BASE} de histórico): {D.N}")
     combos = grelha()
     mc = mascaras_mc(D) if com_mc else None
     anos = int(D.meta.get("anos", 1))
@@ -389,7 +524,8 @@ def main():
     ordem = np.argsort(-tot, kind="stable")
     j0 = int(ordem[0])
     otimo = combos[j0]
-    res = {"meta": D.meta, "objetivo": "lucro total com 1 USD por oportunidade (soma dos retornos)",
+    res = {"meta": D.meta, "amostra_base": {"anos": ANOS_BASE, "entradas": D.N, "acoes": len(set(D.s.tolist())), "entradas_no_ficheiro": T.N},
+           "objetivo": "lucro total com 1 USD por oportunidade (soma dos retornos)",
            "grelha": {"g1": G1, "n1": N1, "g2": G2, "nmax": NMAX, "stop": STOP, "mc_pos": MC_POS, "combinacoes": len(combos)},
            "padrao": {"regra": PADRAO, **medidas(D, PADRAO)},
            "otimo": {"regra": otimo, **medidas(D, otimo)},
@@ -417,6 +553,7 @@ def main():
         print(f"Ótimo com market cap: {txt(combos[jm], mcr)}: {res['otimo_mc']}")
 
     # 2) por janela de 12 meses e 3) fora da amostra
+    J = []
     if anos >= 2:
         J = janelas(D, anos)
         res["janelas"], res["fora_da_amostra"] = [], []
@@ -493,6 +630,27 @@ def main():
         print(f"  janelas {'de todo o percurso' if not x['ate'] else f"até à sessão {x['ate']}"} ({x['n']} entradas, {x['janelas']} janelas, {x['janelas_abaixo_do_piso']} fora pelo piso): "
               f"chegam a +{x['alvo']:g}%: entrada {x['chegam_entrada']:.3f}, outros dias {x['chegam_referencia']:.3f}, diferença IC 95% {x['chegam_diferenca_ic95']}; "
               f"retorno a {x['h']} sessões: entrada {x['retorno_entrada']:+.4f}, outros dias {x['retorno_referencia']:+.4f}, diferença IC 95% {x['retorno_diferenca_ic95']}")
+
+    # 7) mínimo de anos (todas as entradas do ficheiro)
+    res["anos"] = anos_minimos(T, combos, otimo, J)
+    A = res["anos"]
+    print(f"\nMínimo de anos a (entradas com pelo menos a anos, todos com acerto, e a anos de histórico); regra ótima da base: {txt(otimo)}")
+    print("    a |    n | ações | chegam a +5% [IC 95%]      | fecho 5.ª | padrão: lucro, por op [IC 95%]          | ótima da base: lucro, por op | melhor da grelha (positivas)")
+    for x in A["limiares"]:
+        print(f"  >={x['a']:>2} | {x['n']:>4} | {x['acoes']:>5} | {x['chegam']:.3f} [{x['chegam_ic95'][0]:.3f}, {x['chegam_ic95'][1]:.3f}] | {x['fecho']:+.4f} | "
+              f"{x['padrao']['lucro']:+8.2f} {x['padrao']['por_op']:+.4f} [{x['padrao']['ic95'][0]:+.4f}, {x['padrao']['ic95'][1]:+.4f}] | "
+              f"{x['otimo']['lucro']:+7.2f} {x['otimo']['por_op']:+.4f} | {x['melhor']['lucro']:+.2f} {x['melhor']['por_op']:+.4f} {txt(x['melhor']['regra'])} ({x['positivas']})")
+    print("  número exato de anos:")
+    for x in A["exatos"]:
+        print(f"   ={x['a']:>2} | {x['n']:>4} | {x['acoes']:>5} | {x['chegam']:.3f} [{x['chegam_ic95'][0]:.3f}, {x['chegam_ic95'][1]:.3f}] | {x['fecho']:+.4f} | "
+              f"{x['padrao']['lucro']:+8.2f} {x['padrao']['por_op']:+.4f} [{x['padrao']['ic95'][0]:+.4f}, {x['padrao']['ic95'][1]:+.4f}] | {x['otimo']['lucro']:+7.2f} {x['otimo']['por_op']:+.4f}")
+    for nome, x in A["tendencia"].items():
+        print(f"  tendência por ano a mais, {nome} ({x['n']} entradas): {x['simples']['declive']:+.5f} {x['simples']['ic95']}; com o ano civil: {x['com_ano_civil']['declive']:+.5f} {x['com_ano_civil']['ic95']}")
+    for x in A["fora_da_amostra"]:
+        print(f"  fora da amostra {x['de']} a {x['ate']}: padrão com a = {x['padrao_a']} (treino {x['padrao_treino_por_op']:+.4f} por op) -> {x['padrao_teste']['n']} ops {x['padrao_teste']['lucro']:+.3f} "
+              f"| padrão na base {x['padrao_base_teste']['n']} ops {x['padrao_base_teste']['lucro']:+.3f} | a = {x['conjunto_a']} e {txt(x['conjunto_regra'])} (treino {x['conjunto_treino']:+.2f}) -> {x['conjunto_teste']['n']} ops {x['conjunto_teste']['lucro']:+.3f}")
+    if A["fora_da_amostra"]:
+        print(f"  fora da amostra, total: {A['fora_da_amostra_total']}")
     res["segundos"] = round(time.time() - t0, 1)
     if saida:
         with open(saida, "w", encoding="utf-8") as fo:

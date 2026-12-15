@@ -451,7 +451,11 @@ def estudo(caminho, df, span, bruto):
     últimos ANOS_ESTUDO anos até à última cotação. Só ficam as entradas compradas (houve cotação no dia). Para cada
     uma: percurso diário até à última cotação (abertura, máximo, mínimo e fecho em retorno sobre a abertura da
     entrada, 4 casas, como no site, guardados em décimas de milésima: inteiros), dias de calendário de cada sessão
-    desde a entrada, dividendos e market cap estimado na entrada. Grava um .npz (numpy) para scripts/otimo_regra.py."""
+    desde a entrada, dividendos e market cap estimado na entrada. Grava um .npz (numpy) para scripts/otimo_regra.py.
+
+    Com MIN_ANOS e MIN_HISTORICO mais baixos (por exemplo 5 e 5) ficam também as entradas com menos anos, para estudar
+    o número mínimo de anos: cada entrada leva os seus anos (todos com acerto) e os dias de histórico até à entrada
+    (hist_dias), e o otimo_regra.py separa a amostra de base (10 anos e 10 anos de histórico)."""
     fim = span["max"].max().date()
     try:
         ini = fim.replace(year=fim.year - ANOS_ESTUDO) + dt.timedelta(days=1)
@@ -488,6 +492,7 @@ def estudo(caminho, df, span, bruto):
         s=np.array([l[0] for l, _ in comp]), data=np.array([l[3] for l, _ in comp]),
         semana=np.array([l[1] for l, _ in comp], dtype=np.int16), dia=np.array([l[2] for l, _ in comp], dtype=np.int8),
         anos=np.array([l[4] for l, _ in comp], dtype=np.int16),
+        hist_dias=np.array([(dt.date.fromisoformat(l[3]) - span.loc[l[0], "min"].date()).days for l, _ in comp], dtype=np.int32),
         r=np.array([-9 if l[5] is None else l[5] for l, _ in comp], dtype=np.int8),
         ent=np.array([np.nan if l[8] is None else l[8] for l, _ in comp], dtype=np.float64),
         mc=np.array([l[23] if l[23] is not None else (mc_hoje(l[0]) or np.nan) for l, _ in comp], dtype=np.float64),
@@ -501,6 +506,10 @@ def estudo(caminho, df, span, bruto):
           f"{N} compradas de {meta['acoes']} ações (sem cotação {meta['sem_cotacao']}); percurso até {L} sessões; "
           f"{len(dvi)} dividendos, {sem_div} entradas sem dividendos (Yahoo falhou)")
     print("  compradas por ano civil da entrada: " + ", ".join(f"{a}: {n}" for a, n in sorted(por_ano.items())))
+    por_anos = {}
+    for l, _ in comp:
+        por_anos[l[4]] = por_anos.get(l[4], 0) + 1
+    print("  compradas por número de anos (todos com acerto): " + ", ".join(f"{a}: {n}" for a, n in sorted(por_anos.items())))
 
 
 def main():
