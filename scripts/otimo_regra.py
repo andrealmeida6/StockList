@@ -603,10 +603,12 @@ def main():
     for sv in STOP_AL[1:]:
         js = np.array([j for j, P in enumerate(comb_al) if P["stop"] == sv])
         al["ordem_na_sessao"].append({"stop": sv, "melhor_vez_do_stop": round(float(tal[js].max()), 4), "melhor_vez_do_alvo": round(float(tot_ot[js].max()), 4),
-                                      "maior_distancia": round(float((tot_ot[js] - tal[js]).max()), 4), "distancia_mediana": round(float(np.median(tot_ot[js] - tal[js])), 4)})
-    print("  ordem dentro da sessão, por stop (melhor com a vez do stop | melhor com a vez do alvo | maior distância numa regra | mediana):")
+                                      "maior_distancia": round(float((tot_ot[js] - tal[js]).max()), 4), "distancia_mediana": round(float(np.median(tot_ot[js] - tal[js])), 4),
+                                      "combinacoes": int(len(js)), "positivas_vez_do_stop": int((tal[js] > 0).sum()), "positivas_vez_do_alvo": int((tot_ot[js] > 0).sum())})
+    print("  ordem dentro da sessão, por stop (melhor com a vez do stop | melhor com a vez do alvo | maior distância numa regra | mediana | combinações com lucro > 0: vez do stop / vez do alvo):")
     for x in al["ordem_na_sessao"]:
-        print(f"    stop {x['stop']:g}%: {x['melhor_vez_do_stop']:+.2f} | {x['melhor_vez_do_alvo']:+.2f} | {x['maior_distancia']:.2f} | {x['distancia_mediana']:.2f}")
+        print(f"    stop {x['stop']:g}%: {x['melhor_vez_do_stop']:+.2f} | {x['melhor_vez_do_alvo']:+.2f} | {x['maior_distancia']:.2f} | {x['distancia_mediana']:.2f} | "
+              f"{x['positivas_vez_do_stop']} / {x['positivas_vez_do_alvo']} de {x['combinacoes']}")
     if anos >= 2:
         al["fora_da_amostra"], al["fora_da_amostra_total"] = fora_da_amostra(D, comb_al, J, mel)
         for linha in al["fora_da_amostra"]:

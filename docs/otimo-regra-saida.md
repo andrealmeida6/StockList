@@ -231,6 +231,76 @@ São 57 792 × 78 ≈ 4,5 milhões de hipóteses para 336 operações: algum nic
 - **Objetivo:** só o lucro total. Não se mediu risco nem capital parado, embora as regras rápidas também ganhem aí (5 dias em carteira em média, contra 95).
 - **Market cap:** estimado (secção 7).
 
+## 10. Stops acima de 1% (15/12/2026, pedido do André)
+
+A grelha alargada passou a ter 18 stops: 1%; 1,5%; 2%; 2,5%; 3%; 3,5%; 4%; 5%; 6%; 7,5%; 10%; 12,5%; 15%; 20%; 25%; 30%; 40% e 50% (178 657 combinações). Em cada stop, o número de combinações com lucro, com as duas ordens possíveis dentro da sessão (9 403 combinações por stop):
+
+| Stop | Melhor, vez do stop | Melhor, vez do alvo | Com lucro, vez do stop | Com lucro, vez do alvo |
+| --- | ---: | ---: | ---: | ---: |
+| 1% | +0,50 | +2,92 | 19 | 7 605 |
+| 1,5% | −0,41 | +2,31 | 0 | 5 862 |
+| 2% | −0,61 | +1,97 | 0 | 5 338 |
+| 2,5% | −1,30 | +1,49 | 0 | 4 123 |
+| 3% | −1,44 | +0,94 | 0 | 2 394 |
+| 3,5% | −1,58 | +0,61 | 0 | 841 |
+| 4% | −1,96 | +0,51 | 0 | 432 |
+| 5% | −2,33 | +0,02 | 0 | 1 |
+| 6% a 50% | −0,48 a −1,96 | −0,12 a −0,61 | 0 | 0 |
+
+Valores em USD nas 336 operações. Sem stop, a melhor é −0,48 USD.
+
+**Desempate com barras de 1 hora** ([scripts/stops_intradia.py](../scripts/stops_intradia.py), resultados em [stops-intradia.json](stops-intradia.json)). O Yahoo dá barras de 1 hora dos últimos 730 dias. Cobrem as primeiras 63 sessões de 171 das 336 entradas (19/01/2024 a 25/11/2026, 84 ações). Em cada sessão de empate, decide a primeira barra que toca o stop ou o alvo; se os dois caem na mesma barra, fica por decidir e dá de novo dois limites, agora mais juntos.
+
+- As barras foram postas na escala do diário com um fator por entrada. O máximo e o mínimo horários coincidem com os do diário (± 0,01%) em 77% e 79% das 49 854 sessões; no resto ficam por dentro (as barras não apanham sempre os extremos do dia).
+- Nessas 171 entradas, a regra atual dá −6,54 USD e a melhor sem stop +1,42 USD (+3% até à 2.ª sessão, +1,5% depois, prazo 126).
+
+| Stop | Empates decididos | Stop primeiro, nos decididos | Melhor: diário, vez do stop | Horário [inferior; superior] | Diário, vez do alvo | Com lucro: horário inferior / superior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1% | 48% | 55% | −0,37 | [−0,32; +0,66] | +1,37 | 0 / 4 599 |
+| 1,5% | 52% | 51% | −0,61 | [−0,45; +0,46] | +1,08 | 0 / 2 302 |
+| 2% | 62% | 39% | −0,57 | [−0,21; +0,48] | +0,91 | 0 / 1 726 |
+| 2,5% | 71% | 32% | −0,89 | [−0,26; +0,21] | +0,64 | 0 / 520 |
+| 3% | 74% | 25% | −0,84 | [−0,19; +0,14] | +0,47 | 0 / 26 |
+| 3,5% | 79% | 19% | −0,91 | [−0,06; +0,21] | +0,42 | 0 / 40 |
+| 4% | 78% | 22% | −1,09 | [−0,02; +0,28] | +0,46 | 0 / 38 |
+| 5% | 83% | 18% | −1,04 | [−0,18; +0,05] | +0,27 | 0 / 1 |
+| 6% | 81% | 17% | −0,80 | [−0,20; +0,05] | +0,22 | 0 / 1 |
+| 7,5% | 85% | 6% | −0,88 | [−0,28; −0,08] | +0,02 | 0 / 0 |
+| 10% | 100% | 13% | −0,23 | [+0,15; +0,15] | +0,27 | 9 / 9 |
+
+**Conclusão:** nenhum stop melhora a melhor regra sem stop. No limite inferior horário, nenhuma regra com stop até 7,5% dá lucro; no superior, a melhor (+0,66 USD) fica abaixo da melhor sem stop (+1,42 USD). Com o stop de 10%, as 9 regras com lucro ganham no máximo +0,15 USD. A regra do site (a vez do stop) é pessimista sobretudo nos stops largos: com stops de 5% ou mais, o stop veio primeiro em menos de 1 em cada 5 empates decididos.
+
+## 11. Número mínimo de anos (15/12/2026, pedido do André)
+
+Variável a: só entram as oportunidades com pelo menos a anos, todos com acerto (a em a), e a anos de histórico. A regra do site é a = 10. Para a medir, o estudo foi gerado de novo com `MIN_ANOS = MIN_HISTORICO = 5` (run 49616178934): 16 278 compras em 1 170 ações. As secções 1 a 8 continuam calculadas só com a = 10 e dão os mesmos números.
+
+| a (pelo menos) | Operações | Ações | Chegam a +5% em 5 sessões | Regra atual, por operação [IC 95%] | Regra atual, total | Melhor da grelha, total | Combinações com lucro |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 | 16 278 | 1 170 | 58,0% | −0,24% [−0,73%; +0,23%] | −39,71 | +205,38 | 388 |
+| 6 | 6 485 | 721 | 59,1% | −0,20% [−0,89%; +0,44%] | −12,77 | +94,15 | 388 |
+| 7 | 3 043 | 513 | 59,0% | −0,68% [−1,59%; +0,22%] | −20,57 | +5,45 | 12 |
+| 8 | 1 350 | 334 | 59,2% | −0,54% [−1,85%; +0,62%] | −7,33 | +4,86 | 80 |
+| 9 | 624 | 199 | 57,1% | −1,42% [−3,53%; +0,41%] | −8,86 | +1,05 | 113 |
+| 10 | 336 | 131 | 52,1% | −3,89% [−7,63%; −0,90%] | −13,08 | −1,43 | 0 |
+| 11 | 188 | 87 | 53,7% | −4,06% [−8,15%; −0,70%] | −7,64 | −0,41 | 0 |
+| 12 | 115 | 51 | 53,0% | −1,98% [−6,92%; +1,63%] | −2,28 | +3,15 | 52 |
+| 13 | 54 | 25 | 57,4% | +0,84% [−4,33%; +3,92%] | +0,45 | +3,11 | 18 479 |
+| 14 | 27 | 12 | 63,0% | +0,92% [−3,71%; +4,00%] | +0,25 | +2,11 | 20 592 |
+| 15 | 14 | 7 | 57,1% | +0,41% [−4,67%; +4,17%] | +0,06 | +0,99 | 18 922 |
+| 16 | 6 | 5 | 16,7% | −5,29% [−17,2%; +3,21%] | −0,32 | +0,23 | 1 834 |
+
+Totais em USD (57 792 combinações da grelha base).
+
+- **Os anos não aumentam o acerto.** A parte que chega a +5% em 5 sessões anda entre 50% e 63% em todos os a. Por cada ano a mais, o acerto muda +0,26 pontos percentuais, IC 95% [−0,39; +0,89] (bootstrap por ação; com efeito fixo do ano civil, +0,27 [−0,37; +0,90]). O resultado da regra atual muda −0,16 pontos por ano, IC [−0,50; +0,15].
+- **Os "positivos" de a ≥ 13 são poucos e ruidosos:** 54 operações em 25 ações, com intervalos de ±4 pontos que incluem o zero, e o melhor de 57 792 combinações. Com tão poucas operações, milhares de combinações dão lucro por acaso.
+- **Os lucros de a = 5 e 6 (+205 e +94 USD) vêm de alvos altos (+15% a +30%) sem prazo**, ou seja, de manter as posições abertas. Contam com o viés de sobrevivência, que aqui pesa mais porque entram ações mais novas e mais pequenas.
+- **Fora da amostra** (escolher a, ou a e a regra, só com o que se sabia antes de cada janela; 4 janelas):
+  - com a regra atual e a escolhido antes: +56,92 USD em 3 153 operações, mas quase tudo vem de uma janela (+58,09 em 2 890 com a = 5) e as outras três perdem; a = 10 dá −12,28 em 276;
+  - escolhendo a e a regra em conjunto: −158,07 USD em 10 017 operações (−306,31 na última janela, com a = 5 e +30% sem prazo).
+  O a escolhido salta entre 5, 8 e 13 de janela para janela.
+
+**Conclusão:** o número mínimo de anos não é uma variável útil. Exigir mais anos reduz muito as operações sem aumentar o acerto. Os resultados de a ≥ 13 parecem bons mas não se distinguem de zero. A calculadora do site tem o campo "Anos mínimos" para experimentar, mas só a partir de 10, porque o ficheiro do último ano só tem essas entradas.
+
 ## 9. Como reproduzir
 
 1. Dados: Actions → "Ótimo da regra de saída" (`.github/workflows/otimo.yml`, só a pedido). Corre `python scripts/semanas_5pct.py - semanas_5pct.csv --estudo estudo_5anos.npz` com o universo inteiro e guarda o `estudo_5anos.npz` nos artefactos (90 dias). Os números deste relatório vêm do run 49573362637, de 15/12/2026.
