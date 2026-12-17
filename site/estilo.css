@@ -614,7 +614,7 @@ button.ps-av:focus-visible{outline:2px solid var(--secondary);outline-offset:3px
 .ps-calc-c small{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ps-calc-c:has(input.ps-calc-err) .ps-calc-i{border-color:#c62828}
 .ps-calc-o{display:block;min-height:16px}
-.ps-calc-o1{display:inline-block;max-width:100%;font:inherit;font-size:11.5px;line-height:16px;padding:0;border:0;background:none;color:#a86a00;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ps-calc-o1{display:inline-block;max-width:100%;font:inherit;font-size:11.5px;line-height:16px;padding:0;border:0;background:none;color:var(--ok);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 button.ps-calc-o1{cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
 button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);text-decoration-style:solid}
 .ps-calc-o1.ps-on{color:var(--muted)}
@@ -638,10 +638,10 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-dr input::-moz-range-thumb{pointer-events:auto;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid var(--primary);cursor:grab}
 .ps-dr input:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var(--primary-50)}
 .ps-dr input.ps-cima{z-index:2}
-.ps-dr-o{position:absolute;top:4px;width:3px;height:20px;margin-left:-1.5px;border-radius:2px;background:#e8a317;box-shadow:0 0 0 1px #fff;z-index:1;pointer-events:none}
+.ps-dr-o{position:absolute;top:4px;width:3px;height:20px;margin-left:-1.5px;border-radius:2px;background:var(--ok);box-shadow:0 0 0 1px #fff;z-index:1;pointer-events:none}
 .ps-calc-ot{margin:8px 0 0;font-size:12.5px;line-height:1.5;display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
 .ps-calc-ot b{color:var(--primary)}.ps-calc-ot-b.ps-btn{min-height:26px;padding:2px 10px;font-size:12px}.ps-calc-ot small{font-size:11.5px;color:var(--muted)}
-.ps-calc-ot-i{display:inline-block;width:3px;height:13px;border-radius:2px;background:#e8a317}
+.ps-calc-ot-i{display:inline-block;width:3px;height:13px;border-radius:2px;background:var(--ok)}
 .ps-dr-esc{position:relative;height:16px;font-size:11px;color:var(--muted);margin:2px 9px 0}
 .ps-dr-esc span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
 .ps-dr-esc span:first-child{transform:none}.ps-dr-esc span:last-child{transform:translateX(-100%)}

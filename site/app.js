@@ -430,7 +430,7 @@
       calcCampo('custo', 'Custos por operação', '%', 0.05, 0, 10, 'compra + venda', 'Custos de compra e venda somados, em % do valor') +
       '</div><div class="ps-calc-f">' +
       calcCampo('anos', 'Anos mínimos', 'anos', 1, a0, ANOS_MAX(), a0 + ' = todas (N em N)', 'Só entram as oportunidades com pelo menos este número de anos, todos com acerto (por exemplo 12 = 12 em 12). Com ' + a0 + ' entram todas.') +
-      mcSlider() + '</div><div class="ps-calc-a"><small class="ps-calc-an">A laranja, o ótimo de cada campo com os outros como estão (clique para o usar). É escolhido depois de ver o resultado: otimista.</small><button type="button" class="ps-btn ps-btn-s" data-a="calcRepor">Repor os valores de origem</button></div></div></details>' +
+      mcSlider() + '</div><div class="ps-calc-a"><small class="ps-calc-an">A verde, o ótimo de cada campo com os outros como estão (clique para o usar). É escolhido depois de ver o resultado: otimista.</small><button type="button" class="ps-btn ps-btn-s" data-a="calcRepor">Repor os valores de origem</button></div></div></details>' +
       '<div data-regra-t>' + tabelaRegra(l) + '</div></div>';
   };
   var mcSlider = function () {
