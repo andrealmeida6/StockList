@@ -613,7 +613,13 @@ button.ps-av:focus-visible{outline:2px solid var(--secondary);outline-offset:3px
 .ps-calc-i em{font-style:normal;font-size:12px;color:var(--muted);padding:0 10px;display:flex;align-items:center;background:var(--neutro-50,#f3f4f6);border-left:1px solid var(--line-soft)}
 .ps-calc-c small{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ps-calc-c:has(input.ps-calc-err) .ps-calc-i{border-color:#c62828}
-.ps-calc-a{margin-top:12px;display:flex;justify-content:flex-end}
+.ps-calc-o{display:block;min-height:16px}
+.ps-calc-o1{display:inline-block;max-width:100%;font:inherit;font-size:11.5px;line-height:16px;padding:0;border:0;background:none;color:#a86a00;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button.ps-calc-o1{cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
+button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);text-decoration-style:solid}
+.ps-calc-o1.ps-on{color:var(--muted)}
+.ps-calc-a{margin-top:12px;display:flex;justify-content:flex-end;align-items:center;gap:8px 16px;flex-wrap:wrap}
+.ps-calc-an{flex:1;min-width:200px;font-size:11.5px;color:var(--muted)}
 .ps-calc-f{display:flex;align-items:flex-start;gap:14px 28px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line-soft)}
 .ps-calc-f>.ps-calc-c{flex:0 0 150px}
 .ps-calc-f>.ps-calc-mc{flex:1;min-width:0}

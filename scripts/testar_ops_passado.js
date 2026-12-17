@@ -61,6 +61,20 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     ok(+(await p.$eval('[data-calc="mc1"]', x => x.value)) === 20, 'os cursores não se cruzam');
     await p.click('[data-a="calcRepor"]');
     ok(await tabT() === antes && await p.$eval('[data-mc-txt]', x => x.innerText) === 'todos os market caps', 'repor o market cap');
+    // ótimo de cada campo (17/12/2026): por baixo de cada campo; clicar põe o valor no campo, e o lucro tem de ser o anunciado
+    const o1 = await p.$$eval('[data-calc-o]', a => a.map(x => x.getAttribute('data-calc-o') + ' = ' + x.innerText.replace(/\s+/g, ' ')));
+    console.log('ótimos: ' + o1.join(' // '));
+    ok(o1.length === 6 && o1.every(x => /ótimo: /.test(x)), 'ótimo por campo: ' + o1.length);
+    for (const k of ['g1', 'stop']) {
+      const bt = await p.$('[data-calc-o="' + k + '"] button');
+      if (!bt) continue;
+      const v = (await bt.getAttribute('data-v')).split(':')[1], txt = await bt.innerText(), luc = txt.match(/([+−-][\d\s\u00a0\u202f]*,\d\d[\s\u00a0\u202f]*USD)/);
+      await bt.click();
+      const val = await p.$eval('[data-calc="' + k + '"]', x => x.value), apl = await tabT();
+      ok(+val === +v && luc && apl.indexOf(luc[1]) >= 0 && /o atual/.test(await p.$eval('[data-calc-o="' + k + '"]', x => x.innerText)), 'clicar no ótimo de ' + k + ': ' + val + ' ' + apl + ' contra ' + txt);
+      await p.click('[data-a="calcRepor"]');
+    }
+    ok(await tabT() === antes, 'repor depois dos ótimos');
     // ótimo do market cap (17/12/2026): duas marcas no slider; "Aplicar" põe o slider no ótimo e o lucro tem de ser o anunciado
     const otTxt = await p.$eval('[data-mc-ot]', x => x.innerText), nMarcas = await p.$$eval('.ps-dr-o', a => a.length);
     console.log('ótimo: ' + otTxt.replace(/\s+/g, ' ') + ' (' + nMarcas + ' marcas)');
