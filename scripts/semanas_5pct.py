@@ -19,7 +19,8 @@ o +5% foi atingido. Os preços são os do Yahoo, ajustados a desdobramentos (spl
 Lê os Parquet anuais do bucket `stocklist` (anos/AAAA.parquet). Só lê: não escreve no Supabase.
 
 Uso: python scripts/semanas_5pct.py [pasta_com_parquets] [saida.csv] [--json site/dados/oportunidades.json]
-                                     [--passado site/dados/oportunidades_passado.json] [--estudo estudo_5anos.npz]
+                                     [--passado site/dados/oportunidades_passado.json]
+                                     [--historico site/dados/oportunidades_historico.json] [--estudo estudo_5anos.npz]
 Sem pasta (ou com "-"), descarrega os anos do Storage público para a memória.
 Com --json, grava também os dados do site (index.html): oportunidades, resultado de cada ano e nomes do AllSTK.xlsx.
 Com --passado, grava as oportunidades que existiam no último ano e o que aconteceu (ver passado()), e também se
@@ -27,6 +28,8 @@ teriam passado com critérios mais largos: +GANHO_ALT (2,5%) nas mesmas SESSOES 
 sessões (pedido do André, 13/12/2026), e o retorno da regra de saída +GANHO até à sessão SESSOES e +GANHO_ALT
 depois, até SESSOES_ALT sessões (pedido do André, 14/12/2026). Grava também o percurso diário de cada entrada
 (abertura, máximo, mínimo e fecho de SESSOES_CALC sessões sobre a abertura da entrada) para a calculadora do site.
+Com --historico (só junto com --passado), grava também as mesmas entradas desde HIST_DESDE (2020-01-01; antes disso
+quase não há ações com 10 anos de dados), com o percurso em inteiros, para alargar o período no site (17/12/2026).
 Com --estudo, grava as oportunidades dos últimos ANOS_ESTUDO anos tal como existiam em cada dia, com o percurso
 diário, os dividendos e o market cap estimado de cada entrada comprada, num .npz para scripts/otimo_regra.py
 (procura dos critérios de saída ótimos, pedido do André, 15/12/2026). Ver estudo().
@@ -229,6 +232,7 @@ def gravar_json(caminho, sel, df, span, resumo):
 
 
 DIAS_PASSADO = int(os.environ.get("DIAS_PASSADO", 400))
+HIST_DESDE = dt.date.fromisoformat(os.environ.get("HIST_DESDE", "2020-01-01"))   # início do --historico
 ANOS_ESTUDO = int(os.environ.get("ANOS_ESTUDO", 5))      # janela do --estudo, em anos até à última cotação
 
 
@@ -393,7 +397,7 @@ def entradas_passado(df, span, ini, ate):
     return linhas
 
 
-def passado(caminho, df, span, bruto=None):
+def passado(caminho, df, span, bruto=None, historico=None):
     """Oportunidades de cada dia do último ano tal como existiam nesse dia, e o que aconteceu.
 
     Para uma entrada na data D (ano ISO Y, semana w, dia d), a combinação (ação, w, d) é uma oportunidade
@@ -408,11 +412,27 @@ def passado(caminho, df, span, bruto=None):
     """
     fim = span["max"].max().date()
     ini, ate = fim - dt.timedelta(days=DIAS_PASSADO), fim + dt.timedelta(days=21)   # depois da última cotação: por apurar
-    linhas = entradas_passado(df, span, ini, ate)
+    h_ini = min(HIST_DESDE, ini) if historico else ini
+    todas = entradas_passado(df, span, h_ini, ate)
     nomes = nomes_allstk()
     if bruto is not None:
-        percursos(bruto, linhas)
-        caps_entrada(bruto, linhas, nomes)
+        percursos(bruto, todas)
+        caps_entrada(bruto, todas, nomes)
+    if historico:
+        gravar_passado(historico, todas, h_ini, ate, fim, nomes, bruto is not None, inteiro=True)
+    linhas = [l for l in todas if l[3] >= ini.isoformat()]
+    gravar_passado(caminho, linhas, ini, ate, fim, nomes, bruto is not None)
+
+
+def gravar_passado(caminho, linhas, ini, ate, fim, nomes, com_percurso, inteiro=False):
+    """Grava o JSON do passado() (último ano) ou do histórico (--historico, desde HIST_DESDE).
+
+    Com inteiro=True (histórico, 17/12/2026, pedido do André: alargar o período do "Há um ano"), o percurso vai em
+    décimas de milésima (inteiros: 0,1234 -> 1234, "unidade_percurso": 0.0001) para o ficheiro ficar mais pequeno;
+    o site divide por 10 000 e obtém exatamente os mesmos números (o percurso já está arredondado a 4 casas)."""
+    if inteiro:
+        linhas = [l[:21] + [[[int(round(v * 10000)) for v in c] for c in l[21]] if l[21] else l[21]] + l[22:]
+                  if len(l) > 21 else l for l in linhas]
     acoes = {s: {"nome": (nomes.get(s) or (None,))[0] or s, "industria": (nomes.get(s) or (None, None))[1],
                  "mc": (nomes.get(s) or (None, None, None))[2]}
              for s in sorted({l[0] for l in linhas})}
@@ -424,10 +444,12 @@ def passado(caminho, df, span, bruto=None):
                          "entrada", "saida", "data_saida", "gmin_antes", "gmed_antes",
                          "resultado_ganho_alt", "sessao_ganho_alt", "resultado_sessoes_alt", "sessao_sessoes_alt",
                          "ret_fecho_sessoes", "ret_fecho_sessoes_alt", "sessao_regra", "ret_regra"]
-                        + (["percurso", "dividendos", "mc_entrada"] if bruto is not None else []),
+                        + (["percurso", "dividendos", "mc_entrada"] if com_percurso else []),
              "resultado": {"1": "chegou a +GANHO", "0": "não chegou", "-1": "sem cotação nesse dia (falha)",
                            "null": "ainda por apurar"},
              "acoes": acoes, "entradas": linhas}
+    if inteiro:
+        dados["unidade_percurso"] = 0.0001
     os.makedirs(os.path.dirname(os.path.abspath(caminho)), exist_ok=True)
     with open(caminho, "w", encoding="utf-8") as f:
         json.dump(dados, f, ensure_ascii=False, separators=(",", ":"))
@@ -523,6 +545,11 @@ def main():
         i = args.index("--passado")
         saida_passado = args[i + 1]
         del args[i:i + 2]
+    saida_hist = None
+    if "--historico" in args:
+        i = args.index("--historico")
+        saida_hist = args[i + 1]
+        del args[i:i + 2]
     if "--estudo" in args:
         i = args.index("--estudo")
         saida_estudo = args[i + 1]
@@ -534,7 +561,7 @@ def main():
     print(f"Lidas {len(df):,} linhas de {total:,} ações")
     r, det, span = analisar(df)
     if saida_passado:
-        passado(saida_passado, det, span, df)
+        passado(saida_passado, det, span, df, saida_hist)
     if saida_estudo:
         estudo(saida_estudo, det, span, df)
 
