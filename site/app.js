@@ -10,8 +10,9 @@
 (function () {
   'use strict';
 
-  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, pq: '', plim: 100, tlp: null, pa: false, mc: '0' };
+  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, pq: '', plim: 100, tlp: null, pa: false, mc: '0', per: null };
   var PS = null;   // site/dados/oportunidades_passado.json: as oportunidades de há um ano e o que aconteceu
+  var HS = null, HS_EST = '';   // site/dados/oportunidades_historico.json: as mesmas desde 2020 (só ao abrir o bloco)
   var main = document.getElementById('conteudo');
   var DIAS = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'];
 
@@ -237,17 +238,42 @@
     }
     return out;
   };
+  var linhaPS = function (l, F) {
+    return { s: l[0], w: l[1], d: l[2], dt: deStr(l[3]), ds: l[3], anos: l[4], r: l[5], g: l[6], ses: l[7], ent: l[8], sai: l[9], dsai: l[10], gmin: l[11], gmed: l[12],
+             ra: l[13], sa: l[14], rl: l[15], sl: l[16], f5: l[17], f30: l[18], sr: l[19], rr: l[20], pc: l[21], dv: l[22], mc: l[23] != null ? l[23] : (F.acoes[l[0]] || {}).mc };
+  };
+  /* pesquisa, dia de entrada e market cap (os filtros de cima) */
+  var filtroPS = function (x, F, q) {
+    var a = F.acoes[x.s] || {};
+    return (U.dia === '0' || +U.dia === x.d) && mcOk(x.mc) &&
+      (!q || (x.s + ' ' + (a.nome || '') + ' ' + (a.industria || '')).toLowerCase().indexOf(q) >= 0 || String(x.w) === q);
+  };
+  /* --- período do "Há um ano" (17/12/2026, pedido do André: alargar os anos com uma linha do tempo em slider) -----
+     site/dados/oportunidades_historico.json tem as mesmas entradas do oportunidades_passado.json desde 2020, calculadas
+     da mesma forma (scripts/semanas_5pct.py --historico: em cada dia só com os anos anteriores). Só se lê ao abrir o
+     bloco. U.per = null: o último ano, como antes (as semanas por baixo da linha do tempo de cima); U.per = [a, b]:
+     os meses a..b de hsMeses(). A linha do tempo, as barras, a calculadora e o ótimo seguem o período. */
+  var perAtivo = function () { return !!(U.per && HS); };
+  var fontePS = function () { return perAtivo() ? HS : PS; };
+  var hsLinhas = function () { return HS._x || (HS._x = HS.entradas.map(function (l) { return linhaPS(l, HS); })); };
+  var hsMeses = function () {
+    if (!HS) return [];
+    if (HS._m) return HS._m;
+    var ini = HS.entradas.length ? HS.entradas[0][3] : HS.desde, fim = HS.ate.slice(0, 7), y = +ini.slice(0, 4), k = +ini.slice(5, 7) - 1, m = [];
+    for (;;) { var c = y + '-' + (k < 9 ? '0' : '') + (k + 1); m.push(c); if (c >= fim) break; if (++k > 11) { k = 0; y++; } }
+    return (HS._m = m);
+  };
   var passadoBase = function () {
+    var q = U.q.trim().toLowerCase();
+    if (perAtivo()) {
+      var M = hsMeses(), m0 = M[U.per[0]], m1 = M[U.per[1]];
+      return hsLinhas().filter(function (x) { var m = x.ds.slice(0, 7); return m >= m0 && m <= m1 && filtroPS(x, HS, q); });
+    }
     if (!PS) return [];
-    var q = U.q.trim().toLowerCase(), chaves = {};
+    var chaves = {};
     semanasPassado().forEach(function (w) { if (w.s) chaves[w.chave] = true; });
-    return PS.entradas.map(function (l) { return { s: l[0], w: l[1], d: l[2], dt: deStr(l[3]), anos: l[4], r: l[5], g: l[6], ses: l[7], ent: l[8], sai: l[9], dsai: l[10], gmin: l[11], gmed: l[12],
-                                   ra: l[13], sa: l[14], rl: l[15], sl: l[16], f5: l[17], f30: l[18], sr: l[19], rr: l[20], pc: l[21], dv: l[22], mc: l[23] != null ? l[23] : (PS.acoes[l[0]] || {}).mc }; })
-      .filter(function (x) {
-        var a = PS.acoes[x.s] || {};
-        return chaves[isoSemana(x.dt).ano + '-' + x.w] && (U.dia === '0' || +U.dia === x.d) && mcOk(x.mc) &&
-          (!q || (x.s + ' ' + (a.nome || '') + ' ' + (a.industria || '')).toLowerCase().indexOf(q) >= 0 || String(x.w) === q);
-      });
+    return PS.entradas.map(function (l) { return linhaPS(l, PS); })
+      .filter(function (x) { return chaves[isoSemana(x.dt).ano + '-' + x.w] && filtroPS(x, PS, q); });
   };
   var contaRes = function (l) {
     var c = { n: l.length, ok: 0, no: 0, sc: 0, pa: 0, alt: 0, ra: 0, rl: 0 };
@@ -307,10 +333,10 @@
      de anos, todos com acerto (N em N). O mínimo é o critério dos dados (criterios.min_anos, 10) e o máximo o maior
      número de anos das entradas. Com o mínimo dos dados entram todas. */
   var ANOS_MIN = function () { return (PS && PS.criterios.min_anos) || CALC0.anos; };
-  var ANOS_MAX = function () { var m = ANOS_MIN(); if (PS) PS.entradas.forEach(function (l) { if (l[4] > m) m = l[4]; }); return m; };
+  var ANOS_MAX = function () { var m = ANOS_MIN(), F = fontePS(); if (F) F.entradas.forEach(function (l) { if (l[4] > m) m = l[4]; }); return m; };
   var calcDentro = function (x) { return mcDentro(x) && (CALC.anos <= ANOS_MIN() || x.anos >= CALC.anos); };
   Object.keys(CALC0).forEach(function (k) { CALC[k] = CALC0[k]; });
-  var CALC_MAX = function () { return (PS && PS.criterios.sessoes_calc) || 30; };
+  var CALC_MAX = function () { var F = fontePS(); return (F && F.criterios.sessoes_calc) || 30; };
   /* resultado de uma entrada com os parâmetros P: { r: retorno total, d: dos quais dividendos, s: sessão da venda (ou
      da avaliação), m: 'g1' | 'g2' | 'stop' | 'fim' | 'aberta' }, ou null se não houve compra */
   var operar = function (x, P) {
@@ -597,7 +623,127 @@
     CALC[k] = x;
     return true;
   };
+  var legendaPassado = function () {
+    return '<div class="ps-tl-cab"><div class="ps-leg" aria-hidden="true"><span><i class="r ps-tlp-ok"></i>Chegou a +' + Math.round(D.criterios.ganho * 100) + '%</span><span><i class="r ps-tlp-alt"></i>Só com critério alargado (+' + altG() + ' em ' + D.criterios.sessoes + ' sessões ou +' + Math.round(D.criterios.ganho * 100) + '% em ' + altS() + ' sessões)</span><span><i class="r ps-tlp-no"></i>Não chegou (ou sem cotação)</span><span><i class="r ps-tlp-pa"></i>Por apurar</span></div>';
+  };
+  /* segmentos empilhados de uma barra (de baixo para cima: chegou, só alargado, não chegou, por apurar) */
+  var segsRes = function (c, max) {
+    var alt = function (n) { return max ? (n / max * 100).toFixed(1) + '%' : '0'; };
+    return c.n ? (c.pa ? '<span class="sg pa" style="height:' + alt(c.pa) + '"></span>' : '') + (c.no + c.sc - c.alt ? '<span class="sg no" style="height:' + alt(c.no + c.sc - c.alt) + '"></span>' : '') +
+      (c.alt ? '<span class="sg alt" style="height:' + alt(c.alt) + '"></span>' : '') + (c.ok ? '<span class="sg ok" style="height:' + alt(c.ok) + '"></span>' : '') : '<i></i>';
+  };
+  var mesTxt = function (m, longo) { var k = +m.slice(5, 7) - 1; return longo ? MESES_L[k] + ' de ' + m.slice(0, 4) : MESES_C[k] + ' ' + m.slice(0, 4); };
+  /* intervalo de meses do slider: o escolhido, ou os meses do último ano (as semanas por baixo da linha do tempo de cima) */
+  var perIntervalo = function () {
+    var M = hsMeses();
+    if (U.per) return U.per;
+    var sem = semanasPassado().filter(function (w) { return w.s; }), a = M.indexOf(isoStr(sem[0].s).slice(0, 7)), b = M.indexOf(isoStr(sem[sem.length - 1].fim).slice(0, 7));
+    return [Math.max(0, a), b < 0 ? M.length - 1 : b];
+  };
+  var perTxt = function () {
+    if (!perAtivo()) return 'Último ano <span class="ps-mut">(as semanas por baixo da linha do tempo de cima)</span>';
+    var M = hsMeses(), a = U.per[0], b = U.per[1], n = b - a + 1;
+    return (a === b ? mesTxt(M[a], true) : 'De ' + mesTxt(M[a]) + ' a ' + mesTxt(M[b])) + ' <span class="ps-mut">(' + (n === 1 ? '1 mês' : n + ' meses') + ')</span>';
+  };
+  var PER_AT = [['', 'Último ano'], ['n:24', '2 anos'], ['n:36', '3 anos'], ['n:60', '5 anos'], ['tudo', 'Tudo']];
+  var perAtalho = function () {
+    if (!U.per) return '';
+    var M = hsMeses(), a = U.per[0], b = U.per[1];
+    if (b !== M.length - 1) return null;
+    if (a === 0) return 'tudo';
+    var n = b - a + 1; return [24, 36, 60].indexOf(n) >= 0 && M.length > n ? 'n:' + n : null;
+  };
+  var periodoHtml = function () {
+    if (!PS) return '';
+    if (!HS) return '<p class="ps-per-v ps-small ps-mut">' + (HS_EST === 'a carregar' ? 'A carregar o histórico desde 2020…' : HS_EST === '404' ? 'O histórico desde 2020 ainda não foi calculado (scripts/semanas_5pct.py --historico).' :
+      HS_EST ? 'Não foi possível ler o histórico (' + e(HS_EST) + ').' : '') + '</p>';
+    var M = hsMeses(), N = M.length, iv = perIntervalo(), q = U.q.trim().toLowerCase(), pos = {}, cs = M.map(function () { return []; }), max = 0, at = perAtalho();
+    M.forEach(function (m, i) { pos[m] = i; });
+    hsLinhas().forEach(function (x) { var i = pos[x.ds.slice(0, 7)]; if (i != null && filtroPS(x, HS, q)) cs[i].push(x); });
+    cs = cs.map(contaRes); cs.forEach(function (c) { max = Math.max(max, c.n); });
+    var barras = cs.map(function (c, i) {
+      var tip = mesTxt(M[i], true).replace(/^./, function (z) { return z.toUpperCase(); }) + ' · ' + resumoRes(c).replace(/<[^>]+>/g, '');
+      return '<button type="button" class="ps-per-b' + (i < iv[0] || i > iv[1] ? ' fora' : '') + (c.n ? '' : ' zero') + '" data-a="per" data-v="r:' + i + ':' + i + '" aria-label="' + e(tip + ' (ver só este mês)') + '" data-tip="' + e(tip) + '">' + segsRes(c, max) + '</button>';
+    }).join('');
+    var esc = M.map(function (m, i) { return { m: m, i: i }; }).filter(function (o) { return o.i === 0 || o.m.slice(5) === '01'; }).map(function (o) {
+      var a = o.m.slice(0, 4), f = o.i; while (f + 1 < N && M[f + 1].slice(0, 4) === a) f++;   // clicar no ano: o período passa a ser esse ano
+      return '<span style="left:' + (N > 1 ? o.i / (N - 1) * 100 : 0).toFixed(4) + '%"><button type="button" data-a="per" data-v="r:' + o.i + ':' + f + '" title="Ver só ' + a + '">' + a + '</button></span>';
+    }).join('');
+    return '<div class="ps-per-cab"><span class="ps-calc-l">Período</span><b data-per-txt>' + perTxt() + '</b><span class="ps-per-at" role="group" aria-label="Atalhos do período">' +
+      PER_AT.map(function (a) { var on = a[0] === at; return '<button type="button" data-a="per" data-v="' + a[0] + '" aria-pressed="' + on + '">' + a[1] + '</button>'; }).join('') + '</span></div>' +
+      '<div class="ps-per-ler ps-small ps-mut" data-per-ler>Oportunidades de cada mês desde ' + mesTxt(M[0], true) + ', com os filtros de cima. Arraste os extremos ou clique num mês.</div>' +
+      '<div class="ps-per-h" style="--m:' + Math.max(N - 1, 1) + ';grid-template-columns:repeat(' + N + ',1fr)" data-per-h>' + barras + '</div>' +
+      '<div class="ps-dr ps-per-dr"><span class="ps-dr-t"></span><span class="ps-dr-f" data-per-f style="' + perFill(iv) + '"></span>' +
+      '<input type="range" min="0" max="' + (N - 1) + '" step="1" value="' + iv[0] + '" data-per="0"' + (iv[0] > (N - 1) / 2 ? ' class="ps-cima"' : '') + ' aria-label="Primeiro mês do período" aria-valuetext="' + mesTxt(M[iv[0]], true) + '">' +
+      '<input type="range" min="0" max="' + (N - 1) + '" step="1" value="' + iv[1] + '" data-per="1" aria-label="Último mês do período" aria-valuetext="' + mesTxt(M[iv[1]], true) + '"></div>' +
+      '<div class="ps-dr-esc ps-per-esc">' + esc + '</div>';
+  };
+  var perFill = function (iv) { var N = Math.max(hsMeses().length - 1, 1); return 'left:' + (iv[0] / N * 100) + '%;right:' + (100 - iv[1] / N * 100) + '%'; };
+  /* enquanto se arrasta: só o texto, o preenchimento e os meses de fora; o resto (linha do tempo e calculadora) logo a seguir */
+  var PER_T = null;
+  var perAtualizar = function () {
+    var w = main.querySelector('[data-periodo]'); if (!w) return;
+    var iv = perIntervalo(), M = hsMeses(), at = perAtalho();
+    var t = w.querySelector('[data-per-txt]'); if (t) t.innerHTML = perTxt();
+    var f = w.querySelector('[data-per-f]'); if (f) f.setAttribute('style', perFill(iv));
+    [].forEach.call(w.querySelectorAll('.ps-per-b'), function (b, i) { b.classList.toggle('fora', i < iv[0] || i > iv[1]); });
+    [].forEach.call(w.querySelectorAll('.ps-per-at button'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-v') === at)); });
+    [].forEach.call(w.querySelectorAll('[data-per]'), function (i) { var k = +i.getAttribute('data-per'); i.setAttribute('aria-valuetext', mesTxt(M[iv[k]], true)); });
+    var i0 = w.querySelector('[data-per="0"]'); if (i0) i0.classList.toggle('ps-cima', iv[0] > (M.length - 1) / 2);
+    clearTimeout(PER_T); PER_T = setTimeout(function () { redesenharPassado(true); }, 120);
+  };
+  var redesenharPeriodo = function () { var w = main.querySelector('[data-periodo]'); if (w) w.innerHTML = periodoHtml(); };
+  var carregarHist = function () {
+    if (HS || HS_EST === 'a carregar' || HS_EST === '404') return;
+    HS_EST = 'a carregar'; redesenharPeriodo();
+    fetch('site/dados/oportunidades_historico.json', { cache: 'no-cache' }).then(function (r) {
+      if (r.status === 404) throw new Error('404');
+      if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
+    }).then(function (j) {
+      if (!j || !j.entradas) throw new Error('sem entradas');
+      var u = j.unidade_percurso ? Math.round(1 / j.unidade_percurso) : 1;   // percurso em inteiros: 1234 -> 0,1234 (o mesmo número)
+      if (u !== 1) j.entradas.forEach(function (l) { if (l[21]) l[21] = l[21].map(function (c) { return c.map(function (v) { return v / u; }); }); });
+      HS = j; HS_EST = 'ok';
+      if (U.per) redesenharPassado(); else redesenharPeriodo();
+    }).catch(function (err) { HS_EST = err.message; redesenharPeriodo(); });
+  };
+  /* linha do tempo do período escolhido: semanas até 18 meses; acima disso, só o resumo (os meses já estão no histograma) */
+  var timelineHist = function () {
+    var base = passadoBase(), M = hsMeses(), iv = U.per, nm = iv[1] - iv[0] + 1, tl = U.tlp || '', bk = [], pos = {}, max = 0, sem = nm <= 18;
+    var selW = tl.charAt(0) === 'w' ? tl.slice(2) : '', selM = tl.charAt(0) === 'm' ? tl.slice(2) : '';
+    if (sem) {
+      var d0 = deStr(M[iv[0]] + '-01'), u = M[iv[1]], ult = soma(utc(+u.slice(0, 4), +u.slice(5, 7), 1), -1);
+      for (var s = soma(d0, 1 - isoDia(d0)); s <= ult; s = soma(s, 7)) { pos[isoStr(s)] = bk.length; bk.push({ v: 'w:' + isoStr(s), s: s, fim: soma(s, 6), qui: soma(s, 3), l: [] }); }
+      base.forEach(function (x) { var k = pos[isoStr(soma(x.dt, 1 - isoDia(x.dt)))]; if (k != null) bk[k].l.push(x); });
+    } else {
+      for (var i = iv[0]; i <= iv[1]; i++) { pos[M[i]] = bk.length; bk.push({ v: 'm:' + M[i], m: M[i], l: [] }); }
+      base.forEach(function (x) { var k = pos[x.ds.slice(0, 7)]; if (k != null) bk[k].l.push(x); });
+    }
+    bk.forEach(function (b) { b.c = contaRes(b.l); max = Math.max(max, b.c.n); });
+    var barras = bk.map(function (b, k) {
+      var v = b.v.slice(2), on = b.v === tl || (sem && selM && (isoStr(b.s).slice(0, 7) === selM || isoStr(b.fim).slice(0, 7) === selM));
+      var nome = sem ? 'Semana ' + isoSemana(b.s).sem + ' de ' + isoSemana(b.s).ano + ' · ' + intervaloTl(b.s, b.fim) : mesTxt(v, true).replace(/^./, function (z) { return z.toUpperCase(); });
+      var tip = nome + ' · ' + resumoRes(b.c).replace(/<[^>]+>/g, '');
+      return '<button type="button" class="ps-tl-b ps-tlp-b' + (on ? ' on' : '') + (b.c.n ? '' : ' zero') + '" style="grid-column:' + (k + 1) + '" data-a="tlp" data-v="' + b.v + '" aria-pressed="' + (b.v === tl) + '" aria-label="' + e(tip) + '" data-tip="' + e(tip) + '">' + segsRes(b.c, max) + '</button>';
+    }).join('');
+    var grupos = [];
+    bk.forEach(function (b, k) { var c = sem ? isoStr(b.qui).slice(0, 7) : b.m.slice(0, 4), g = grupos[grupos.length - 1]; if (g && g.c === c) g.span++; else grupos.push({ c: c, ini: k, span: 1 }); });
+    var rotulos = grupos.map(function (g, k) {
+      var col = 'grid-column:' + (g.ini + 1) + ' / span ' + g.span;
+      if (sem) { var mes = +g.c.slice(5) - 1; return '<button type="button" class="ps-tl-m' + (g.c === selM ? ' on' : '') + '" style="' + col + '" data-a="tlp" data-v="m:' + g.c + '" aria-pressed="' + (g.c === selM) + '" title="Ver as oportunidades de ' + mesTxt(g.c, true) + '">' + MESES_C[mes] + (mes === 0 || k === 0 ? ' ' + g.c.slice(0, 4) : '') + '</button>'; }
+      var a = iv[0] + g.ini; return '<button type="button" class="ps-tl-m" style="' + col + '" data-a="per" data-v="r:' + a + ':' + (a + g.span - 1) + '" title="Mudar o período para ' + g.c + '">' + g.c + '</button>';
+    }).join('');
+    var sel = base.filter(function (x) { return noPeriodo(x.dt, tl); }), cs = contaRes(sel), ler;
+    if (selW) { var ws = deStr(selW); ler = 'Semana ' + isoSemana(ws).sem + ' de ' + isoSemana(ws).ano + ' · ' + intervaloTl(ws, soma(ws, 6)); }
+    else if (selM) ler = mesTxt(selM, true).replace(/^./, function (z) { return z.toUpperCase(); });
+    else ler = perTxt();
+    ler += ' · ' + nOps(cs.n) + (tl ? ' · <button type="button" data-a="tlp" data-v="">Ver todo o período</button>' : '');
+    return legendaPassado() +
+      '<div class="ps-tl-ler" aria-live="polite">' + ler + '</div></div>' + (!sem ? '' :
+      '<div class="ps-tl-scroll"><div class="ps-tl-g" role="group" aria-label="Semanas do período escolhido, com as oportunidades que chegaram e não chegaram a +' + Math.round(D.criterios.ganho * 100) + '%" style="grid-template-columns:repeat(' + bk.length + ',minmax(14px,1fr))">' + barras + rotulos + '</div></div>') + barraRes(cs) + barrasMc(sel) + calculadora(sel);
+  };
   var timelinePassado = function () {
+    if (perAtivo()) return timelineHist();
     var base = passadoBase(), sem = semanasPassado(), N = sem.length, max = 0, pos = {};
     sem.forEach(function (w, k) { w.l = []; pos[w.chave] = k; });
     base.forEach(function (x) { var k = pos[isoSemana(x.dt).ano + '-' + x.w]; if (k != null) sem[k].l.push(x); });
@@ -622,16 +768,18 @@
     else if (selM) ler = MESES_L[+selM.slice(5) - 1] + ' de ' + selM.slice(0, 4);
     else ler = 'Todas as semanas';
     ler += ' · ' + nOps(cs.n) + (tl ? ' · <button type="button" data-a="tlp" data-v="">Ver todas</button>' : '');
-    return '<div class="ps-tl-cab"><div class="ps-leg" aria-hidden="true"><span><i class="r ps-tlp-ok"></i>Chegou a +' + Math.round(D.criterios.ganho * 100) + '%</span><span><i class="r ps-tlp-alt"></i>Só com critério alargado (+' + altG() + ' em ' + D.criterios.sessoes + ' sessões ou +' + Math.round(D.criterios.ganho * 100) + '% em ' + altS() + ' sessões)</span><span><i class="r ps-tlp-no"></i>Não chegou (ou sem cotação)</span><span><i class="r ps-tlp-pa"></i>Por apurar</span></div>' +
+    return legendaPassado() +
       '<div class="ps-tl-ler" aria-live="polite">' + ler + '</div></div>' +
       '<div class="ps-tl-scroll"><div class="ps-tl-g" role="group" aria-label="Semanas de há um ano, com as oportunidades que chegaram e não chegaram a +' + Math.round(D.criterios.ganho * 100) + '%" style="grid-template-columns:repeat(' + N + ',minmax(14px,1fr))">' + barras + rotulos + '</div></div>' + barraRes(cs) + barrasMc(sel) + calculadora(sel);
   };
   var blocoPassado = function () {
     if (!PS) return '<div class="ps-card-body ps-mut ps-small">O histórico das oportunidades de há um ano ainda não foi calculado (scripts/semanas_5pct.py --passado).</div>';
     var G = Math.round(D.criterios.ganho * 100);
-    return '<div class="ps-tl" data-timeline-passado>' + timelinePassado() + '</div>';
+    if (U.pa) setTimeout(carregarHist, 0);   // o histórico só se lê com o bloco aberto
+    return '<div class="ps-per-w" data-periodo>' + periodoHtml() + '</div><div class="ps-tl" data-timeline-passado>' + timelinePassado() + '</div>';
   };
-  var redesenharPassado = function () {
+  var redesenharPassado = function (semPeriodo) {
+    if (!semPeriodo) redesenharPeriodo();
     var t = main.querySelector('[data-timeline-passado]');
     if (t) { var sc = t.querySelector('.ps-tl-scroll'), x = sc ? sc.scrollLeft : 0; t.innerHTML = timelinePassado(); sc = t.querySelector('.ps-tl-scroll'); if (sc) sc.scrollLeft = x; }
     var r = main.querySelector('[data-resumo-passado]'); if (r) r.innerHTML = resumoPassado();
@@ -2490,6 +2638,15 @@
       if (w) [].forEach.call(w.querySelectorAll('[data-calc]'), function (i) { i.value = CALC[i.getAttribute('data-calc')]; i.classList.remove('ps-calc-err'); });
       calcRedesenhar();
     },
+    per: function (v) {
+      var M = hsMeses(); if (!M.length) return;
+      if (!v) U.per = null;
+      else if (v === 'tudo') U.per = [0, M.length - 1];
+      else if (v.charAt(0) === 'n') U.per = [Math.max(0, M.length - +v.slice(2)), M.length - 1];
+      else { var p = v.split(':'); U.per = [Math.max(0, +p[1]), Math.min(M.length - 1, +p[2])]; }
+      U.tlp = null;
+      redesenharPassado();
+    },
     tlp: function (v) {
       U.tlp = v && v !== U.tlp ? v : null;
       var t = redesenharPassado();
@@ -2539,7 +2696,7 @@
   });
   /* linha do tempo: a linha de cima mostra a semana sob o rato ou com o foco */
   var tlLer = function (ev, entra) {
-    var b = ev.target.closest && ev.target.closest('.ps-tl-b, .ps-hm-c:not(:disabled)'), ler = b && main.querySelector(b.classList.contains('ps-tl-b') ? '[data-tl-ler]' : '[data-hm-ler]');
+    var b = ev.target.closest && ev.target.closest('.ps-tl-b, .ps-per-b, .ps-hm-c:not(:disabled)'), ler = b && main.querySelector(b.classList.contains('ps-tl-b') ? '[data-tl-ler]' : b.classList.contains('ps-per-b') ? '[data-per-ler]' : '[data-hm-ler]');
     if (!ler || b.getAttribute('aria-pressed') === 'true') return;   // a semana escolhida já está no resumo (com o "Ver todas")
     if (entra && ev.type === 'focusin') { try { if (!b.matches(':focus-visible')) return; } catch (x) { return; } }   // com o rato, o resumo (e o "Ver todas") fica à vista
     if (entra) { if (ler._orig == null) ler._orig = ler.innerHTML; ler.textContent = b.getAttribute('data-tip'); }
@@ -2561,6 +2718,13 @@
     ev.preventDefault(); mostrarTab(tabs[j].getAttribute('data-v'), true);
   });
   document.addEventListener('input', function (ev) {
+    var pf = ev.target.getAttribute && ev.target.getAttribute('data-per');
+    if (pf && HS) {   // slider do período: os dois cursores não se cruzam
+      var iv = perIntervalo().slice(), x = +ev.target.value;
+      if (pf === '0') iv[0] = Math.min(x, iv[1]); else iv[1] = Math.max(x, iv[0]);
+      ev.target.value = iv[+pf]; U.per = iv; U.tlp = null; perAtualizar();
+      return;
+    }
     var cf = ev.target.getAttribute && ev.target.getAttribute('data-calc');
     if (cf) {
       ev.target.classList.toggle('ps-calc-err', !calcLer(cf, ev.target.value));
@@ -2592,7 +2756,7 @@
     var c = main.querySelector('[data-corpo]'); if (c) c.innerHTML = linhasOps();
     redesenharTl(); redesenharPassado();
   });
-  document.addEventListener('toggle', function (ev) { if (ev.target.matches && ev.target.matches('[data-passado]')) U.pa = ev.target.open; }, true);
+  document.addEventListener('toggle', function (ev) { if (ev.target.matches && ev.target.matches('[data-passado]')) { U.pa = ev.target.open; if (U.pa) carregarHist(); } }, true);
   window.addEventListener('hashchange', function () { if (!sessao || !D) return; render(); window.scrollTo(0, 0); });
 
   /* --- login (provisório) --------------------------------------------------

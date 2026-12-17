@@ -1,4 +1,4 @@
-// Oportunidades: linha do tempo de há um ano; página da ação: semana e dia de cada entrada (código local)
+// Oportunidades: linha do tempo de há um ano e período (TOTAL_TUDO=<linha Total esperada> opcional); página da ação: semana e dia de cada entrada (código local)
 // uso: node scripts/testar_ops_passado.js <base com / no fim> <pasta do repositório local | -> <oportunidades_passado.json | -> <símbolo> <pasta das imagens>
 const { chromium } = require('playwright');
 const path = require('path');
@@ -16,6 +16,8 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
       for (const n of ['app.js', 'levy.js', 'joao.js', 'tabelas.js']) await ctx.route('**/site/' + n + '*', f('site/' + n, 'application/javascript; charset=utf-8'));
       await ctx.route('**/site/estilo.css*', f('site/estilo.css', 'text/css; charset=utf-8'));
     }
+    if (local !== '-' && require('fs').existsSync(path.join(local, 'site/dados/oportunidades_historico.json')))
+      await ctx.route('**/site/dados/oportunidades_historico.json*', route => route.fulfill({ path: path.join(local, 'site/dados/oportunidades_historico.json'), contentType: 'application/json' }));
     if (passado !== '-') await ctx.route('**/site/dados/oportunidades_passado.json*', route => route.fulfill({ path: passado, contentType: 'application/json' }));
     const p = await ctx.newPage(), erros = [];
     p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) erros.push(m.text()); });
@@ -113,6 +115,37 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     const nd = await nOps();
     ok(nd <= n0, 'filtro do dia: ' + nd + ' de ' + n0);
     await p.selectOption('[data-f="dia"]', '0');
+    // período (17/12/2026): histórico desde 2020, histograma mensal e slider; o último ano é o de origem
+    await p.waitForSelector('[data-periodo] .ps-per-b', { timeout: 60000 });
+    const nMeses = await p.$$eval('.ps-per-b', a => a.length), foraIni = await p.$$eval('.ps-per-b.fora', a => a.length);
+    ok(nMeses >= 12 && foraIni < nMeses && await p.$eval('.ps-per-at [data-v=""]', x => x.getAttribute('aria-pressed')) === 'true' && await nOps() === n0, 'período de origem: ' + nMeses + ' meses, ' + foraIni + ' de fora, ' + await nOps() + ' contra ' + n0);
+    const t0Ot = Date.now(); await p.click('.ps-per-at [data-v="tudo"]'); await p.waitForTimeout(400);
+    const nTudo = await nOps(), tTudo = await tabT(), barrasTudo = await p.$$eval('[data-timeline-passado] .ps-tlp-b', a => a.length);
+    console.log('período tudo: ' + await p.$eval('[data-per-txt]', x => x.innerText) + ' · ' + nTudo + ' oportunidades, ' + barrasTudo + ' barras · ' + tTudo);
+    ok(nTudo > n0 && barrasTudo === 0 && !(await p.$('.ps-per-b.fora')), 'período tudo (acima de 18 meses, sem a linha do tempo repetida)');
+    if (process.env.TOTAL_TUDO) ok(tTudo.replace(/\s+/g, ' ') === process.env.TOTAL_TUDO, 'total de tudo: ' + tTudo + ' contra ' + process.env.TOTAL_TUDO);
+    await p.waitForFunction(() => { const x = document.querySelector('[data-mc-ot]'); return x && !/A procurar/.test(x.textContent); }, null, { timeout: 90000 });
+    const tOt = Date.now() - t0Ot; console.log('ótimo (tudo, ' + tOt + ' ms): ' + (await p.$eval('[data-mc-ot]', x => x.textContent)).replace(/\s+/g, ' '));
+    if (vp.width > 400) await p.locator('[data-passado]').screenshot({ path: pasta + '/ops_periodo_tudo.png' });
+    // slider: o início não passa o fim; 6 meses passam a semanas
+    const perMover = (k, v) => p.$eval('[data-per="' + k + '"]', (x, v) => { x.value = v; x.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+    await perMover(0, nMeses - 6); await p.waitForTimeout(400);
+    const n6 = await nOps(), b6 = await p.$$eval('[data-timeline-passado] .ps-tlp-b', a => a.length);
+    console.log('últimos 6 meses: ' + await p.$eval('[data-per-txt]', x => x.innerText) + ' · ' + n6 + ' oportunidades, ' + b6 + ' semanas');
+    ok(n6 < nTudo && b6 >= 24 && b6 <= 28 && await p.$$eval('.ps-per-b.fora', a => a.length) === nMeses - 6, 'slider do período');
+    await perMover(1, 2);
+    ok(+(await p.$eval('[data-per="1"]', x => x.value)) === nMeses - 6, 'os cursores do período não se cruzam');
+    // clicar num ano da escala: esse ano, em semanas
+    await p.locator('.ps-per-esc button:visible').nth(1).click(); await p.waitForTimeout(400);
+    const txtAno = await p.$eval('[data-per-txt]', x => x.innerText), bAno = await p.$$eval('[data-timeline-passado] .ps-tlp-b', a => a.length);
+    console.log('ano: ' + txtAno + ' · ' + await nOps() + ' oportunidades, ' + bAno + ' semanas');
+    ok(/^De jan\. \d{4} a dez\. \d{4} \(12 meses\)$/.test(txtAno) && bAno >= 52 && bAno <= 54, 'clicar num ano');
+    // clicar num mês do histograma: só esse mês
+    await p.click('.ps-per-b:not(.zero)'); await p.waitForTimeout(400);
+    const n1m = await nOps(), tip1 = await p.$eval('.ps-per-b:not(.zero)', x => x.dataset.tip);
+    ok(n1m === +((tip1.match(/(\d+) oportunidade/) || [0, -1])[1]), 'mês do histograma: ' + n1m + ' contra ' + tip1);
+    await p.click('.ps-per-at [data-v=""]'); await p.waitForTimeout(400);
+    ok(await nOps() === n0 && await tabT() === antes, 'voltar ao último ano');
     let larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     ok(larg[0] <= larg[1], 'Oportunidades mais larga do que o ecrã: ' + larg);
     // página da ação
