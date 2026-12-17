@@ -311,7 +311,7 @@
      fecho dessa sessão. Com stop: se o mínimo da sessão chegar ao stop, vende no stop (ou na abertura, se abrir abaixo);
      se na mesma sessão chegar ao stop e ao alvo, conta o stop (conservador). No alvo vende sempre ao preço do alvo.
      Não entram as entradas sem cotação (não houve compra). */
-  var CALC0 = { v: 1, g1: 5, n1: 5, g2: 2.5, nmax: 0, stop: 0, custo: 0, mc0: 0, mc1: 60, anos: 10 }, CALC = {}, CALC_SEL = [];
+  var CALC0 = { v: 1, g1: 5, n1: 5, g2: 2.5, nmax: 0, stop: 0, custo: 0, mc0: 0, mc1: 60, anos: 10, otg: 10, otn: 63 }, CALC = {}, CALC_SEL = [];
   /* intervalo de market cap da calculadora (15/12/2026, pedido do André): slider duplo em escala logarítmica,
      posição p = 0…60 ↔ 10^(6 + p/10) USD (1 M a 1 000 mM USD, 10 passos por década); p = 0 é "sem mínimo" e
      p = 60 "sem máximo". Usa o market cap estimado no dia da entrada (mc_entrada); fora do intervalo completo, as
@@ -405,39 +405,41 @@
   var OT_MIN = 5;
   var OT_G = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 10, 12.5, 15, 20, 25, 30], OT_N1 = [0, 1, 2, 3, 5, 10, 21];
   var OT_NMAX = [0, 1, 2, 3, 5, 10, 21, 42, 63, 126, 252], OT_STOP = [0, 1, 2, 3, 5, 10, 20, 50];
-  var otPrep = function (lista, custo) {
-    var lim = []; for (var p = 0; p <= MC_P; p++) lim.push(mcDe(p));
+  /* limites do ótimo (17/12/2026, pedido do André: o ótimo punha alvos e prazos muito altos, como +13,5% e 1 090
+     sessões): os alvos vão até lim.g % e o prazo é obrigatório, de 1 a lim.n sessões (campos "Limites do ótimo" da
+     calculadora, 10% e 63 sessões de origem). Com o prazo limitado só contam as primeiras lim.n sessões de cada
+     percurso, e por isso a primeira sessão em que se chega a cada alvo (de 0,5 em 0,5) a partir de cada sessão, e a
+     primeira em que se toca em cada stop, ficam em tabelas por entrada: cada avaliação é só consultar as tabelas. */
+  var otPrep = function (lista, custo, lim) {
+    var mcl = []; for (var p = 0; p <= MC_P; p++) mcl.push(mcDe(p));
+    var NG = Math.round(lim.g * 2), K = lim.n + 1;
     return lista.filter(function (x) { return x.pc; }).map(function (x) {
-      var pc = x.pc, n = pc[1].length, cd = new Float64Array(n), b;
+      var pc = x.pc, n = Math.min(pc[1].length, lim.n), h = pc[1], lo = pc[2], cd = new Float64Array(n), b, gi, k;
       (x.dv || []).forEach(function (q) { if (q[0] >= 1 && q[0] < n) cd[q[0]] += q[1]; });
-      for (var k = 1; k < n; k++) cd[k] += cd[k - 1];
+      for (k = 1; k < n; k++) cd[k] += cd[k - 1];
       if (!x.mc) b = -1;                                    // sem market cap: só no intervalo completo
-      else { b = 0; while (b <= MC_P && x.mc > lim[b]) b++; }   // bin 0: < 1 M; bin j: (lim[j-1], lim[j]]; bin 61: acima
-      return { pc: pc, n: n, cd: cd, anos: x.anos, bin: b, nh: new Map(), fs: new Map(), c: custo / 100 };
+      else { b = 0; while (b <= MC_P && x.mc > mcl[b]) b++; }   // bin 0: < 1 M; bin j: (lim[j-1], lim[j]]; bin 61: acima
+      var hit = new Int16Array((NG + 1) * K);                // hit[gi * K + k0]: 1.ª sessão >= k0 com máximo >= gi/2 % (n se nunca)
+      for (gi = 1; gi <= NG; gi++) {
+        var t = gi / 200, nx = n, o = gi * K;
+        for (k = lim.n; k >= 0; k--) { if (k < n && h[k] >= t) nx = k; hit[o + k] = k < n ? nx : n; }
+      }
+      var st = new Int16Array(101);                          // st[si]: 1.ª sessão com mínimo <= −si/2 % (n se nunca)
+      for (var si = 1; si <= 100; si++) { var ts = -(si / 200), v = n; for (k = 0; k < n; k++) if (lo[k] <= ts) { v = k; break; } st[si] = v; }
+      return { n: n, K: K, cd: cd, o: pc[0], f: pc[3], hit: hit, st: st, anos: x.anos, bin: b, c: custo / 100 };
     });
   };
-  /* primeira sessão (índice) a partir de k0 com máximo >= g; n se nunca */
-  var otHit = function (E, g, k0) {
-    var key = g * 2000 + k0, v = E.nh.get(key);                   // g em múltiplos de 0,5: chave inteira
-    if (v === undefined) { var t = g / 100, h = E.pc[1]; v = E.n; for (var k = k0; k < E.n; k++) if (h[k] >= t) { v = k; break; } E.nh.set(key, v); }
-    return v;
-  };
-  var otStop = function (E, s) {
-    var v = E.fs.get(s);
-    if (v === undefined) { var t = -s / 100, l = E.pc[2]; v = E.n; for (var k = 0; k < E.n; k++) if (l[k] <= t) { v = k; break; } E.fs.set(s, v); }
-    return v;
-  };
-  /* retorno de uma entrada com P (igual a operar(), sem o objeto) */
+  /* P com os índices inteiros dos alvos e do stop (gi = 2 × alvo, si = 2 × stop) */
+  var otQ = function (g1, n1, g2, nmax, stop) { return { g1: g1, n1: n1, g2: g2, nmax: nmax, stop: stop, gi1: Math.round(g1 * 2), gi2: Math.round(g2 * 2), si: Math.round(stop * 2) }; };
+  /* retorno de uma entrada com P (igual a operar(), com prazo; sem o objeto) */
   var otRet = function (E, P) {
-    var n = E.n, lim = P.nmax > 0 ? Math.min(P.nmax, n) : n, BIG = 1e9;
-    var tA = P.n1 > 0 ? otHit(E, P.g1, 0) : BIG; if (tA >= P.n1) tA = BIG;
-    var tB = P.n1 < n ? otHit(E, P.g2, P.n1) : BIG; if (tB >= n) tB = BIG;
-    var T = Math.min(tA, tB), S = P.stop > 0 ? otStop(E, P.stop) : BIG; if (S >= n) S = BIG;
-    var k, pr;
-    if (S <= T && S < lim) { k = S; pr = Math.min(-P.stop / 100, E.pc[0][S]); }
-    else if (T < lim) { k = T; pr = tA < BIG ? P.g1 / 100 : P.g2 / 100; }
-    else { k = lim - 1; pr = E.pc[3][k]; }
-    return pr + E.cd[k] - E.c;
+    var n = E.n, lim = P.nmax < n ? P.nmax : n, BIG = 1e9, K = E.K;
+    var tA = P.n1 > 0 ? E.hit[P.gi1 * K] : BIG; if (tA >= P.n1) tA = BIG;
+    var tB = P.n1 < n ? E.hit[P.gi2 * K + P.n1] : BIG; if (tB >= n) tB = BIG;
+    var T = tA < tB ? tA : tB, S = P.si > 0 ? E.st[P.si] : BIG; if (S >= n) S = BIG;
+    if (S <= T && S < lim) return Math.min(-P.stop / 100, E.o[S]) + E.cd[S] - E.c;
+    if (T < lim) return (tA < BIG ? P.g1 : P.g2) / 100 + E.cd[T] - E.c;
+    return E.f[lim - 1] + E.cd[lim - 1] - E.c;
   };
   /* melhor (anos, intervalo do slider) para os retornos r: devolve { r, n, anos, a, b } ou null */
   var otAnosMc = function (L, r, a0, a1) {
@@ -472,17 +474,19 @@
   };
   var OT_SB = new Float64Array(62), OT_CB = new Int32Array(62), OT_P = new Float64Array(63), OT_Q = new Int32Array(63);
   var OT_S = [0]; for (var i_ = 2; i_ <= 60; i_++) OT_S.push(i_);   // inícios possíveis dos bins
-  var otCombos = function (mx) {
-    var out = [];
-    OT_NMAX.forEach(function (nmax) {
-      if (nmax > mx) return;
+  var otCombos = function (lim, mx) {
+    var nM = Math.min(lim.n, mx), out = [];
+    var G = OT_G.filter(function (g) { return g <= lim.g; }); if (G[G.length - 1] !== lim.g) G.push(lim.g);
+    var NM = OT_NMAX.filter(function (x) { return x >= 1 && x <= nM; }); if (NM[NM.length - 1] !== nM) NM.push(nM);
+    var N1 = OT_N1.filter(function (x) { return x <= nM; });
+    NM.forEach(function (nmax) {
       OT_STOP.forEach(function (stop) {
-        OT_N1.forEach(function (n1) {
-          if (nmax > 0 && n1 >= nmax && n1 !== OT_N1.filter(function (x) { return x >= nmax; })[0]) return;   // alvo depois nunca conta
-          (n1 === 0 ? [OT_G[0]] : OT_G).forEach(function (g1) {                                              // n1 = 0: g1 não conta
-            ((nmax > 0 && n1 >= nmax) ? [OT_G[0]] : OT_G).forEach(function (g2) {
-              if (g1 === g2 && n1 !== OT_N1[1]) return;                                                       // alvo único: n1 não conta
-              out.push({ g1: g1, n1: n1, g2: g2, nmax: nmax, stop: stop });
+        N1.forEach(function (n1) {
+          if (n1 >= nmax && n1 !== N1.filter(function (x) { return x >= nmax; })[0]) return;   // alvo depois nunca conta
+          (n1 === 0 ? [G[0]] : G).forEach(function (g1) {                                     // n1 = 0: g1 não conta
+            (n1 >= nmax ? [G[0]] : G).forEach(function (g2) {
+              if (g1 === g2 && n1 !== N1[1]) return;                                          // alvo único: n1 não conta
+              out.push(otQ(g1, n1, g2, nmax, stop));
             });
           });
         });
@@ -490,59 +494,69 @@
     });
     return out;
   };
-  var otFino = function (k, mx) {
-    var v = [], i;
-    if (k === 'g1' || k === 'g2') for (i = 1; i <= 60; i++) v.push(i / 2);
+  var otFino = function (k, lim, mx) {
+    var v = [], i, nM = Math.min(lim.n, mx);
+    if (k === 'g1' || k === 'g2') for (i = 1; i <= Math.round(lim.g * 2); i++) v.push(i / 2);
     else if (k === 'stop') for (i = 0; i <= 100; i++) v.push(i / 2);
-    else if (k === 'n1') for (i = 0; i <= Math.min(63, mx); i++) v.push(i);
-    else for (i = 0; i <= mx; i++) v.push(i);
+    else if (k === 'n1') for (i = 0; i <= nM; i++) v.push(i);
+    else for (i = 1; i <= nM; i++) v.push(i);
     return v;
   };
   /* procura completa; fim(res) com res = { P: {g1, n1, g2, nmax, stop, anos, mc0, mc1}, r, n } ou null */
-  var otProcurar = function (lista, custo, a0, a1, mx, fim, vivo) {
-    var L = otPrep(lista, custo);
+  var otProcurar = function (lista, custo, a0, a1, mx, fim, vivo, lim) {
+    lim = lim || { g: 10, n: 63 };
+    var L = otPrep(lista, custo, lim);
     if (L.length < OT_MIN) { fim(null); return; }
     L.ord = L.map(function (_, i) { return i; }).sort(function (x, y) { return L[y].anos - L[x].anos; });
     var r = new Float64Array(L.length), aval = function (P) {
       for (var i = 0; i < L.length; i++) r[i] = otRet(L[i], P);
       return otAnosMc(L, r, a0, a1);
     };
-    var cs = otCombos(mx), j = 0, best = null, bP = null;
+    var cs = otCombos(lim, mx), j = 0, best = null, P = null;
+    // passo 2: afinação campo a campo em valores finos (com os anos e o market cap de novo em cada valor), por partes
+    var CAMPOS = ['g1', 'n1', 'g2', 'nmax', 'stop'], volta = 0, ci = 0, vi = 0, melhorou = false, fino = null;
+    var afinar = function () {
+      if (!vivo()) return;
+      var t0 = Date.now();
+      while (Date.now() - t0 < 40) {
+        if (!fino) fino = otFino(CAMPOS[ci], lim, mx);
+        if (vi < fino.length) {
+          var k = CAMPOS[ci], v = fino[vi++];
+          if (v === P[k]) continue;
+          var Q = otQ(k === 'g1' ? v : P.g1, k === 'n1' ? v : P.n1, k === 'g2' ? v : P.g2, k === 'nmax' ? v : P.nmax, k === 'stop' ? v : P.stop);
+          var x = aval(Q);
+          if (x && x.r > best.r + 1e-9) { best = x; P = Q; melhorou = true; }
+          continue;
+        }
+        fino = null; vi = 0;
+        if (++ci < CAMPOS.length) continue;
+        ci = 0;
+        if (!melhorou || ++volta >= 6) { fim({ P: { g1: P.g1, n1: P.n1, g2: P.g2, nmax: P.nmax, stop: P.stop, anos: best.anos, mc0: best.a, mc1: best.b }, r: best.r, n: best.n }); return; }
+        melhorou = false;
+      }
+      setTimeout(afinar, 0);
+    };
     var passo = function () {
       if (!vivo()) return;
       var t0 = Date.now();
       for (; j < cs.length && Date.now() - t0 < 40; j++) {
         var x = aval(cs[j]);
-        if (x && (!best || x.r > best.r + 1e-12)) { best = x; bP = cs[j]; }
+        if (x && (!best || x.r > best.r + 1e-12)) { best = x; P = cs[j]; }
       }
       if (j < cs.length) { setTimeout(passo, 0); return; }
       if (!best) { fim(null); return; }
-      // afinação campo a campo em valores finos (com os anos e o market cap de novo em cada valor)
-      var P = {}; Object.keys(bP).forEach(function (k) { P[k] = bP[k]; });
-      for (var volta = 0; volta < 6; volta++) {
-        var melhorou = false;
-        ['g1', 'n1', 'g2', 'nmax', 'stop'].forEach(function (k) {
-          otFino(k, mx).forEach(function (v) {
-            if (v === P[k]) return;
-            var Q = {}; Object.keys(P).forEach(function (q) { Q[q] = P[q]; }); Q[k] = v;
-            var x = aval(Q);
-            if (x && x.r > best.r + 1e-9) { best = x; P = Q; melhorou = true; }
-          });
-        });
-        if (!melhorou) break;
-      }
-      fim({ P: { g1: P.g1, n1: P.n1, g2: P.g2, nmax: P.nmax, stop: P.stop, anos: best.anos, mc0: best.a, mc1: best.b }, r: best.r, n: best.n });
+      setTimeout(afinar, 0);
     };
     setTimeout(passo, 0);
   };
   var CALC_OT = ['g1', 'n1', 'g2', 'nmax', 'stop', 'anos'];
   var OT = { chave: null, res: undefined, tok: 0 };                 // res: undefined = a calcular; null = sem resultado
-  var otChave = function () { return CALC_SEL.map(function (x) { return x.s + (+x.dt); }).join(',') + '|' + CALC.custo; };
+  var otChave = function () { return CALC_SEL.map(function (x) { return x.s + (+x.dt); }).join(',') + '|' + CALC.custo + '|' + CALC.otg + '|' + CALC.otn; };
   var otBom = function () { return OT.res && OT.res.r > 1e-9; };
   var otAgendar = function () {
     var k = otChave(); if (k === OT.chave) return;
     OT.chave = k; OT.res = undefined; var tok = ++OT.tok;
-    otProcurar(CALC_SEL, CALC.custo, ANOS_MIN(), ANOS_MAX(), CALC_MAX(), function (res) { if (tok !== OT.tok) return; OT.res = res; otMostrar(); }, function () { return tok === OT.tok; });
+    otProcurar(CALC_SEL, CALC.custo, ANOS_MIN(), ANOS_MAX(), CALC_MAX(), function (res) { if (tok !== OT.tok) return; OT.res = res; otMostrar(); }, function () { return tok === OT.tok; }, { g: CALC.otg, n: Math.min(CALC.otn, CALC_MAX()) });
   };
   var otMostrar = function () {
     CALC_OT.forEach(function (k) { var c = main.querySelector('[data-calc-o="' + k + '"]'); if (c) c.innerHTML = calcOtHtml(k); });
@@ -578,7 +592,10 @@
       calcCampo('custo', 'Custos por operação', '%', 0.05, 0, 10, 'compra + venda', 'Custos de compra e venda somados, em % do valor') +
       '</div><div class="ps-calc-f">' +
       calcCampo('anos', 'Anos mínimos', 'anos', 1, a0, ANOS_MAX(), a0 + ' = todas (N em N)', 'Só entram as oportunidades com pelo menos este número de anos, todos com acerto (por exemplo 12 = 12 em 12). Com ' + a0 + ' entram todas.') +
-      mcSlider() + '</div><div class="ps-calc-a"><small class="ps-calc-an">A verde, o valor de cada campo na combinação de todos os campos com mais lucro nesta seleção (clique num valor para o usar). Só aparece se essa combinação der lucro. É escolhida depois de ver o resultado: otimista.</small><button type="button" class="ps-btn ps-btn-s" data-a="calcRepor">Repor os valores de origem</button></div></div></details>' +
+      mcSlider() + '</div><div class="ps-calc-lim"><span class="ps-calc-lim-t"><b>Limites do ótimo</b><small>onde se procura a combinação a verde</small></span>' +
+      calcCampo('otg', 'Alvos até', '%', 0.5, 0.5, 100, 'alvo inicial e alvo depois', 'O ótimo só procura alvos (inicial e depois) até este valor, de 0,5 em 0,5') +
+      calcCampo('otn', 'Prazo até', 'sessões', 1, 1, Math.min(mx, 1000), 'o ótimo tem sempre prazo', 'O ótimo só procura prazos máximos de 1 até este número de sessões (63 ≈ 3 meses); não procura "sem prazo"') +
+      '</div><div class="ps-calc-a"><small class="ps-calc-an">A verde, o valor de cada campo na combinação de todos os campos com mais lucro nesta seleção (clique num valor para o usar). Só aparece se essa combinação der lucro, e só procura alvos e prazos dentro dos limites do ótimo. É escolhida depois de ver o resultado: otimista.</small><button type="button" class="ps-btn ps-btn-s" data-a="calcRepor">Repor os valores de origem</button></div></div></details>' +
       '<div data-regra-t>' + tabelaRegra(l) + '</div></div>';
   };
   var mcSlider = function () {
@@ -618,6 +635,8 @@
     if (!isFinite(x)) return false;
     if (k === 'mc0' || k === 'mc1') { CALC[k] = k === 'mc0' ? Math.min(x, CALC.mc1) : Math.max(x, CALC.mc0); return true; }
     if (k === 'anos') { x = Math.round(x); if (x < ANOS_MIN() || x > ANOS_MAX()) return false; }
+    else if (k === 'otg') { if (x < 0.5 || x > 100 || Math.abs(x * 2 - Math.round(x * 2)) > 1e-9) return false; x = Math.round(x * 2) / 2; }   // de 0,5 em 0,5
+    else if (k === 'otn') { x = Math.round(x); if (x < 1 || x > Math.min(mx, 1000)) return false; }
     else if (k === 'n1' || k === 'nmax') { x = Math.round(x); if (x < 0 || x > mx) return false; }
     else if (k === 'v' ? x <= 0 : x < 0 || (k !== 'stop' && k !== 'custo' && x <= 0) || x > 100) return false;
     CALC[k] = x;

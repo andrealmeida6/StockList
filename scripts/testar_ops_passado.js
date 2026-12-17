@@ -126,6 +126,24 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     if (process.env.TOTAL_TUDO) ok(tTudo.replace(/\s+/g, ' ') === process.env.TOTAL_TUDO, 'total de tudo: ' + tTudo + ' contra ' + process.env.TOTAL_TUDO);
     await p.waitForFunction(() => { const x = document.querySelector('[data-mc-ot]'); return x && !/A procurar/.test(x.textContent); }, null, { timeout: 90000 });
     const tOt = Date.now() - t0Ot; console.log('ótimo (tudo, ' + tOt + ' ms): ' + (await p.$eval('[data-mc-ot]', x => x.textContent)).replace(/\s+/g, ' '));
+    // limites do ótimo (17/12/2026): alvos até 10% e prazo de 1 a 63 sessões; com alvos até 5%, o ótimo muda e respeita o limite
+    const otVals = () => p.$$eval('[data-calc-o]', a => { const o = {}; a.forEach(x => { o[x.getAttribute('data-calc-o')] = x.textContent.replace(/\s+/g, ' '); }); return o; });
+    const num = t => { const m = /ótimo: (\d+(?:,\d+)?)/.exec(t); return m ? +m[1].replace(',', '.') : null; };
+    const dentro = (o, g, n) => ['g1', 'g2'].every(k => /o atual/.test(o[k]) || num(o[k]) <= g) && !/sem prazo/.test(o.nmax) && (/o atual/.test(o.nmax) || num(o.nmax) <= n);
+    if (/Ótimo \(todos/.test(await p.$eval('[data-mc-ot]', x => x.textContent))) {
+      const o10 = await otVals(); console.log('ótimo dentro de 10% e 63 sessões: ' + JSON.stringify(o10));
+      ok(dentro(o10, 10, 63), 'ótimo fora dos limites de origem');
+      await p.click('.ps-calc-d summary');
+      await p.fill('[data-calc="otg"]', '5');
+      await p.waitForFunction(() => { const x = document.querySelector('[data-mc-ot]'); return x && !/A procurar/.test(x.textContent); }, null, { timeout: 60000 });
+      const o5 = await otVals(); console.log('alvos até 5%: ' + JSON.stringify(o5) + ' // ' + (await p.$eval('[data-mc-ot]', x => x.textContent)).replace(/\s+/g, ' '));
+      ok(dentro(o5, 5, 63), 'ótimo fora do limite de 5%');
+      await p.fill('[data-calc="otg"]', '0.3');
+      ok(await p.$eval('[data-calc="otg"]', x => x.classList.contains('ps-calc-err')), 'limite de alvo 0,3 tem de ser recusado');
+      await p.click('[data-a="calcRepor"]');
+      ok(+(await p.$eval('[data-calc="otg"]', x => x.value)) === 10 && +(await p.$eval('[data-calc="otn"]', x => x.value)) === 63, 'repor os limites');
+      await p.click('.ps-calc-d summary');
+    }
     if (vp.width > 400) await p.locator('[data-passado]').screenshot({ path: pasta + '/ops_periodo_tudo.png' });
     // slider: o início não passa o fim; 6 meses passam a semanas
     const perMover = (k, v) => p.$eval('[data-per="' + k + '"]', (x, v) => { x.value = v; x.dispatchEvent(new Event('input', { bubbles: true })); }, v);
