@@ -392,16 +392,55 @@
   };
   var mcSlider = function () {
     return '<div class="ps-calc-mc"><div class="ps-calc-mc-cab"><span class="ps-calc-l">Market cap</span><b data-mc-txt>' + mcIntervalo() + '</b><small>estimado no dia da entrada; escala logarítmica</small></div>' +
-      '<div class="ps-dr" data-mc-dr><span class="ps-dr-t"></span><span class="ps-dr-f" data-mc-f style="' + mcFill() + '"></span>' +
+      '<div class="ps-dr" data-mc-dr><span class="ps-dr-t"></span><span class="ps-dr-f" data-mc-f style="' + mcFill() + '"></span><span data-mc-o>' + mcMarcas() + '</span>' +
       '<input type="range" min="0" max="' + MC_P + '" step="1" value="' + CALC.mc0 + '" data-calc="mc0"' + (CALC.mc0 > MC_P / 2 ? ' class="ps-cima"' : '') + ' aria-label="Market cap mínimo">' +
       '<input type="range" min="0" max="' + MC_P + '" step="1" value="' + CALC.mc1 + '" data-calc="mc1" aria-label="Market cap máximo"></div>' +
-      '<div class="ps-dr-esc" aria-hidden="true">' + ['1 M', '10 M', '100 M', '1 mM', '10 mM', '100 mM', '1 000 mM'].map(function (t, i) { return '<span style="left:' + (i / 6 * 100).toFixed(4) + '%">' + t + '</span>'; }).join('') + '</div></div>';
+      '<div class="ps-dr-esc" aria-hidden="true">' + ['1 M', '10 M', '100 M', '1 mM', '10 mM', '100 mM', '1 000 mM'].map(function (t, i) { return '<span style="left:' + (i / 6 * 100).toFixed(4) + '%">' + t + '</span>'; }).join('') + '</div>' +
+      '<p class="ps-calc-ot" data-mc-ot>' + mcOtimoHtml() + '</p></div>';
+  };
+  /* intervalo ótimo do market cap (17/12/2026, pedido do André): com os critérios da calculadora (alvos, prazo, stop,
+     custos, anos mínimos) e a seleção de cima, o intervalo [a, b] do slider que dá o maior lucro, entre todos os
+     a < b de 0 a 60, com pelo menos MC_OT_MIN operações (para não escolher uma ou duas operações isoladas). Empate:
+     fica o de mais operações. O intervalo completo inclui as entradas sem market cap, como no filtro. É o ótimo
+     do passado da seleção: escolhido depois de ver os resultados, por isso otimista. */
+  var MC_OT_MIN = 5;
+  var mcOtimo = function () {
+    var ops = [];
+    CALC_SEL.forEach(function (x) {
+      if (!(CALC.anos <= ANOS_MIN() || x.anos >= CALC.anos)) return;
+      var o = operar(x, CALC); if (o) ops.push({ mc: x.mc, r: o.r });
+    });
+    var lim = []; for (var p = 0; p <= MC_P; p++) lim.push(mcDe(p));
+    var best = null;
+    for (var a = 0; a < MC_P; a++) for (var b = a + 1; b <= MC_P; b++) {
+      var n = 0, r = 0, todo = a <= 0 && b >= MC_P;
+      ops.forEach(function (o) {
+        if (todo || (o.mc && (a <= 0 || o.mc >= lim[a]) && (b >= MC_P || o.mc <= lim[b]))) { n++; r += o.r; }
+      });
+      if (n >= MC_OT_MIN && (!best || r > best.r + 1e-12 || (Math.abs(r - best.r) <= 1e-12 && n > best.n))) best = { a: a, b: b, n: n, r: r };
+    }
+    return best;
+  };
+  var mcOtimoHtml = function () {
+    var o = mcOtimo();
+    if (!o) return '<span class="ps-mut">Ótimo: menos de ' + MC_OT_MIN + ' operações na seleção</span>';
+    var t = o.a <= 0 && o.b >= MC_P ? 'todos os market caps' : o.a <= 0 ? 'até ' + mcTxt(mcDe(o.b)) : o.b >= MC_P ? 'a partir de ' + mcTxt(mcDe(o.a)) : 'de ' + mcTxt(mcDe(o.a)) + ' a ' + mcTxt(mcDe(o.b));
+    var cl = o.r > 0 ? 'ps-pos' : o.r < 0 ? 'ps-neg' : '';
+    return '<span class="ps-calc-ot-i" aria-hidden="true"></span>Ótimo com estes critérios: <b>' + t + '</b> · <span class="' + cl + '">' + usd2(o.r * CALC.v, true) + '</span> em ' + o.n + ' operaç' + (o.n === 1 ? 'ão' : 'ões') + ' (' + pOp(o.r, o.n) + ')' +
+      (CALC.mc0 === o.a && CALC.mc1 === o.b ? ' <span class="ps-mut">· aplicado</span>' : ' <button type="button" class="ps-btn ps-btn-s ps-calc-ot-b" data-a="mcAplicarOtimo" data-v="' + o.a + ',' + o.b + '">Aplicar</button>') +
+      '<small> · escolhido depois de ver o resultado: otimista</small>';
+  };
+  var mcMarcas = function () {
+    var o = mcOtimo(); if (!o) return '';
+    return [o.a, o.b].map(function (p, i) { return '<span class="ps-dr-o" style="left:' + (p / MC_P * 100) + '%" title="Ótimo: ' + (i ? 'máximo ' : 'mínimo ') + (i ? (p >= MC_P ? 'sem máximo' : mcTxt(mcDe(p))) : (p <= 0 ? 'sem mínimo' : mcTxt(mcDe(p)))) + '"></span>'; }).join('');
   };
   var mcFill = function () { return 'left:' + (CALC.mc0 / MC_P * 100) + '%;right:' + (100 - CALC.mc1 / MC_P * 100) + '%'; };
   var calcRedesenhar = function () {
     var t = main.querySelector('[data-mc-txt]'); if (t) t.textContent = mcIntervalo();
     var f = main.querySelector('[data-mc-f]'); if (f) f.setAttribute('style', mcFill());
     var i0 = main.querySelector('[data-calc="mc0"]'); if (i0) i0.classList.toggle('ps-cima', CALC.mc0 > MC_P / 2);   // com os dois cursores à direita, o do mínimo fica por cima
+    var mo = main.querySelector('[data-mc-o]'); if (mo) mo.innerHTML = mcMarcas();
+    var ot = main.querySelector('[data-mc-ot]'); if (ot) ot.innerHTML = mcOtimoHtml();
     var rt = main.querySelector('[data-regra-t]'); if (rt) rt.innerHTML = tabelaRegra(CALC_SEL);
     var mb = main.querySelector('.ps-mcb'); if (mb) mb.outerHTML = barrasMc(CALC_SEL);
   };
@@ -2289,6 +2328,12 @@
       var t = redesenharTl();
       var c = main.querySelector('[data-corpo]'); if (c) c.innerHTML = linhasOps();
       var b = v && t && t.querySelector('[data-v="' + v + '"]'); if (b) b.focus({ preventScroll: true });
+    },
+    mcAplicarOtimo: function (s) {
+      var v = String(s || '').split(',').map(Number); if (v.length !== 2) return;
+      CALC.mc0 = v[0]; CALC.mc1 = v[1];
+      [['mc0', v[0]], ['mc1', v[1]]].forEach(function (k) { var i = main.querySelector('[data-calc="' + k[0] + '"]'); if (i) i.value = k[1]; });
+      calcRedesenhar();
     },
     calcRepor: function () {
       Object.keys(CALC0).forEach(function (k) { CALC[k] = CALC0[k]; });

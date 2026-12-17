@@ -61,6 +61,18 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     ok(+(await p.$eval('[data-calc="mc1"]', x => x.value)) === 20, 'os cursores não se cruzam');
     await p.click('[data-a="calcRepor"]');
     ok(await tabT() === antes && await p.$eval('[data-mc-txt]', x => x.innerText) === 'todos os market caps', 'repor o market cap');
+    // ótimo do market cap (17/12/2026): duas marcas no slider; "Aplicar" põe o slider no ótimo e o lucro tem de ser o anunciado
+    const otTxt = await p.$eval('[data-mc-ot]', x => x.innerText), nMarcas = await p.$$eval('.ps-dr-o', a => a.length);
+    console.log('ótimo: ' + otTxt.replace(/\s+/g, ' ') + ' (' + nMarcas + ' marcas)');
+    ok(nMarcas === 2 && /Ótimo com estes critérios/.test(otTxt), 'marcas do ótimo');
+    if (await p.$('[data-a="mcAplicarOtimo"]')) {
+      const lucroOt = otTxt.match(/([+−-][\d\s\u00a0\u202f]*,\d\d[\s\u00a0\u202f]*USD)\s+em\s+(\d+)\s+opera/);
+      await p.click('[data-a="mcAplicarOtimo"]');
+      const apl = await tabT();
+      ok(lucroOt && apl.split('|')[1] === lucroOt[2] && apl.indexOf(lucroOt[1]) >= 0 && /aplicado/.test(await p.$eval('[data-mc-ot]', x => x.innerText)), 'aplicar o ótimo: ' + apl + ' contra ' + (lucroOt || []).join(' '));
+      await p.click('[data-a="calcRepor"]');
+      ok(await tabT() === antes, 'repor depois do ótimo');
+    }
     // anos mínimos (15/12/2026): com mais 2 anos ficam menos operações, o critério aparece no quadro e repor volta ao total
     const anosMin = +(await p.$eval('[data-calc="anos"]', x => x.min)), anosMax = +(await p.$eval('[data-calc="anos"]', x => x.max));
     ok(+(await p.$eval('[data-calc="anos"]', x => x.value)) === anosMin && anosMax > anosMin, 'anos mínimos de origem: ' + anosMin + ' a ' + anosMax);
