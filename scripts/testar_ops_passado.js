@@ -61,32 +61,23 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     ok(+(await p.$eval('[data-calc="mc1"]', x => x.value)) === 20, 'os cursores não se cruzam');
     await p.click('[data-a="calcRepor"]');
     ok(await tabT() === antes && await p.$eval('[data-mc-txt]', x => x.innerText) === 'todos os market caps', 'repor o market cap');
-    // ótimo de cada campo (17/12/2026): por baixo de cada campo; clicar põe o valor no campo, e o lucro tem de ser o anunciado
+    // ótimo conjunto (17/12/2026): a combinação de todos os campos com mais lucro; só aparece se o lucro for positivo
+    await p.waitForFunction(() => { const x = document.querySelector('[data-mc-ot]'); return x && !/A procurar/.test(x.innerText); }, null, { timeout: 60000 });
+    const otTxt = (await p.$eval('[data-mc-ot]', x => x.innerText)).replace(/\s+/g, ' ');
     const o1 = await p.$$eval('[data-calc-o]', a => a.map(x => x.getAttribute('data-calc-o') + ' = ' + x.innerText.replace(/\s+/g, ' ')));
-    console.log('ótimos: ' + o1.join(' // '));
-    ok(o1.length === 6 && o1.every(x => /ótimo: /.test(x)), 'ótimo por campo: ' + o1.length);
-    for (const k of ['g1', 'stop']) {
-      const bt = await p.$('[data-calc-o="' + k + '"] button');
-      if (!bt) continue;
-      const v = (await bt.getAttribute('data-v')).split(':')[1], txt = await bt.innerText(), luc = txt.match(/([+−-][\d\s\u00a0\u202f]*,\d\d[\s\u00a0\u202f]*USD)/);
-      await bt.click();
-      const val = await p.$eval('[data-calc="' + k + '"]', x => x.value), apl = await tabT();
-      ok(+val === +v && luc && apl.indexOf(luc[1]) >= 0 && /o atual/.test(await p.$eval('[data-calc-o="' + k + '"]', x => x.innerText)), 'clicar no ótimo de ' + k + ': ' + val + ' ' + apl + ' contra ' + txt);
-      await p.click('[data-a="calcRepor"]');
-    }
-    ok(await tabT() === antes, 'repor depois dos ótimos');
-    // ótimo do market cap (17/12/2026): duas marcas no slider; "Aplicar" põe o slider no ótimo e o lucro tem de ser o anunciado
-    const otTxt = await p.$eval('[data-mc-ot]', x => x.innerText), nMarcas = await p.$$eval('.ps-dr-o', a => a.length);
-    console.log('ótimo: ' + otTxt.replace(/\s+/g, ' ') + ' (' + nMarcas + ' marcas)');
-    ok(nMarcas === 2 && /Ótimo com estes critérios/.test(otTxt), 'marcas do ótimo');
-    if (await p.$('[data-a="mcAplicarOtimo"]')) {
-      const lucroOt = otTxt.match(/([+−-][\d\s\u00a0\u202f]*,\d\d[\s\u00a0\u202f]*USD)\s+em\s+(\d+)\s+opera/);
-      await p.click('[data-a="mcAplicarOtimo"]');
+    console.log('ótimo: ' + otTxt + ' // ' + o1.join(' // ') + ' (' + await p.$$eval('.ps-dr-o', a => a.length) + ' marcas)');
+    if (/Ótimo \(todos os campos juntos\)/.test(otTxt)) {
+      const luc = otTxt.match(/(\+[\d\s\u00a0\u202f]*,\d\d[\s\u00a0\u202f]*USD)\s+em\s+(\d+)\s+opera/);
+      ok(luc && o1.length === 6 && o1.every(x => /ótimo: /.test(x)) && await p.$$eval('.ps-dr-o', a => a.length) === 2, 'ótimo conjunto positivo, campos e marcas');
+      // um campo: clicar põe o valor no campo
+      const bt = await p.$('[data-calc-o] button');
+      if (bt) { const v = await bt.getAttribute('data-v'), k = v.split(':')[0]; await bt.click(); ok(+(await p.$eval('[data-calc="' + k + '"]', x => x.value)) === +v.split(':')[1] && /o atual/.test(await p.$eval('[data-calc-o="' + k + '"]', x => x.innerText)), 'clicar no ótimo de ' + k); }
+      await p.click('[data-a="calcOtTudo"]');
       const apl = await tabT();
-      ok(lucroOt && apl.split('|')[1] === lucroOt[2] && apl.indexOf(lucroOt[1]) >= 0 && /aplicado/.test(await p.$eval('[data-mc-ot]', x => x.innerText)), 'aplicar o ótimo: ' + apl + ' contra ' + (lucroOt || []).join(' '));
+      ok(luc && apl.split('|')[1] === luc[2] && apl.indexOf(luc[1]) >= 0 && /aplicado/.test(await p.$eval('[data-mc-ot]', x => x.innerText)), 'aplicar tudo: ' + apl + ' contra ' + (luc || []).join(' '));
       await p.click('[data-a="calcRepor"]');
       ok(await tabT() === antes, 'repor depois do ótimo');
-    }
+    } else ok(/Nenhuma combinação/.test(otTxt) && !(await p.$('.ps-dr-o')) && !(await p.$('[data-calc-o] button')), 'sem ótimo positivo: nada a verde');
     // anos mínimos (15/12/2026): com mais 2 anos ficam menos operações, o critério aparece no quadro e repor volta ao total
     const anosMin = +(await p.$eval('[data-calc="anos"]', x => x.min)), anosMax = +(await p.$eval('[data-calc="anos"]', x => x.max));
     ok(+(await p.$eval('[data-calc="anos"]', x => x.value)) === anosMin && anosMax > anosMin, 'anos mínimos de origem: ' + anosMin + ' a ' + anosMax);

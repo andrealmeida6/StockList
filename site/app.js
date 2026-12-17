@@ -369,54 +369,176 @@
         return '<div class="ps-mcb-l"><span class="ps-mcb-r">' + b[1] + ' <span class="ps-mut">(' + g.length + ')</span></span>' + barraRes(contaRes(g)) + '<span class="ps-mcb-v" data-mcb="' + b[0] + '">' + res + '</span></div>';
       }).join('') + '</div>';
   };
-  /* ótimo de cada campo (17/12/2026, pedido do André): para cada campo, com os outros como estão (e o market cap do
-     slider), o valor que dá o maior lucro na seleção. Valores experimentados: alvos de 0,5% a 30% de 0,5 em 0,5;
-     "até à sessão" de 0 a 63; prazo de 0 (sem prazo) ao maior percurso; stop de 0 (sem stop) a 50% de 0,5 em 0,5;
-     anos mínimos do mínimo ao máximo dos dados, com pelo menos MC_OT_MIN operações. Empate: fica o valor atual,
-     senão o mais próximo dele. Ótimo de um campo de cada vez (não da combinação), escolhido depois de ver o
-     resultado: otimista. O valor por oportunidade e os custos não têm ótimo (o lucro é proporcional ao valor; os
-     custos só tiram). */
-  var CALC_OT = ['g1', 'n1', 'g2', 'nmax', 'stop', 'anos'];
-  var calcCandidatos = function (k) {
-    var v = [], i, mx = CALC_MAX();
+  /* ótimo conjunto da calculadora (17/12/2026, pedido do André: o ótimo é o que maximiza o lucro, não pode dar
+     prejuízo): a combinação de todos os campos (alvo inicial, até à sessão, alvo depois, prazo, stop, anos mínimos e
+     intervalo do market cap) que dá o maior lucro na seleção, com os custos da calculadora e pelo menos OT_MIN
+     operações. Passo 1: grelha (OT_G alvos, OT_N1, OT_NMAX, OT_STOP; todos os anos e todos os intervalos do slider),
+     com os primeiros toques pré-calculados por entrada. Passo 2: afinação campo a campo em valores finos (alvos e
+     stop de 0,5 em 0,5; sessões de 1 em 1) e de novo os anos e o market cap, até não melhorar. Só se mostra se o
+     lucro for positivo. Corre por partes (setTimeout), para não bloquear a página. */
+  var OT_MIN = 5;
+  var OT_G = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 10, 12.5, 15, 20, 25, 30], OT_N1 = [0, 1, 2, 3, 5, 10, 21];
+  var OT_NMAX = [0, 1, 2, 3, 5, 10, 21, 42, 63, 126, 252], OT_STOP = [0, 1, 2, 3, 5, 10, 20, 50];
+  var otPrep = function (lista, custo) {
+    var lim = []; for (var p = 0; p <= MC_P; p++) lim.push(mcDe(p));
+    return lista.filter(function (x) { return x.pc; }).map(function (x) {
+      var pc = x.pc, n = pc[1].length, cd = new Float64Array(n), b;
+      (x.dv || []).forEach(function (q) { if (q[0] >= 1 && q[0] < n) cd[q[0]] += q[1]; });
+      for (var k = 1; k < n; k++) cd[k] += cd[k - 1];
+      if (!x.mc) b = -1;                                    // sem market cap: só no intervalo completo
+      else { b = 0; while (b <= MC_P && x.mc > lim[b]) b++; }   // bin 0: < 1 M; bin j: (lim[j-1], lim[j]]; bin 61: acima
+      return { pc: pc, n: n, cd: cd, anos: x.anos, bin: b, nh: new Map(), fs: new Map(), c: custo / 100 };
+    });
+  };
+  /* primeira sessão (índice) a partir de k0 com máximo >= g; n se nunca */
+  var otHit = function (E, g, k0) {
+    var key = g * 2000 + k0, v = E.nh.get(key);                   // g em múltiplos de 0,5: chave inteira
+    if (v === undefined) { var t = g / 100, h = E.pc[1]; v = E.n; for (var k = k0; k < E.n; k++) if (h[k] >= t) { v = k; break; } E.nh.set(key, v); }
+    return v;
+  };
+  var otStop = function (E, s) {
+    var v = E.fs.get(s);
+    if (v === undefined) { var t = -s / 100, l = E.pc[2]; v = E.n; for (var k = 0; k < E.n; k++) if (l[k] <= t) { v = k; break; } E.fs.set(s, v); }
+    return v;
+  };
+  /* retorno de uma entrada com P (igual a operar(), sem o objeto) */
+  var otRet = function (E, P) {
+    var n = E.n, lim = P.nmax > 0 ? Math.min(P.nmax, n) : n, BIG = 1e9;
+    var tA = P.n1 > 0 ? otHit(E, P.g1, 0) : BIG; if (tA >= P.n1) tA = BIG;
+    var tB = P.n1 < n ? otHit(E, P.g2, P.n1) : BIG; if (tB >= n) tB = BIG;
+    var T = Math.min(tA, tB), S = P.stop > 0 ? otStop(E, P.stop) : BIG; if (S >= n) S = BIG;
+    var k, pr;
+    if (S <= T && S < lim) { k = S; pr = Math.min(-P.stop / 100, E.pc[0][S]); }
+    else if (T < lim) { k = T; pr = tA < BIG ? P.g1 / 100 : P.g2 / 100; }
+    else { k = lim - 1; pr = E.pc[3][k]; }
+    return pr + E.cd[k] - E.c;
+  };
+  /* melhor (anos, intervalo do slider) para os retornos r: devolve { r, n, anos, a, b } ou null */
+  var otAnosMc = function (L, r, a0, a1) {
+    var NB = MC_P + 2, S = OT_SB.fill(0), C = OT_CB.fill(0), sr = 0, sn = 0, best = null, ord = L.ord;
+    var i = 0;
+    for (var lv = a1; lv >= a0; lv--) {
+      for (; i < ord.length && L[ord[i]].anos >= lv; i++) { var E = L[ord[i]], v = r[ord[i]]; if (E.bin < 0) { sr += v; sn++; } else { S[E.bin] += v; C[E.bin]++; } }
+      // intervalo completo (com as entradas sem market cap)
+      var tr = sr, tn = sn; for (var j = 0; j < NB; j++) { tr += S[j]; tn += C[j]; }
+      if (tn >= OT_MIN && (!best || tr > best.r + 1e-12)) best = { r: tr, n: tn, anos: lv, a: 0, b: MC_P };
+      // outros intervalos: bins s..t, com s = 0 (a = 0) ou a + 1 (a = 1..59) e t = b (b = 1..59) ou 61 (b = 60), sem o
+      // completo. Para cada t, o melhor s é o de menor soma acumulada entre os que deixam pelo menos OT_MIN operações
+      // (um prefixo dos s, que cresce com t): uma passagem só.
+      var P = OT_P, Q = OT_Q; P[0] = 0; Q[0] = 0;
+      for (j = 0; j < NB; j++) { P[j + 1] = P[j] + S[j]; Q[j + 1] = Q[j] + C[j]; }
+      var ptr = 0, mA = Infinity, sA = -1, m2 = Infinity, s2 = -1;
+      for (var t = 1; t < NB; t++) {
+        if (t === MC_P) continue;                                  // b vai de 1 a 59, e 60 é o bin 61
+        while (ptr < OT_S.length && Q[OT_S[ptr]] <= Q[t + 1] - OT_MIN) {
+          var sv = OT_S[ptr];
+          if (P[sv] < mA) { mA = P[sv]; sA = sv; }
+          if (sv > 0 && P[sv] < m2) { m2 = P[sv]; s2 = sv; }
+          ptr++;
+        }
+        var ms = t === NB - 1 ? s2 : sA, mv = t === NB - 1 ? m2 : mA;
+        if (ms < 0) continue;
+        var rr = P[t + 1] - mv;
+        if (!best || rr > best.r + 1e-12) best = { r: rr, n: Q[t + 1] - Q[ms], anos: lv, a: ms === 0 ? 0 : ms - 1, b: t === NB - 1 ? MC_P : t };
+      }
+    }
+    return best;
+  };
+  var OT_SB = new Float64Array(62), OT_CB = new Int32Array(62), OT_P = new Float64Array(63), OT_Q = new Int32Array(63);
+  var OT_S = [0]; for (var i_ = 2; i_ <= 60; i_++) OT_S.push(i_);   // inícios possíveis dos bins
+  var otCombos = function (mx) {
+    var out = [];
+    OT_NMAX.forEach(function (nmax) {
+      if (nmax > mx) return;
+      OT_STOP.forEach(function (stop) {
+        OT_N1.forEach(function (n1) {
+          if (nmax > 0 && n1 >= nmax && n1 !== OT_N1.filter(function (x) { return x >= nmax; })[0]) return;   // alvo depois nunca conta
+          (n1 === 0 ? [OT_G[0]] : OT_G).forEach(function (g1) {                                              // n1 = 0: g1 não conta
+            ((nmax > 0 && n1 >= nmax) ? [OT_G[0]] : OT_G).forEach(function (g2) {
+              if (g1 === g2 && n1 !== OT_N1[1]) return;                                                       // alvo único: n1 não conta
+              out.push({ g1: g1, n1: n1, g2: g2, nmax: nmax, stop: stop });
+            });
+          });
+        });
+      });
+    });
+    return out;
+  };
+  var otFino = function (k, mx) {
+    var v = [], i;
     if (k === 'g1' || k === 'g2') for (i = 1; i <= 60; i++) v.push(i / 2);
     else if (k === 'stop') for (i = 0; i <= 100; i++) v.push(i / 2);
     else if (k === 'n1') for (i = 0; i <= Math.min(63, mx); i++) v.push(i);
-    else if (k === 'nmax') for (i = 0; i <= mx; i++) v.push(i);
-    else if (k === 'anos') for (i = ANOS_MIN(); i <= ANOS_MAX(); i++) v.push(i);
-    if (v.indexOf(CALC[k]) < 0) v.push(CALC[k]);
+    else for (i = 0; i <= mx; i++) v.push(i);
     return v;
   };
-  var calcOtimo = function (k) {
-    var base = CALC_SEL.filter(mcDentro), best = null;
-    calcCandidatos(k).forEach(function (val) {
-      var P = {}; Object.keys(CALC).forEach(function (q) { P[q] = CALC[q]; }); P[k] = val;
-      var n = 0, r = 0;
-      base.forEach(function (x) {
-        if (!(P.anos <= ANOS_MIN() || x.anos >= P.anos)) return;
-        var o = operar(x, P); if (o) { n++; r += o.r; }
-      });
-      if (k === 'anos' && n < MC_OT_MIN) return;
-      var d = Math.abs(val - CALC[k]);
-      if (!best || r > best.r + 1e-12 || (Math.abs(r - best.r) <= 1e-12 && d < best.d)) best = { v: val, r: r, n: n, d: d };
-    });
-    return best;
+  /* procura completa; fim(res) com res = { P: {g1, n1, g2, nmax, stop, anos, mc0, mc1}, r, n } ou null */
+  var otProcurar = function (lista, custo, a0, a1, mx, fim, vivo) {
+    var L = otPrep(lista, custo);
+    if (L.length < OT_MIN) { fim(null); return; }
+    L.ord = L.map(function (_, i) { return i; }).sort(function (x, y) { return L[y].anos - L[x].anos; });
+    var r = new Float64Array(L.length), aval = function (P) {
+      for (var i = 0; i < L.length; i++) r[i] = otRet(L[i], P);
+      return otAnosMc(L, r, a0, a1);
+    };
+    var cs = otCombos(mx), j = 0, best = null, bP = null;
+    var passo = function () {
+      if (!vivo()) return;
+      var t0 = Date.now();
+      for (; j < cs.length && Date.now() - t0 < 40; j++) {
+        var x = aval(cs[j]);
+        if (x && (!best || x.r > best.r + 1e-12)) { best = x; bP = cs[j]; }
+      }
+      if (j < cs.length) { setTimeout(passo, 0); return; }
+      if (!best) { fim(null); return; }
+      // afinação campo a campo em valores finos (com os anos e o market cap de novo em cada valor)
+      var P = {}; Object.keys(bP).forEach(function (k) { P[k] = bP[k]; });
+      for (var volta = 0; volta < 6; volta++) {
+        var melhorou = false;
+        ['g1', 'n1', 'g2', 'nmax', 'stop'].forEach(function (k) {
+          otFino(k, mx).forEach(function (v) {
+            if (v === P[k]) return;
+            var Q = {}; Object.keys(P).forEach(function (q) { Q[q] = P[q]; }); Q[k] = v;
+            var x = aval(Q);
+            if (x && x.r > best.r + 1e-9) { best = x; P = Q; melhorou = true; }
+          });
+        });
+        if (!melhorou) break;
+      }
+      fim({ P: { g1: P.g1, n1: P.n1, g2: P.g2, nmax: P.nmax, stop: P.stop, anos: best.anos, mc0: best.a, mc1: best.b }, r: best.r, n: best.n });
+    };
+    setTimeout(passo, 0);
+  };
+  var CALC_OT = ['g1', 'n1', 'g2', 'nmax', 'stop', 'anos'];
+  var OT = { chave: null, res: undefined, tok: 0 };                 // res: undefined = a calcular; null = sem resultado
+  var otChave = function () { return CALC_SEL.map(function (x) { return x.s + (+x.dt); }).join(',') + '|' + CALC.custo; };
+  var otBom = function () { return OT.res && OT.res.r > 1e-9; };
+  var otAgendar = function () {
+    var k = otChave(); if (k === OT.chave) return;
+    OT.chave = k; OT.res = undefined; var tok = ++OT.tok;
+    otProcurar(CALC_SEL, CALC.custo, ANOS_MIN(), ANOS_MAX(), CALC_MAX(), function (res) { if (tok !== OT.tok) return; OT.res = res; otMostrar(); }, function () { return tok === OT.tok; });
+  };
+  var otMostrar = function () {
+    CALC_OT.forEach(function (k) { var c = main.querySelector('[data-calc-o="' + k + '"]'); if (c) c.innerHTML = calcOtHtml(k); });
+    var mo = main.querySelector('[data-mc-o]'); if (mo) mo.innerHTML = mcMarcas();
+    var ot = main.querySelector('[data-mc-ot]'); if (ot) ot.innerHTML = mcOtimoHtml();
   };
   var calcOtTxt = function (k, v) {
     return k === 'nmax' ? (v ? v + (v === 1 ? ' sessão' : ' sessões') : 'sem prazo') : k === 'stop' ? (v ? pct(v) + '%' : 'sem stop') : k === 'n1' ? (v ? v + '.ª sessão' : '0') : k === 'anos' ? v + ' anos' : pct(v) + '%';
   };
   var calcOtHtml = function (k) {
-    var o = calcOtimo(k); if (!o) return '';
-    var lucro = '<span class="' + (o.r > 0 ? 'ps-pos' : o.r < 0 ? 'ps-neg' : '') + '">' + usd2(o.r * CALC.v, true) + '</span>';
-    if (o.v === CALC[k]) return '<span class="ps-calc-o1 ps-on" title="O valor atual já é o que dá mais lucro, com os outros campos como estão">ótimo: o atual · ' + lucro + '</span>';
-    return '<button type="button" class="ps-calc-o1" data-a="calcOt" data-v="' + k + ':' + o.v + '" title="Com os outros campos como estão, este valor dá o maior lucro (' + o.n + ' operações). Clique para o usar.">ótimo: ' + calcOtTxt(k, o.v) + ' · ' + lucro + '</button>';
+    if (OT.res === undefined) return '<span class="ps-calc-o1 ps-on">ótimo: a calcular…</span>';
+    if (!otBom()) return '';
+    var v = OT.res.P[k];
+    if (v === CALC[k]) return '<span class="ps-calc-o1 ps-on" title="O valor atual é o da combinação com mais lucro">ótimo: o atual</span>';
+    return '<button type="button" class="ps-calc-o1" data-a="calcOt" data-v="' + k + ':' + v + '" title="Valor deste campo na combinação de todos os campos com mais lucro. Clique para o usar.">ótimo: ' + calcOtTxt(k, v) + '</button>';
   };
   var calcCampo = function (k, rot, un, passo, min, max, nota, dica) {
     return '<label class="ps-calc-c" title="' + e(dica) + '"><span class="ps-calc-l">' + rot + '</span><span class="ps-calc-i"><input type="number" inputmode="decimal" data-calc="' + k + '" value="' + CALC[k] + '" step="' + passo + '" min="' + min + '"' + (max != null ? ' max="' + max + '"' : '') + '><em>' + un + '</em></span><small>' + nota + '</small>' +
       (CALC_OT.indexOf(k) >= 0 ? '<span class="ps-calc-o" data-calc-o="' + k + '">' + calcOtHtml(k) + '</span>' : '') + '</label>';
   };
   var calculadora = function (l) {
-    CALC_SEL = l;
+    CALC_SEL = l; otAgendar();
     var a0 = ANOS_MIN(); if (CALC0.anos !== a0) { if (CALC.anos === CALC0.anos) CALC.anos = a0; CALC0.anos = a0; }   // o valor de origem é o critério dos dados
     var mx = CALC_MAX(), mud = Object.keys(CALC0).some(function (k) { return CALC[k] !== CALC0[k]; });
     return '<div class="ps-sim-w ps-calcw" data-calc-w><details class="ps-calc-d"' + (mud ? ' open' : '') + '><summary>Calculadora: mudar os critérios' + (mud ? ' <b class="ps-alt">(alterada)</b>' : '') + '</summary>' +
@@ -430,7 +552,7 @@
       calcCampo('custo', 'Custos por operação', '%', 0.05, 0, 10, 'compra + venda', 'Custos de compra e venda somados, em % do valor') +
       '</div><div class="ps-calc-f">' +
       calcCampo('anos', 'Anos mínimos', 'anos', 1, a0, ANOS_MAX(), a0 + ' = todas (N em N)', 'Só entram as oportunidades com pelo menos este número de anos, todos com acerto (por exemplo 12 = 12 em 12). Com ' + a0 + ' entram todas.') +
-      mcSlider() + '</div><div class="ps-calc-a"><small class="ps-calc-an">A verde, o ótimo de cada campo com os outros como estão (clique para o usar). É escolhido depois de ver o resultado: otimista.</small><button type="button" class="ps-btn ps-btn-s" data-a="calcRepor">Repor os valores de origem</button></div></div></details>' +
+      mcSlider() + '</div><div class="ps-calc-a"><small class="ps-calc-an">A verde, o valor de cada campo na combinação de todos os campos com mais lucro nesta seleção (clique num valor para o usar). Só aparece se essa combinação der lucro. É escolhida depois de ver o resultado: otimista.</small><button type="button" class="ps-btn ps-btn-s" data-a="calcRepor">Repor os valores de origem</button></div></div></details>' +
       '<div data-regra-t>' + tabelaRegra(l) + '</div></div>';
   };
   var mcSlider = function () {
@@ -441,50 +563,26 @@
       '<div class="ps-dr-esc" aria-hidden="true">' + ['1 M', '10 M', '100 M', '1 mM', '10 mM', '100 mM', '1 000 mM'].map(function (t, i) { return '<span style="left:' + (i / 6 * 100).toFixed(4) + '%">' + t + '</span>'; }).join('') + '</div>' +
       '<p class="ps-calc-ot" data-mc-ot>' + mcOtimoHtml() + '</p></div>';
   };
-  /* intervalo ótimo do market cap (17/12/2026, pedido do André): com os critérios da calculadora (alvos, prazo, stop,
-     custos, anos mínimos) e a seleção de cima, o intervalo [a, b] do slider que dá o maior lucro, entre todos os
-     a < b de 0 a 60, com pelo menos MC_OT_MIN operações (para não escolher uma ou duas operações isoladas). Empate:
-     fica o de mais operações. O intervalo completo inclui as entradas sem market cap, como no filtro. É o ótimo
-     do passado da seleção: escolhido depois de ver os resultados, por isso otimista. */
-  var MC_OT_MIN = 5;
-  var mcOtimo = function () {
-    var ops = [];
-    CALC_SEL.forEach(function (x) {
-      if (!(CALC.anos <= ANOS_MIN() || x.anos >= CALC.anos)) return;
-      var o = operar(x, CALC); if (o) ops.push({ mc: x.mc, r: o.r });
-    });
-    var lim = []; for (var p = 0; p <= MC_P; p++) lim.push(mcDe(p));
-    var best = null;
-    for (var a = 0; a < MC_P; a++) for (var b = a + 1; b <= MC_P; b++) {
-      var n = 0, r = 0, todo = a <= 0 && b >= MC_P;
-      ops.forEach(function (o) {
-        if (todo || (o.mc && (a <= 0 || o.mc >= lim[a]) && (b >= MC_P || o.mc <= lim[b]))) { n++; r += o.r; }
-      });
-      if (n >= MC_OT_MIN && (!best || r > best.r + 1e-12 || (Math.abs(r - best.r) <= 1e-12 && n > best.n))) best = { a: a, b: b, n: n, r: r };
-    }
-    return best;
-  };
+  var otIntervalo = function (a, b) { return a <= 0 && b >= MC_P ? 'todos os market caps' : a <= 0 ? 'até ' + mcTxt(mcDe(b)) : b >= MC_P ? 'a partir de ' + mcTxt(mcDe(a)) : 'de ' + mcTxt(mcDe(a)) + ' a ' + mcTxt(mcDe(b)); };
   var mcOtimoHtml = function () {
-    var o = mcOtimo();
-    if (!o) return '<span class="ps-mut">Ótimo: menos de ' + MC_OT_MIN + ' operações na seleção</span>';
-    var t = o.a <= 0 && o.b >= MC_P ? 'todos os market caps' : o.a <= 0 ? 'até ' + mcTxt(mcDe(o.b)) : o.b >= MC_P ? 'a partir de ' + mcTxt(mcDe(o.a)) : 'de ' + mcTxt(mcDe(o.a)) + ' a ' + mcTxt(mcDe(o.b));
-    var cl = o.r > 0 ? 'ps-pos' : o.r < 0 ? 'ps-neg' : '';
-    return '<span class="ps-calc-ot-i" aria-hidden="true"></span>Ótimo com estes critérios: <b>' + t + '</b> · <span class="' + cl + '">' + usd2(o.r * CALC.v, true) + '</span> em ' + o.n + ' operaç' + (o.n === 1 ? 'ão' : 'ões') + ' (' + pOp(o.r, o.n) + ')' +
-      (CALC.mc0 === o.a && CALC.mc1 === o.b ? ' <span class="ps-mut">· aplicado</span>' : ' <button type="button" class="ps-btn ps-btn-s ps-calc-ot-b" data-a="mcAplicarOtimo" data-v="' + o.a + ',' + o.b + '">Aplicar</button>') +
+    if (OT.res === undefined) return '<span class="ps-mut">A procurar a combinação de critérios com mais lucro…</span>';
+    if (!otBom()) return '<span class="ps-mut">Nenhuma combinação dos critérios dá lucro nesta seleção (com pelo menos ' + OT_MIN + ' operações).</span>';
+    var o = OT.res, P = o.P, tudo = Object.keys(P).every(function (k) { return CALC[k] === P[k]; });
+    return '<span class="ps-calc-ot-i" aria-hidden="true"></span>Ótimo (todos os campos juntos): <b>' + otIntervalo(P.mc0, P.mc1) + '</b> · <span class="ps-pos">' + usd2(o.r * CALC.v, true) + '</span> em ' + o.n + ' operaç' + (o.n === 1 ? 'ão' : 'ões') + ' (' + pOp(o.r, o.n) + ')' +
+      (tudo ? ' <span class="ps-mut">· aplicado</span>' : ' <button type="button" class="ps-btn ps-btn-s ps-calc-ot-b" data-a="calcOtTudo">Aplicar tudo</button>') +
       '<small> · escolhido depois de ver o resultado: otimista</small>';
   };
   var mcMarcas = function () {
-    var o = mcOtimo(); if (!o) return '';
-    return [o.a, o.b].map(function (p, i) { return '<span class="ps-dr-o" style="left:' + (p / MC_P * 100) + '%" title="Ótimo: ' + (i ? 'máximo ' : 'mínimo ') + (i ? (p >= MC_P ? 'sem máximo' : mcTxt(mcDe(p))) : (p <= 0 ? 'sem mínimo' : mcTxt(mcDe(p)))) + '"></span>'; }).join('');
+    if (!otBom()) return '';
+    var P = OT.res.P;
+    return [P.mc0, P.mc1].map(function (p, i) { return '<span class="ps-dr-o" style="left:' + (p / MC_P * 100) + '%" title="Ótimo: ' + (i ? (p >= MC_P ? 'sem máximo' : 'máximo ' + mcTxt(mcDe(p))) : (p <= 0 ? 'sem mínimo' : 'mínimo ' + mcTxt(mcDe(p)))) + '"></span>'; }).join('');
   };
   var mcFill = function () { return 'left:' + (CALC.mc0 / MC_P * 100) + '%;right:' + (100 - CALC.mc1 / MC_P * 100) + '%'; };
   var calcRedesenhar = function () {
     var t = main.querySelector('[data-mc-txt]'); if (t) t.textContent = mcIntervalo();
     var f = main.querySelector('[data-mc-f]'); if (f) f.setAttribute('style', mcFill());
     var i0 = main.querySelector('[data-calc="mc0"]'); if (i0) i0.classList.toggle('ps-cima', CALC.mc0 > MC_P / 2);   // com os dois cursores à direita, o do mínimo fica por cima
-    var mo = main.querySelector('[data-mc-o]'); if (mo) mo.innerHTML = mcMarcas();
-    CALC_OT.forEach(function (k) { var c = main.querySelector('[data-calc-o="' + k + '"]'); if (c) c.innerHTML = calcOtHtml(k); });
-    var ot = main.querySelector('[data-mc-ot]'); if (ot) ot.innerHTML = mcOtimoHtml();
+    otAgendar(); otMostrar();
     var rt = main.querySelector('[data-regra-t]'); if (rt) rt.innerHTML = tabelaRegra(CALC_SEL);
     var mb = main.querySelector('.ps-mcb'); if (mb) mb.outerHTML = barrasMc(CALC_SEL);
   };
@@ -2380,10 +2478,10 @@
       var i = main.querySelector('[data-calc="' + k + '"]'); if (i) { i.value = v; i.classList.remove('ps-calc-err'); }
       calcRedesenhar();
     },
-    mcAplicarOtimo: function (s) {
-      var v = String(s || '').split(',').map(Number); if (v.length !== 2) return;
-      CALC.mc0 = v[0]; CALC.mc1 = v[1];
-      [['mc0', v[0]], ['mc1', v[1]]].forEach(function (k) { var i = main.querySelector('[data-calc="' + k[0] + '"]'); if (i) i.value = k[1]; });
+    calcOtTudo: function () {
+      if (!otBom()) return;
+      var P = OT.res.P;
+      Object.keys(P).forEach(function (k) { CALC[k] = P[k]; var i = main.querySelector('[data-calc="' + k + '"]'); if (i) { i.value = P[k]; i.classList.remove('ps-calc-err'); } });
       calcRedesenhar();
     },
     calcRepor: function () {
