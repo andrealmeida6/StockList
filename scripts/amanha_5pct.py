@@ -43,6 +43,9 @@ Uso:
   python scripts/amanha_5pct.py juntar <pasta_partes> [site/dados/amanha.json]
   python scripts/amanha_5pct.py acoes <saida.json> AAPL KO ...   só estas ações (teste)
 Variáveis: ANOS_AMANHA (3), RECAL (21), PROCESSOS (núcleos).
+Com juntar grava também site/dados/amanha/<letra>.json: por ação, as probabilidades de cada janela (data de origem t0 e
+a da última sessão t1 e os 5 modelos × 2 acontecimentos em milionésimas), que valem para as sessões t0 .. t1; o site
+junta-as aos preços da ação para o score, os acertos e a calculadora do separador "Amanhã ±5%" (18/12/2026).
 """
 import os
 
@@ -171,11 +174,13 @@ def avaliar_acao(sym):
     dif = np.zeros((M, E, 2))                           # Σ d e Σ d², d = (p − y)² − (p_freq − y)²
     rel = np.zeros((M, E, B, 3))                        # fiabilidade: número, Σ p, Σ y
     cnt = 0
+    jan = []                                            # janelas: [data de t0, data de t1, 10 probabilidades em milionésimas]
     t0 = ini
     while t0 <= fim:
         P = todas(high, low, close, t0)
         t1 = min(t0 + RECAL - 1, fim)
         if P is not None:
+            jan.append([datas[t0], datas[t1]] + [int(round(v * 1e6)) for x in P for v in x])
             ts = np.arange(t0, t1 + 1)
             ys = np.stack([(high[ts + 1] >= close[ts] * (1 + SOBE)).astype(float),
                            (low[ts + 1] <= close[ts] * (1 - DESCE)).astype(float)], axis=1)   # (k, E)
@@ -197,7 +202,7 @@ def avaliar_acao(sym):
     if not cnt:
         out["erro"] = "sem previsões"
         return out
-    out.update({"n": cnt, "desde": datas[ini], "ate": datas[fim], "sy": sy.tolist(), "sq": sq.round(6).tolist(),
+    out.update({"n": cnt, "desde": datas[ini], "ate": datas[fim], "jan": jan, "sy": sy.tolist(), "sq": sq.round(6).tolist(),
                 "sp": sp.round(6).tolist(), "dif": dif.round(6).tolist(), "rel": rel.round(6).tolist()})
     return out
 
@@ -284,6 +289,22 @@ def juntar(pasta, saida):
              "resumo": resumo(ok) if ok else None, "melhor_por_acao": dict(zip(MODELOS, melhor)),
              "acoes": acoes, "sem_score": {x["s"]: x["erro"] for x in res if "erro" in x}}
     os.makedirs(os.path.dirname(os.path.abspath(saida)), exist_ok=True)
+    # por ação (18/12/2026, pedido do André: score, acertos e calculadora no separador de cada ação): as probabilidades
+    # de cada janela de RECAL sessões, em site/dados/amanha/<letra>.json (primeira letra do símbolo; "_" se não for letra)
+    pasta_j = os.path.join(os.path.dirname(os.path.abspath(saida)), "amanha")
+    os.makedirs(pasta_j, exist_ok=True)
+    for c in glob.glob(os.path.join(pasta_j, "*.json")):
+        os.remove(c)
+    grupos = {}
+    for x in ok:
+        k = x["s"][0].upper() if x["s"][0].isalpha() else "_"
+        grupos.setdefault(k, {})[x["s"]] = {"desde": x["desde"], "ate": x["ate"], "jan": x["jan"]}
+    for k, g in grupos.items():
+        with open(os.path.join(pasta_j, k + ".json"), "w", encoding="utf-8") as f:
+            json.dump({"unidade": 1e-6, "recal": RECAL, "modelos": MODELOS, "eventos": EVENTOS,
+                       "colunas": ["data_t0", "data_t1"] + [m + "_" + e for m in MODELOS for e in EVENTOS], "acoes": g},
+                      f, ensure_ascii=False, separators=(",", ":"))
+    dados["por_acao"] = "amanha/<letra>.json"
     with open(saida, "w", encoding="utf-8") as f:
         json.dump(dados, f, ensure_ascii=False, separators=(",", ":"))
     print(f"Gravado {saida} ({os.path.getsize(saida) / 1024:.0f} KB): {len(ok)} ações com score, "

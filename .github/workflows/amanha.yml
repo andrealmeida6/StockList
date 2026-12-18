@@ -66,7 +66,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/dados/amanha.json
+          git add -A site/dados/amanha.json site/dados/amanha
           if git diff --cached --quiet; then echo "Sem alterações"; exit 0; fi
           git commit -m "Amanhã ±5% (workflow amanha.yml)"
           for k in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break; sleep 5; done
