@@ -441,6 +441,16 @@ Pedido do André: "no dia seguinte vai haver um aumento de mais 5% ou menos 5% f
   - Nenhum modelo bate a frequência da ação, que é o melhor Brier em 2 958 ações. O mais próximo dos modelos da Análise empírica é o Merton (melhor em 738 ações).
   - A fiabilidade mostra porquê: os modelos de Lévy preveem de menos nos escalões do meio (prevista 7,3% → real 12,4%; prevista 14,7% → real 23,8% no Merton). Calibrados com retornos de fecho a fecho, não captam toda a amplitude dentro da sessão. A normal prevê de mais nas probabilidades altas.
 - **Site:** Previsão → "Amanhã (±5%)" (`#previsao-amanha`), com a tabela "Que modelo acerta mais", a fiabilidade e a lista de amanhã. A lista usa por omissão o modelo que acerta mais e pode trocar de modelo. Teste: `scripts/testar_amanha.js`.
+- **Por ação (18/12/2026, pedido do André: "score por ação… quantas vezes acertou… uma calculadora… dentro do separador de cada ação"):**
+  - **Dados:** o `juntar` grava também `site/dados/amanha/<letra>.json`. Por ação, cada janela de 21 sessões guarda a data de t0, a de t1 e as 10 probabilidades em milionésimas. O site junta-as aos preços que a página da ação já carrega: em cada sessão t de [t0, t1], p é a probabilidade calibrada em t0; o resultado é high_{t+1} ≥ 1,05 × fecho_t (ou low_{t+1} ≤ 0,95 × fecho_t).
+  - **Separador "Amanhã ±5%"** na página de cada ação:
+    - as probabilidades de amanhã de cada modelo;
+    - o score nesta ação (skill e Brier de cada modelo, calculados no browser e iguais aos do `amanha.json`);
+    - "Quantas vezes acertou": modelo, acontecimento e limiar de "sim". Mostra quantas vezes disse que sim e aconteceu, quantos toques apanhou e o acerto total, e uma tabela da probabilidade prevista contra o real por escalões;
+    - uma calculadora: compra (ou venda a descoberto) no fecho das sessões com probabilidade ≥ limiar; saída no alvo, no stop (primeiro, e na abertura se abrir pior) ou no fecho ao fim do prazo; custos; sem dividendos.
+  - **Na lista de Previsão → Amanhã:** coluna Score (skill da ação com o modelo escolhido).
+  - **Verificação:** a calculadora da CETX (comprar a +5% com prazo de 1 sessão: −0,96 USD; vender a descoberto a −5%: +0,76 USD em 76 operações) é igual a um cálculo independente em Python. Teste: `scripts/testar_amanha.js` (`SIMB=<ação>`).
+  - **Correção:** a função `pct` estava definida duas vezes no `app.js`. A da calculadora das oportunidades (número já em %, sem o sinal) tapava a original (fração em % com sinal), e por isso o Skill Brier, o Skill CRPS e o Skill João da Previsão, o pior ano e a média das oportunidades e outros números apareciam como "0,28" em vez de "+27,5%". A da calculadora passou a chamar-se `pctN`.
 - **Próximo passo possível:** recalibrar as probabilidades dos modelos com o histórico (por exemplo, uma regressão logística ou isotónica fora da amostra) para corrigir o enviesamento por defeito; só faz sentido se bater a frequência fora da amostra.
 
 ## Riscos

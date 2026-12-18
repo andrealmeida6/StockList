@@ -1,4 +1,5 @@
-// Previsão → Amanhã (±5%): vista, score dos modelos e lista de ações (17/12/2026)
+// Previsão → Amanhã (±5%): vista, score dos modelos e lista de ações (17/12/2026); separador Amanhã ±5% da ação (18/12/2026)
+// SIMB=<ação> escolhe a ação do separador (por omissão, a primeira da lista)
 // uso: node scripts/testar_amanha.js <base com / no fim> <pasta do repositório local | -> <amanha.json | -> <pasta das imagens>
 const { chromium } = require('playwright');
 const path = require('path'), fs = require('fs');
@@ -16,7 +17,10 @@ const [base, local, amanha, pasta] = process.argv.slice(2);
       for (const n of ['app.js', 'levy.js', 'joao.js', 'tabelas.js']) await ctx.route('**/site/' + n + '*', f('site/' + n, 'application/javascript; charset=utf-8'));
       await ctx.route('**/site/estilo.css*', f('site/estilo.css', 'text/css; charset=utf-8'));
     }
-    if (amanha !== '-') await ctx.route('**/site/dados/amanha.json*', route => route.fulfill({ path: amanha, contentType: 'application/json' }));
+    if (amanha !== '-') {
+      await ctx.route('**/site/dados/amanha.json*', route => route.fulfill({ path: amanha, contentType: 'application/json' }));
+      await ctx.route('**/site/dados/amanha/*.json*', route => { const f = path.join(path.dirname(amanha), 'amanha', path.basename(new URL(route.request().url()).pathname)); return fs.existsSync(f) ? route.fulfill({ path: f, contentType: 'application/json' }) : route.fulfill({ status: 404, body: '' }); });
+    }
     const p = await ctx.newPage(), erros = [];
     p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) erros.push(m.text()); });
     p.on('pageerror', x => erros.push(String(x)));
@@ -53,8 +57,39 @@ const [base, local, amanha, pasta] = process.argv.slice(2);
     await p.fill('[data-f="aq"]', '');
     await p.click('.ps-det summary >> nth=1').catch(() => {});
     await p.screenshot({ path: pasta + '/amanha_' + vp.width + '.png', fullPage: true });
-    const larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+    let larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     ok(larg[0] <= larg[1], 'mais larga do que o ecrã: ' + larg);
+    // separador da ação: o Brier calculado no browser com as janelas e os preços = o do ficheiro
+    const sym = process.env.SIMB || s0;
+    await p.goto(base + '#acao-' + sym, { waitUntil: 'networkidle' });
+    await p.click('#tab-am');
+    await p.waitForSelector('[data-bloco="am-score"] table', { timeout: 90000 });
+    const sc = await p.$$eval('[data-bloco="am-score"] tbody tr', a => a.map(tr => [...tr.children].map(td => td.innerText.replace(/\s+/g, ' ').trim())));
+    console.log(sym + ' score: ' + sc.map(r => r.join(' | ')).join(' // '));
+    const oa = J.acoes[sym];
+    J.modelos.forEach((m, i) => { const r = sc.find(x => x[0].indexOf(nomes[m]) === 0); const f = v => +v.replace(',', '.');
+      ok(r && Math.abs(f(r[3]) - oa.brier[i][0]) < 2e-5 && Math.abs(f(r[5]) - oa.brier[i][1]) < 2e-5, sym + ': Brier de ' + m + ' ' + (r || []).join('|') + ' contra ' + oa.brier[i]); });
+    const kk = await p.$$eval('.ps-am-k > div', a => a.map(x => x.innerText.replace(/\s+/g, ' ')));
+    console.log('acertos: ' + kk.join(' // '));
+    ok(new RegExp('Sessões avaliadas ' + oa.n.toLocaleString('pt-PT').replace(/\s/g, '\\s')).test(kk[0].replace(/[\u00a0\u202f]/g, ' ')), 'sessões avaliadas: ' + kk[0] + ' contra ' + oa.n);
+    ok(+(kk[1].match(/Aconteceu (\d+)/) || [])[1] === Math.round(oa.taxa[0] * oa.n), 'aconteceu: ' + kk[1]);
+    // limiar mais baixo: mais "sim"
+    await p.fill('[data-amk="lim"]', '1'); await p.waitForTimeout(200);
+    const kk2 = await p.$$eval('.ps-am-k > div', a => a.map(x => x.innerText.replace(/\s+/g, ' ')));
+    ok(+(kk2[2].match(/(\d+)$/) || [])[1] >= +(kk[2].match(/(\d+)$/) || [])[1], 'limiar 1%: ' + kk2[2]);
+    // calculadora
+    const tot = () => p.$eval('[data-am-cres]', x => { const tr = x.querySelector('tfoot tr'); return tr ? [...tr.children].map(td => td.innerText.replace(/\s+/g, ' ').trim()).join('|') : 'Total|0|' + x.innerText.trim(); });
+    const t0 = await tot(); console.log('calculadora: ' + t0);
+    ok(+t0.split('|')[1].replace(/\D/g, '') === oa.n, 'calculadora sem filtro: todas as sessões');
+    await p.fill('[data-amk="cl"]', '1'); await p.waitForTimeout(200);
+    const t1 = await tot(); console.log('calculadora com P ≥ 1%: ' + t1);
+    ok(+t1.split('|')[1].replace(/\D/g, '') <= oa.n, 'filtro da calculadora');
+    await p.selectOption('[data-amk="dir"]', 's'); await p.waitForTimeout(200);
+    console.log('venda a descoberto: ' + await tot());
+    await p.fill('[data-amk="cl"]', '0'); await p.selectOption('[data-amk="dir"]', 'l');
+    await p.locator('[data-painel="am"]').screenshot({ path: pasta + '/am_acao_' + vp.width + '.png' });
+    larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+    ok(larg[0] <= larg[1], 'separador da ação mais largo do que o ecrã: ' + larg);
     ok(!erros.length, 'erros: ' + erros.join(' | '));
     await ctx.close();
   }

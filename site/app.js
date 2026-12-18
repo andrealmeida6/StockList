@@ -354,7 +354,7 @@
     (x.dv || []).forEach(function (q) { if (q[0] >= 1 && q[0] <= res.s - 1) d += q[1]; });
     return { r: res.p + d - c, d: d, s: res.s, m: res.m };
   };
-  var pct = function (v) { return String(Math.round(v * 100) / 100).replace('.', ','); };
+  var pctN = function (v) { return String(Math.round(v * 100) / 100).replace('.', ','); };   // número já em %, sem o sinal % (calculadoras). 18/12/2026: chamava-se pct e tapava o pct(x, c) da linha 25
   var usd2 = function (v, sinal) { var a = Math.abs(v), t = a >= 1000 ? num(Math.round(a)) : a.toFixed(2).replace('.', ','); return (sinal ? (v < 0 ? '−' : v > 0 ? '+' : '') : '') + t + ' USD'; };
   var pOp = function (soma, n) { return (soma >= 0 ? '+' : '−') + Math.abs(soma / n * 100).toFixed(1).replace('.', ',') + '%'; };
   var tabelaRegra = function (l) {
@@ -364,8 +364,8 @@
       var g = q[o.m] = q[o.m] || { n: 0, r: 0, d: 0 }; g.n++; g.r += o.r; g.d += o.d;
       tot.n++; tot.r += o.r; tot.d += o.d; if (x.dv == null) semDiv++;
     });
-    var linhas = [['g1', 'Fechou a +' + pct(P.g1) + '% até à ' + P.n1 + '.ª sessão'], ['g2', 'Fechou a +' + pct(P.g2) + '% a partir da ' + (P.n1 + 1) + '.ª sessão'],
-                  ['stop', 'Fechou no stop (−' + pct(P.stop) + '%)'], ['fim', 'Vendida no fecho da ' + P.nmax + '.ª sessão'],
+    var linhas = [['g1', 'Fechou a +' + pctN(P.g1) + '% até à ' + P.n1 + '.ª sessão'], ['g2', 'Fechou a +' + pctN(P.g2) + '% a partir da ' + (P.n1 + 1) + '.ª sessão'],
+                  ['stop', 'Fechou no stop (−' + pctN(P.stop) + '%)'], ['fim', 'Vendida no fecho da ' + P.nmax + '.ª sessão'],
                   ['aberta', 'Ainda não chegou: avaliada ao fecho de ' + ultima]];
     var lin = function (rot, g, forte) {
       var lucro = g.r * P.v, cl = lucro > 0 ? 'ps-pos' : lucro < 0 ? 'ps-neg' : '', b = forte ? ['<b>', '</b>'] : ['', ''];
@@ -374,8 +374,8 @@
     };
     var corpo = linhas.filter(function (x) { return q[x[0]]; }).map(function (x) { return lin(x[1], q[x[0]]); }).join('') +
       (tot.n ? lin('Total', tot, true) : '<tr><th scope="row">Total</th><td colspan="4" class="ps-mut">sem operações</td></tr>');
-    var crit = 'Vende a +' + pct(P.g1) + '% até à ' + P.n1 + '.ª sessão e a +' + pct(P.g2) + '% depois' + (P.stop > 0 ? '; stop a −' + pct(P.stop) + '%' : '') +
-      (P.nmax > 0 ? '; vende no fecho da ' + P.nmax + '.ª sessão se não chegar' : '; sem prazo') + (P.custo > 0 ? '; custos ' + pct(P.custo) + '%' : '') + (mcTodo() ? '' : '; market cap ' + mcIntervalo()) +
+    var crit = 'Vende a +' + pctN(P.g1) + '% até à ' + P.n1 + '.ª sessão e a +' + pctN(P.g2) + '% depois' + (P.stop > 0 ? '; stop a −' + pctN(P.stop) + '%' : '') +
+      (P.nmax > 0 ? '; vende no fecho da ' + P.nmax + '.ª sessão se não chegar' : '; sem prazo') + (P.custo > 0 ? '; custos ' + pctN(P.custo) + '%' : '') + (mcTodo() ? '' : '; market cap ' + mcIntervalo()) +
       (CALC.anos > ANOS_MIN() ? '; pelo menos ' + CALC.anos + ' anos, todos com acerto' : '');
     return '<table class="ps-sim ps-regra"><caption>Visão macro: ' + usd2(P.v) + ' em cada oportunidade<span class="ps-regra-crit">' + crit + '</span></caption>' +
       '<thead><tr><th scope="col">Critério</th><th scope="col"><span class="ps-lg">Operações</span><span class="ps-ct" aria-hidden="true">N.º</span></th><th scope="col">Total colocado</th><th scope="col">Lucro</th><th scope="col">Dos quais dividendos</th></tr></thead><tbody>' + corpo + '</tbody></table>' +
@@ -564,7 +564,7 @@
     var ot = main.querySelector('[data-mc-ot]'); if (ot) ot.innerHTML = mcOtimoHtml();
   };
   var calcOtTxt = function (k, v) {
-    return k === 'nmax' ? (v ? v + (v === 1 ? ' sessão' : ' sessões') : 'sem prazo') : k === 'stop' ? (v ? pct(v) + '%' : 'sem stop') : k === 'n1' ? (v ? v + '.ª sessão' : '0') : k === 'anos' ? v + ' anos' : pct(v) + '%';
+    return k === 'nmax' ? (v ? v + (v === 1 ? ' sessão' : ' sessões') : 'sem prazo') : k === 'stop' ? (v ? pctN(v) + '%' : 'sem stop') : k === 'n1' ? (v ? v + '.ª sessão' : '0') : k === 'anos' ? v + ' anos' : pctN(v) + '%';
   };
   var calcOtHtml = function (k) {
     if (OT.res === undefined) return '<span class="ps-calc-o1 ps-on">ótimo: a calcular…</span>';
@@ -974,7 +974,8 @@
       '<div class="ps-tabs" role="tablist" aria-label="Análises de ' + e(sym) + '">' +
         '<button type="button" class="ps-tab" role="tab" id="tab-desc" aria-controls="painel-desc" aria-selected="true" data-a="tabAcao" data-v="desc"><b>Estatística descritiva</b><small>+' + Math.round(D.criterios.ganho * 100) + '% em ' + D.criterios.sessoes + ' sessões, semana a semana</small></button>' +
         '<button type="button" class="ps-tab" role="tab" id="tab-emp" aria-controls="painel-emp" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="emp"><b>Análise empírica</b><small>previsão com os modelos de Lévy dos artigos</small></button>' +
-        '<button type="button" class="ps-tab" role="tab" id="tab-joao" aria-controls="painel-joao" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="joao"><b>Análise João</b><small>VECM, GARCH e simulação a 5, 21 e 63 sessões</small></button></div>' +
+        '<button type="button" class="ps-tab" role="tab" id="tab-joao" aria-controls="painel-joao" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="joao"><b>Análise João</b><small>VECM, GARCH e simulação a 5, 21 e 63 sessões</small></button>' +
+        '<button type="button" class="ps-tab" role="tab" id="tab-am" aria-controls="painel-am" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="am"><b>Amanhã ±5%</b><small>probabilidade, score, acertos e calculadora</small></button></div>' +
       '<div class="ps-painel" role="tabpanel" id="painel-desc" aria-labelledby="tab-desc" data-painel="desc">' +
         '<section class="ps-card ps-mt" data-bloco="desc"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A calcular a consistência de cada semana…</div></section>' +
         '<section class="ps-card ps-mt" data-bloco="combo" hidden></section>' +
@@ -986,6 +987,9 @@
         '<section class="ps-card ps-mt" data-bloco="calculos"></section>' +
         '<section class="ps-card ps-mt" data-bloco="artigos"></section>' +
         (pv && pv.curva ? cartaoLiquidez(pv) : '') + '</div>' +
+      '<div class="ps-painel" role="tabpanel" id="painel-am" aria-labelledby="tab-am" data-painel="am" hidden>' +
+        '<section class="ps-card ps-mt" data-bloco="am-hoje"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar…</div></section>' +
+        '<section class="ps-card ps-mt" data-bloco="am-score"></section><section class="ps-card ps-mt" data-bloco="am-acertos"></section><section class="ps-card ps-mt" data-bloco="am-calc"></section></div>' +
       '<div class="ps-painel" role="tabpanel" id="painel-joao" aria-labelledby="tab-joao" data-painel="joao" hidden>' +
         '<section class="ps-card ps-mt" data-bloco="j-prev"><div class="ps-card-body ps-vazio">A Análise João aparece depois de a série carregar.</div></section>' +
         '<section class="ps-card ps-mt" data-bloco="j-medidas"></section>' +
@@ -1161,6 +1165,7 @@
     Array.prototype.forEach.call(main.querySelectorAll('[data-painel]'), function (pn) { pn.hidden = pn.getAttribute('data-painel') !== v; });
     if (v === 'emp') iniciarEmp();
     if (v === 'joao') iniciarJoao();
+    if (v === 'am') iniciarAm();
   };
   var iniciarEmp = function () {
     var E = EST;
@@ -1247,11 +1252,177 @@
   var amCarregar = function () {
     if (AM || AM_EST === 'a carregar' || AM_EST === '404') return;
     AM_EST = 'a carregar';
-    fetch('site/dados/amanha.json', { cache: 'no-cache' }).then(function (r) {
+    amPromessa().catch(function () {}).then(function () { if (/^#previsao-amanha/.test(location.hash)) render(); });
+  };
+  /* --- separador "Amanhã ±5%" da página da ação (18/12/2026, pedido do André: score por ação, quantas vezes
+     acertou e uma calculadora). Junta as probabilidades de cada janela (site/dados/amanha/<letra>.json) aos preços da
+     ação já carregados: em cada sessão t da janela [t0, t1], p é a probabilidade calibrada em t0, e o resultado é
+     sobe = máximo de t+1 ≥ fecho de t × 1,05, desce = mínimo de t+1 ≤ fecho de t × 0,95 (como scripts/amanha_5pct.py). */
+  var AM_PR = null, AMJ = {};
+  var amPromessa = function () {
+    if (AM) return Promise.resolve(AM);
+    if (!AM_PR) AM_PR = fetch('site/dados/amanha.json', { cache: 'no-cache' }).then(function (r) {
       if (r.status === 404) throw new Error('404');
       if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
-    }).then(function (j) { AM = j; AM_EST = 'ok'; }, function (x) { AM_EST = x.message; })
-      .then(function () { if (/^#previsao-amanha/.test(location.hash)) render(); });
+    }).then(function (j) { AM = j; AM_EST = 'ok'; return j; }, function (x) { AM_EST = x.message; AM_PR = null; throw x; });
+    return AM_PR;
+  };
+  var amJanelas = function (sym) {
+    var k = /^[A-Za-z]/.test(sym) ? sym.charAt(0).toUpperCase() : '_';
+    if (!AMJ[k]) AMJ[k] = fetch('site/dados/amanha/' + k + '.json', { cache: 'no-cache' }).then(function (r) {
+      if (r.status === 404) return { acoes: {} };
+      if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
+    }).catch(function (x) { delete AMJ[k]; throw x; });
+    return AMJ[k].then(function (j) { return j.acoes[sym] || null; });
+  };
+  /* sessões avaliadas: { t, p: [10 probabilidades: modelo × (sobe, desce)], y: [sobe, desce] } */
+  var amDados = function (S, J) {
+    var idx = {}, out = [];
+    for (var i = 0; i < S.n; i++) idx[S.d[i]] = i;
+    (J ? J.jan : []).forEach(function (w) {
+      var i0 = idx[w[0]], i1 = idx[w[1]];
+      if (i0 == null || i1 == null) return;
+      var p = w.slice(2).map(function (v) { return v / 1e6; });
+      for (var t = i0; t <= i1 && t + 1 < S.n; t++)
+        out.push({ t: t, p: p, y: [S.h[t + 1] >= S.c[t] * 1.05 ? 1 : 0, S.l[t + 1] <= S.c[t] * 0.95 ? 1 : 0] });
+    });
+    return out;
+  };
+  var AMU = { m: null, ev: 0, lim: 50, v: 1, dir: 'l', cm: null, cl: 0, alvo: 5, stop: 0, prazo: 1, custo: 0 };
+  var amScore = function (R) {
+    var M = AM.modelos, n = R.length, bs = M.map(function () { return [0, 0]; }), sp = M.map(function () { return [0, 0]; }), sy = [0, 0];
+    R.forEach(function (r) { sy[0] += r.y[0]; sy[1] += r.y[1]; M.forEach(function (_, m) { for (var ev = 0; ev < 2; ev++) { var d = r.p[2 * m + ev] - r.y[ev]; bs[m][ev] += d * d; sp[m][ev] += r.p[2 * m + ev]; } }); });
+    return { n: n, bs: bs.map(function (b) { return [b[0] / n, b[1] / n]; }), sp: sp.map(function (b) { return [b[0] / n, b[1] / n]; }), taxa: [sy[0] / n, sy[1] / n], sy: sy };
+  };
+  var amOpc = function (v, l) { return l.map(function (x) { return '<option value="' + x[0] + '"' + (String(x[0]) === String(v) ? ' selected' : '') + '>' + x[1] + '</option>'; }).join(''); };
+  var amCampo = function (k, rot, un, passo, min, max) {
+    return '<label class="ps-calc-c"><span class="ps-calc-l">' + rot + '</span><span class="ps-calc-i"><input type="number" inputmode="decimal" data-amk="' + k + '" value="' + AMU[k] + '" step="' + passo + '" min="' + min + '"' + (max != null ? ' max="' + max + '"' : '') + '><span>' + un + '</span></span></label>';
+  };
+  var desenharAm = function () {
+    var E = EST, S = E.S, R = E.amR, sym = E.sym, M = AM.modelos, o = AM.acoes[sym], mg = amMelhor();
+    if (AMU.m == null) AMU.m = M[mg];
+    if (AMU.cm == null) AMU.cm = M[mg];
+    // amanhã
+    var bh = bloco('am-hoje');
+    if (bh) bh.innerHTML = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>Amanhã: +5% ou −5%?</h2><span class="ps-mut ps-small">' + (o && o.data ? 'sessão seguinte a ' + e(fmt(deStr(o.data))) : '') + '</span></div>' +
+      (o && o.p ? '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Modelo</th><th class="dir">Máximo chega a +5%</th><th class="dir">Mínimo chega a −5%</th></tr></thead><tbody>' +
+        M.map(function (m, i) { return '<tr' + (i === mg ? ' class="ps-am-top"' : '') + '><td data-l="Modelo">' + AM_NOME[m] + (i === mg ? ' <span class="ps-chip ok">acerta mais no total</span>' : '') + '</td><td data-l="+5%" class="dir ps-pos">' + amP(o.p[i][0]) + '</td><td data-l="−5%" class="dir ps-neg">' + amP(o.p[i][1]) + '</td></tr>'; }).join('') +
+        '</tbody></table></div><p class="ps-mut ps-small ps-am-nota">Probabilidade de, na próxima sessão, o máximo chegar a +5% (ou o mínimo a −5%) face ao último fecho' + (o.data ? ' (' + e(fmt(deStr(o.data))) + ')' : '') + '. Em todas as ações, o que acerta mais é ' + AM_NOME[M[mg]].toLowerCase() + '. Ver também <a href="#previsao-amanha">Previsão → Amanhã (±5%)</a>.</p>'
+        : '<div class="ps-card-body ps-vazio">Sem previsão para amanhã nesta ação' + (AM.sem_score && AM.sem_score[sym] ? ' (' + e(AM.sem_score[sym]) + ')' : '') + '.</div>');
+    var bs = bloco('am-score'), ba = bloco('am-acertos'), bc = bloco('am-calc');
+    if (!R.length) {
+      if (bs) bs.innerHTML = '<div class="ps-card-body ps-vazio">Sem previsões passadas nesta ação' + (AM.sem_score && AM.sem_score[sym] ? ' (' + e(AM.sem_score[sym]) + ')' : '') + '.</div>';
+      [ba, bc].forEach(function (b) { if (b) b.remove(); });
+      return;
+    }
+    // score nesta ação
+    var Sc = amScore(R), F = M.indexOf('freq'), bj = Sc.bs.map(function (b) { return (b[0] + b[1]) / 2; }), best = bj.indexOf(Math.min.apply(null, bj));
+    E.amSc = Sc;
+    if (bs) bs.innerHTML = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Score nesta ação</h2><span class="ps-mut ps-small">' + num(Sc.n) + ' sessões de ' + e(fmt(deStr(S.d[R[0].t]))) + ' a ' + e(fmt(deStr(S.d[R[R.length - 1].t]))) + '</span></div>' +
+      '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Modelo</th><th class="dir">Score (skill)</th><th class="dir">Prevista +5%</th><th class="dir">Brier +5%</th><th class="dir">Prevista −5%</th><th class="dir">Brier −5%</th></tr></thead><tbody>' +
+      M.map(function (_, i) { return i; }).sort(function (a, b) { return bj[a] - bj[b]; }).map(function (i) {
+        var sk = 1 - bj[i] / bj[F];
+        return '<tr' + (i === best ? ' class="ps-am-top"' : '') + '><td data-l="Modelo">' + AM_NOME[M[i]] + (i === best ? ' <span class="ps-chip ok">acerta mais nesta ação</span>' : '') + '</td>' +
+          '<td data-l="Score (skill)" class="dir' + (i === F ? '' : sk > 0 ? ' ps-pos' : ' ps-neg') + '"' + dn(sk * 100) + '>' + (i === F ? '0 (referência)' : amS(sk)) + '</td>' +
+          '<td data-l="Prevista +5%" class="dir">' + amP(Sc.sp[i][0]) + '</td><td data-l="Brier +5%" class="dir">' + Sc.bs[i][0].toFixed(5).replace('.', ',') + '</td>' +
+          '<td data-l="Prevista −5%" class="dir">' + amP(Sc.sp[i][1]) + '</td><td data-l="Brier −5%" class="dir">' + Sc.bs[i][1].toFixed(5).replace('.', ',') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="ps-mut ps-small ps-am-nota">Real nestas sessões: o máximo chegou a +5% em ' + num(Sc.sy[0]) + ' (' + amP(Sc.taxa[0]) + ') e o mínimo a −5% em ' + num(Sc.sy[1]) + ' (' + amP(Sc.taxa[1]) + '). Score = 1 − Brier do modelo ÷ Brier da frequência da ação (+5% e −5% com o mesmo peso). Com poucas sessões o score de uma ação varia muito: o modelo que acerta mais nesta ação é escolhido depois de ver o resultado.</p>';
+    // acertos
+    var opM = M.map(function (m) { return [m, AM_NOME[m]]; });
+    if (ba) ba.innerHTML = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>Quantas vezes acertou</h2></div><div class="ps-card-body">' +
+      '<div class="ps-am-ctl"><label class="ps-ctl">Modelo<select class="ps-sel" data-amk="m">' + amOpc(AMU.m, opM) + '</select></label>' +
+      '<label class="ps-ctl">Acontecimento<select class="ps-sel" data-amk="ev">' + amOpc(AMU.ev, [[0, 'Máximo chega a +5%'], [1, 'Mínimo chega a −5%']]) + '</select></label>' +
+      amCampo('lim', 'Diz que sim a partir de', '%', 1, 0.1, 100) + '</div><div data-am-res>' + amAcertosHtml() + '</div></div>';
+    // calculadora
+    if (bc) bc.innerHTML = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.gota + '</span>Calculadora</h2><span class="ps-mut ps-small">' + 'compra (ou venda a descoberto) no fecho e saída na sessão seguinte' + '</span></div><div class="ps-card-body"><div class="ps-calc-p"><div class="ps-calc-g">' +
+      '<label class="ps-calc-c"><span class="ps-calc-l">Operação</span><span class="ps-calc-i"><select class="ps-sel" data-amk="dir">' + amOpc(AMU.dir, [['l', 'Comprar (aposta em +)'], ['s', 'Vender a descoberto (aposta em −)']]) + '</select></span></label>' +
+      '<label class="ps-calc-c"><span class="ps-calc-l">Modelo do filtro</span><span class="ps-calc-i"><select class="ps-sel" data-amk="cm">' + amOpc(AMU.cm, opM) + '</select></span></label>' +
+      amCampo('cl', 'Só entra se a probabilidade ≥', '%', 1, 0, 100) + amCampo('alvo', 'Alvo', '%', 0.5, 0.1, 100) + amCampo('stop', 'Stop', '%', 0.5, 0, 100) +
+      amCampo('prazo', 'Prazo', 'sessões', 1, 1, 63) + amCampo('custo', 'Custos por operação', '%', 0.05, 0, 10) + amCampo('v', 'Valor por operação', 'USD', 'any', 0.01) +
+      '</div></div><div data-am-cres>' + amCalcHtml() + '</div></div>';
+  };
+  var amAcertosHtml = function () {
+    var E = EST, R = E.amR, M = AM.modelos, k = M.indexOf(AMU.m), ev = +AMU.ev, L = AMU.lim / 100, N = R.length, sim = 0, tp = 0, ev1 = 0;
+    var B = AM.escaloes, esc = B.slice(0, -1).map(function () { return [0, 0, 0]; });
+    R.forEach(function (r) {
+      var p = r.p[2 * k + ev], y = r.y[ev];
+      ev1 += y; if (p >= L) { sim++; tp += y; }
+      for (var b = 0; b < B.length - 1; b++) if (p < B[b + 1] || b === B.length - 2) { esc[b][0]++; esc[b][1] += p; esc[b][2] += y; break; }
+    });
+    var tn = N - sim - (ev1 - tp), rot = ev ? 'o mínimo chegou a −5%' : 'o máximo chegou a +5%';
+    return '<div class="ps-am-k"><div><span>Sessões avaliadas</span><b>' + num(N) + '</b></div><div><span>Aconteceu</span><b>' + num(ev1) + ' <small>(' + amP(ev1 / N) + ')</small></b></div>' +
+      '<div><span>Disse que sim (≥ ' + pctN(AMU.lim) + '%)</span><b>' + num(sim) + '</b></div><div><span>Desses, aconteceu</span><b>' + (sim ? num(tp) + ' <small>(' + amP(tp / sim) + ')</small>' : '—') + '</b></div>' +
+      '<div><span>Apanhou dos que aconteceram</span><b>' + (ev1 ? num(tp) + ' de ' + num(ev1) : '—') + '</b></div><div><span>Acertou no total (sim e não)</span><b>' + num(tp + tn) + ' <small>(' + amP((tp + tn) / N) + ')</small></b></div></div>' +
+      '<p class="ps-mut ps-small">"Disse que sim" = probabilidade igual ou acima do limiar. Acertou no total = disse que sim e ' + rot + ', mais disse que não e não aconteceu. Com acontecimentos raros, dizer sempre que não já acerta muito: compare com a coluna "Real" da tabela abaixo.</p>' +
+      '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Probabilidade prevista</th><th class="dir">Sessões</th><th class="dir">Média prevista</th><th class="dir">Aconteceu</th><th class="dir">Real</th></tr></thead><tbody>' +
+      esc.map(function (c, b) { return c[0] ? '<tr><td data-l="Probabilidade prevista">' + amP(B[b]) + ' a ' + amP(B[b + 1]) + '</td><td data-l="Sessões" class="dir">' + num(c[0]) + '</td><td data-l="Média prevista" class="dir">' + amP(c[1] / c[0]) + '</td><td data-l="Aconteceu" class="dir">' + num(c[2]) + '</td><td data-l="Real" class="dir"><b>' + amP(c[2] / c[0]) + '</b></td></tr>' : ''; }).join('') +
+      '</tbody></table></div>';
+  };
+  /* uma operação: entra no fecho de t; em cada sessão seguinte, primeiro o stop (no stop ou na abertura, se abrir
+     pior), depois o alvo (ao preço do alvo); sem nenhum, sai no fecho da última sessão do prazo (ou do último dia
+     com dados: "aberta"). Retorno sobre o fecho de t, menos os custos. Sem dividendos. */
+  var amOperar = function (S, t, P) {
+    var c0 = S.c[t], A = P.alvo / 100, St = P.stop / 100, l = P.dir === 'l', x = null, m = null, j;
+    for (j = 1; j <= P.prazo && t + j < S.n; j++) {
+      var i = t + j;
+      if (l) {
+        if (St > 0 && S.l[i] <= c0 * (1 - St)) { x = Math.min(c0 * (1 - St), S.o[i]); m = 'stop'; break; }
+        if (S.h[i] >= c0 * (1 + A)) { x = c0 * (1 + A); m = 'alvo'; break; }
+      } else {
+        if (St > 0 && S.h[i] >= c0 * (1 + St)) { x = Math.max(c0 * (1 + St), S.o[i]); m = 'stop'; break; }
+        if (S.l[i] <= c0 * (1 - A)) { x = c0 * (1 - A); m = 'alvo'; break; }
+      }
+    }
+    if (m == null) { var u = Math.min(t + P.prazo, S.n - 1); x = S.c[u]; m = t + P.prazo <= S.n - 1 ? 'prazo' : 'aberta'; }
+    return { r: (l ? x / c0 - 1 : 1 - x / c0) - P.custo / 100, m: m };
+  };
+  var amCalc = function (P) {
+    var E = EST, S = E.S, k = AM.modelos.indexOf(P.cm), ev = P.dir === 'l' ? 0 : 1, q = { alvo: [0, 0], stop: [0, 0], prazo: [0, 0], aberta: [0, 0] }, n = 0, soma = 0;
+    E.amR.forEach(function (r) {
+      if (r.p[2 * k + ev] < P.cl / 100) return;
+      var o = amOperar(S, r.t, P);
+      q[o.m][0]++; q[o.m][1] += o.r; n++; soma += o.r;
+    });
+    return { q: q, n: n, r: soma };
+  };
+  var amCalcHtml = function () {
+    var P = AMU, c = amCalc(P), base = P.cl > 0 ? amCalc(Object.assign({}, P, { cl: 0 })) : null, v = P.v, A = pctN(P.alvo) + '%';
+    var linha = function (rot, x) { return x[0] ? '<tr><td data-l="Saída">' + rot + '</td><td data-l="Operações" class="dir">' + num(x[0]) + '</td><td data-l="Total colocado" class="dir">' + usd2(x[0] * v) + '</td><td data-l="Lucro" class="dir ' + (x[1] >= 0 ? 'ps-pos' : 'ps-neg') + '">' + usd2(x[1] * v, true) + ' <small>(' + pOp(x[1], x[0]) + ')</small></td></tr>' : ''; };
+    if (!c.n) return '<p class="ps-mut">Nenhuma sessão com a probabilidade acima do limiar.</p>';
+    return '<div class="ps-tw"><table class="ps-t ps-sim"><thead><tr><th>Saída</th><th class="dir">Operações</th><th class="dir">Total colocado</th><th class="dir">Lucro</th></tr></thead><tbody>' +
+      linha('Chegou ao alvo (' + (P.dir === 'l' ? '+' : '−') + A + ')', c.q.alvo) + linha('Stop', c.q.stop) + linha('Fecho ao fim de ' + P.prazo + (P.prazo === 1 ? ' sessão' : ' sessões'), c.q.prazo) + linha('Ainda aberta (último fecho)', c.q.aberta) +
+      '</tbody><tfoot><tr><td>Total</td><td class="dir">' + num(c.n) + '</td><td class="dir">' + usd2(c.n * v) + '</td><td class="dir ' + (c.r >= 0 ? 'ps-pos' : 'ps-neg') + '">' + usd2(c.r * v, true) + ' <small>(' + pOp(c.r, c.n) + ')</small></td></tr></tfoot></table></div>' +
+      '<p class="ps-mut ps-small ps-am-nota">' + (base ? 'Sem filtro (em todas as ' + num(base.n) + ' sessões avaliadas): ' + usd2(base.r * v, true) + ' (' + pOp(base.r, base.n) + '). ' : '') +
+      'Acertou (chegou ao alvo) em ' + num(c.q.alvo[0]) + ' de ' + num(c.n) + ' operações (' + amP(c.q.alvo[0] / c.n) + '). ' + (P.dir === 'l' ? 'Compra' : 'Venda a descoberto') + ' no fecho de cada sessão escolhida; na sessão seguinte, se tocar no stop sai no stop (ou na abertura, se abrir pior), se tocar no alvo sai ao preço do alvo (com os dois na mesma sessão, conta o stop); senão sai no fecho do fim do prazo. Cada sessão é uma operação de ' + usd2(v) + ', mesmo que se sobreponham. Sem dividendos. A probabilidade de cada sessão só usa dados até à calibração (a cada ' + AM.recal + ' sessões).</p>';
+  };
+  /* lê um campo; devolve false se não for válido */
+  var amLer = function (k, v) {
+    if (k === 'm' || k === 'cm') { if (AM.modelos.indexOf(v) < 0) return false; AMU[k] = v; return true; }
+    if (k === 'dir') { AMU.dir = v === 's' ? 's' : 'l'; return true; }
+    if (k === 'ev') { AMU.ev = v === '1' ? 1 : 0; return true; }
+    var x = parseFloat(String(v).replace(',', '.'));
+    if (!isFinite(x)) return false;
+    if (k === 'prazo') { x = Math.round(x); if (x < 1 || x > 63) return false; }
+    else if (k === 'v') { if (x <= 0) return false; }
+    else if (k === 'alvo' || k === 'lim') { if (x <= 0 || x > 100) return false; }
+    else if (x < 0 || x > (k === 'custo' ? 10 : 100)) return false;
+    AMU[k] = x;
+    return true;
+  };
+  var iniciarAm = function () {
+    var E = EST;
+    if (!E || !E.S || E.am) return;
+    E.am = true;
+    Promise.all([amPromessa(), amJanelas(E.sym)]).then(function (r) {
+      if (EST !== E) return;
+      E.amR = amDados(E.S, r[1]);
+      desenharAm();
+    }).catch(function (x) {
+      if (EST !== E) return;
+      E.am = false;
+      var b = bloco('am-hoje'); if (b) b.innerHTML = '<div class="ps-card-body ps-vazio">' + (x.message === '404' ? 'O cálculo de amanhã ainda não foi feito (workflow amanha.yml).' : 'Não foi possível ler os dados (' + e(x.message) + ').') + '</div>';
+    });
   };
   /* índice do modelo com maior skill (sobe e desce juntos) em todas as ações */
   var amMelhor = function () {
@@ -1295,9 +1466,9 @@
     l.sort(function (a, b) { return Math.max(b.up, b.dn) - Math.max(a.up, a.dn) || (a.s < b.s ? -1 : 1); });
     var total = l.length;
     if (!(window.TABELAS && TABELAS.precisaTodas('amanha'))) l = l.slice(0, U.alim);
-    if (!total) return '<tr><td colspan="9" class="ps-vazio">Nenhuma ação com esta pesquisa.</td></tr>';
+    if (!total) return '<tr><td colspan="10" class="ps-vazio">Nenhuma ação com esta pesquisa.</td></tr>';
     return l.map(function (x) {
-      var o = x.o, b = o.brier ? (o.brier[x.k][0] + o.brier[x.k][1]) / 2 : null;
+      var o = x.o, b = o.brier ? (o.brier[x.k][0] + o.brier[x.k][1]) / 2 : null, F = M.indexOf('freq'), bf = o.brier ? (o.brier[F][0] + o.brier[F][1]) / 2 : null, sk = b != null && bf > 0 ? 1 - b / bf : null;
       var tb = o.brier ? 'Brier médio (+5% e −5%) nos últimos ' + String(AM.anos).replace('.', ',') + ' anos, ' + o.n + ' sessões: ' + M.map(function (m, i) { return AM_CURTO[m] + ' ' + ((o.brier[i][0] + o.brier[i][1]) / 2).toFixed(4).replace('.', ','); }).join(' · ') : (AM.sem_score[x.s] || 'sem score');
       var tp = M.map(function (m, i) { return AM_CURTO[m] + ': +5% ' + amP(o.p[i][0]) + ', −5% ' + amP(o.p[i][1]); }).join(' · ');
       return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Ação"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a></td>' +
@@ -1306,9 +1477,10 @@
         '<td data-l="Mínimo −5%" class="dir ps-neg"' + dn(x.dn * 100) + ' title="' + e(tp) + '">' + amP(x.dn) + '</td>' +
         '<td data-l="Modelo">' + AM_CURTO[M[x.k]] + '</td>' +
         '<td data-l="Brier" class="dir"' + dn(b) + ' title="' + e(tb) + '">' + (b == null ? '—' : b.toFixed(4).replace('.', ',')) + '</td>' +
+        '<td data-l="Score" class="dir' + (sk == null || M[x.k] === 'freq' ? '' : sk > 0 ? ' ps-pos' : ' ps-neg') + '"' + dn(sk == null ? null : sk * 100) + ' title="1 − Brier do modelo ÷ Brier da frequência da ação, nesta ação">' + (sk == null ? '—' : M[x.k] === 'freq' ? '0' : amS(sk)) + '</td>' +
         '<td data-l="Real (+5% / −5%)" class="dir"' + dn(o.taxa ? o.taxa[0] * 100 : null) + ' title="Frequência nas sessões avaliadas">' + (o.taxa ? amP(o.taxa[0]) + ' / ' + amP(o.taxa[1]) : '—') + '</td>' +
         '<td data-l="Melhor nesta ação">' + (o.melhor ? AM_CURTO[o.melhor] : '—') + '</td></tr>';
-    }).join('') + (total > l.length ? '<tr><td colspan="9" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisAm">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
+    }).join('') + (total > l.length ? '<tr><td colspan="10" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisAm">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
   };
   var subPrevisao = function (sub) {
     return '<nav class="ps-sub" aria-label="Vistas da previsão"><a href="#previsao"' + (sub ? '' : ' class="on" aria-current="page"') + '>Em ' + (PV ? PV.horizonte : 10) + ' sessões (+' + (PV ? Math.round(PV.alvo * 100) : 5) + '%)</a><a href="#previsao-amanha"' + (sub ? ' class="on" aria-current="page"' : '') + '>Amanhã (±5%)</a></nav>';
@@ -1332,7 +1504,7 @@
       '<section class="ps-card"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Que modelo acerta mais</h2><span class="ps-mut ps-small">cálculo de ' + e(fmt(deStr(AM.gerado))) + '</span></div><div class="ps-card-body">' + (AM.resumo ? amModelos() + amFiab() : 'Sem score.') + '</div></section>' +
       '<section class="ps-card ps-mt"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>Amanhã, ação a ação</h2><span class="ps-mut ps-small">ordenadas pela maior das duas probabilidades</span></div>' +
       '<div class="ps-filtros"><input class="ps-in" type="search" placeholder="Pesquisar ação, empresa ou indústria" aria-label="Pesquisar" data-f="aq" value="' + e(U.aq) + '"><select class="ps-sel" data-f="am" aria-label="Modelo">' + opM + '</select></div>' +
-      '<div class="ps-tw"><table class="ps-t" data-tab="amanha" data-parcial><thead><tr><th>Ação</th><th>Empresa</th><th>Indústria</th><th class="dir" title="Probabilidade de o máximo da próxima sessão chegar a +5% do último fecho">Máximo +5%</th><th class="dir" title="Probabilidade de o mínimo da próxima sessão chegar a −5% do último fecho">Mínimo −5%</th><th>Modelo</th><th class="dir" title="Brier médio do modelo nesta ação (+5% e −5%); menor é melhor">Brier</th><th class="dir">Real (+5% / −5%)</th><th>Melhor nesta ação</th></tr></thead>' +
+      '<div class="ps-tw"><table class="ps-t" data-tab="amanha" data-parcial><thead><tr><th>Ação</th><th>Empresa</th><th>Indústria</th><th class="dir" title="Probabilidade de o máximo da próxima sessão chegar a +5% do último fecho">Máximo +5%</th><th class="dir" title="Probabilidade de o mínimo da próxima sessão chegar a −5% do último fecho">Mínimo −5%</th><th>Modelo</th><th class="dir" title="Brier médio do modelo nesta ação (+5% e −5%); menor é melhor">Brier</th><th class="dir" title="1 − Brier do modelo ÷ Brier da frequência da ação">Score</th><th class="dir">Real (+5% / −5%)</th><th>Melhor nesta ação</th></tr></thead>' +
       '<tbody data-corpo-am>' + amLinhas() + '</tbody></table></div></section></div>';
   };
 
@@ -1749,10 +1921,12 @@
       desenharDescritiva();
       if (U.tabAcao === 'emp') iniciarEmp();
       if (U.tabAcao === 'joao') iniciarJoao();
+      if (U.tabAcao === 'am') iniciarAm();
     }).catch(function (err) {
       if (ger !== GER) return;
       var b = bloco('serie'); if (b) b.innerHTML = '<div class="ps-card-body ps-vazio">Não foi possível ler a série de preços (' + e(err.message) + ').</div>';
-      ['prev-real', 'indic', 'calculos', 'artigos', 'j-medidas', 'j-erro', 'j-calc'].forEach(function (k) { var x = bloco(k); if (x) x.remove(); });
+      ['prev-real', 'indic', 'calculos', 'artigos', 'j-medidas', 'j-erro', 'j-calc', 'am-score', 'am-acertos', 'am-calc'].forEach(function (k) { var x = bloco(k); if (x) x.remove(); });
+      var ba = bloco('am-hoje'); if (ba) ba.innerHTML = '<div class="ps-card-body ps-vazio">Sem a série de preços não é possível avaliar os acertos.</div>';
       var bj = bloco('j-prev'); if (bj) bj.innerHTML = '<div class="ps-card-body ps-vazio">Sem a série de preços não é possível fazer a Análise João.</div>';
       descSemSerie(sym, 'Sem a série de preços não é possível calcular a consistência de cada semana.');
     });
@@ -2842,6 +3016,13 @@
     ev.preventDefault(); mostrarTab(tabs[j].getAttribute('data-v'), true);
   });
   document.addEventListener('input', function (ev) {
+    var ak = ev.target.getAttribute && ev.target.getAttribute('data-amk');
+    if (ak && EST && EST.amR && AM) {   // separador Amanhã ±5% da ação
+      ev.target.classList.toggle('ps-calc-err', !amLer(ak, ev.target.value));
+      if (ak === 'm' || ak === 'ev' || ak === 'lim') { var r1 = main.querySelector('[data-am-res]'); if (r1) r1.innerHTML = amAcertosHtml(); }
+      else { var r2 = main.querySelector('[data-am-cres]'); if (r2) r2.innerHTML = amCalcHtml(); }
+      return;
+    }
     var pf = ev.target.getAttribute && ev.target.getAttribute('data-per');
     if (pf && HS) {   // slider do período: os dois cursores não se cruzam
       var iv = perIntervalo().slice(), x = +ev.target.value;

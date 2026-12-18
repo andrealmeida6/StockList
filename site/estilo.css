@@ -700,3 +700,12 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-am-top>td{background:var(--ok-50)}
 .ps-am-nota{margin:10px 2px 0}
 .ps-am-cap{caption-side:top;text-align:left;font-weight:600;padding:10px 2px 6px;color:var(--text)}
+/* separador Amanhã ±5% da ação (18/12/2026) */
+.ps-am-ctl{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-end;margin-bottom:14px}
+.ps-am-ctl .ps-calc-c{width:170px}
+.ps-am-k{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:10px}
+.ps-am-k>div{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:10px}
+.ps-am-k span{font-size:12px;color:var(--muted)}
+.ps-am-k b{font-size:17px}
+.ps-am-k small{font-size:12px;color:var(--muted);font-weight:600}
+.ps-calc-i select.ps-sel{width:100%}
