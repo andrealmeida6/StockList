@@ -731,3 +731,9 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
   .ps-dtl .ps-tl-b i{border-radius:2px 2px 0 0}
   .ps-dtl-ano{display:none}
 }
+.ps-seg{display:flex;flex-wrap:wrap;gap:8px}
+.ps-s5-calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 16px;align-items:end;margin-bottom:14px}
+.ps-s5-calc label{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ps-s5-calc input[type=range]{width:100%}
+.ps-s5-calc .ps-s5-stop{flex-direction:row;align-items:center;gap:8px;font-weight:600}
+.ps-sim tr.on td{background:var(--primary-50);font-weight:700}

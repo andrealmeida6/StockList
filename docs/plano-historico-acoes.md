@@ -477,3 +477,17 @@ Pedido do André: "no dia seguinte vai haver um aumento de mais 5% ou menos 5% f
 1. Mudar as consultas do `stk_v2.pbix` para os ficheiros `anos/`.
 2. Site: expor o schema `stocklist` na API (combinar antes, porque é configuração do Supabase) e ler os `acoes/`.
 3. Opcional: agendar o `atualizar_allstk.py`, por exemplo uma vez por mês.
+
+
+## 5 sessões ±5% com base de treino e base de teste (scripts/semana5_treino.py, 18/12/2026)
+
+Pedido do André: em vez de só aplicar os modelos, treinar um modelo e testá-lo num período que não viu; com o racional da estatística descritiva (entrada na abertura da sessão seguinte, toca +5% ou −5% nas 5 sessões?) e com os critérios alargados (+2,5% em 5 sessões, +5% em 30 sessões); deriva ajustada às ações; e uma calculadora.
+
+- **Base de treino:** todo o histórico desde 2010 até ao início do teste (1 origem em cada 5, porque as janelas se sobrepõem; os modelos de Lévy recalibram-se a cada 126 sessões). Sem as origens cuja janela entra no teste (embargo).
+- **Base de teste:** os últimos 2 anos (730 dias), todas as origens, recalibração a cada 21 sessões. O modelo nunca a vê no treino; a padronização das variáveis usa só o treino.
+- **Variáveis (só dados até à origem):** Merton e VG com a deriva das opções (neutra ao risco) e com a deriva estimada na ação, para os 3 critérios e os 2 sentidos (uma PIDE de 30 sessões por modelo e sentido dá os três alvos); frequência da ação por critério; volatilidade de 20 e 250 sessões, amplitude do dia, retornos de 5 e 60 sessões, abertura face ao fecho anterior, volume relativo, preço.
+- **Modelo treinado:** regressão logística (Newton, L2 pequena), uma por critério e sentido.
+- **Comparação na base de teste:** frequência da ação (referência), Merton e VG (opções e ação), média, modelo treinado: Brier e skill com erro-padrão por ação; o skill no treino mostra se o modelo decorou o passado.
+- **Calculadora:** compras na base de teste com probabilidade ≥ mínimo (modelo treinado ou frequência), vende no alvo ou no fecho da última sessão, opção de stop a −5% (no mesmo dia, conta o stop), custos e valor por compra. Os patamares (de 1 em 1 p.p.) vêm no JSON.
+- **Site:** Previsão → "5 sessões (±5%)" (`#previsao-semana`). Workflow `semana5.yml` (20 partes, cerca de 1,5 h). Dados em `site/dados/semana5.json`.
+- **Prova com 8 ações (AAPL, TSLA, CETX, KO, MSFT, AMD, PLUG, GME):** o modelo treinado bateu a frequência no teste nos 3 critérios (por exemplo +1,6% ± 1,1 no +5% em 5 sessões), e os modelos de Lévy sozinhos não; com 8 ações o erro é grande, o resultado que conta é o de todas as ações.
