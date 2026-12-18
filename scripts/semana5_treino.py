@@ -22,7 +22,8 @@ Em vez de só aplicar os modelos dos artigos, treina-se um modelo e testa-se num
     modelos de Lévy recalibram-se a cada RECAL_TREINO = 126 sessões (poupa cálculo; continua sem nada do futuro);
   - modelo treinado: regressão logística (Newton, penalização L2 pequena), uma para sobe e outra para desce, com as
     probabilidades em logit e as variáveis padronizadas com a média e o desvio do treino;
-  - comparação na base de teste: frequência da ação, Merton, VG, média dos dois e o modelo treinado. Brier
+  - os outros modelos de previsão do site com os mesmos critérios: Normal sem saltos e GJR-GARCH da Análise João (ver PMOD);
+  - comparação na base de teste: frequência da ação, Merton, VG, média dos dois, Normal, GJR-GARCH e o modelo treinado. Brier
     (menor é melhor) e skill = 1 − Brier ÷ Brier da frequência, com erro-padrão por ação (cluster). Mostra-se também
     o score do modelo treinado na base de treino: se for muito melhor do que no teste, decorou o passado.
 
@@ -65,21 +66,30 @@ STOP = 0.05                                                    # stop da calcula
 CRIT = [("g5s5", 0.05, 5), ("g2s5", 0.025, 5), ("g5s30", 0.05, 30)]
 HMAX = max(c[2] for c in CRIT)
 LEVY = ["merton", "vg", "merton_deriva", "vg_deriva"]   # _deriva: deriva estimada nos preços (ações), não a das opções
-VARS = ([f"p_{m}_{e}_{c[0]}" for c in CRIT for m in LEVY for e in ("sobe", "desce")] +
+# os outros modelos de previsão do site, com os mesmos critérios (pedido do André, 18/12/2026):
+#   normal: movimento browniano com a volatilidade e a deriva dos 250 retornos (o "Normal" do Amanhã ±5%), fórmula fechada;
+#   garch:  GJR-GARCH(1,1) com t de Student da Análise João (scripts/joao.py), ajustado nos JANELA_G retornos até t, com a
+#           volatilidade condicional atualizada em cada sessão e simulação por bootstrap dos resíduos padronizados (S_G
+#           trajetórias). Só a ação, sem o índice de mercado (não está no Storage por ação). A simulação vê os fechos e o
+#           critério o máximo do dia: a barreira desce 0,5826 σ (correção de Broadie–Glasserman para o toque contínuo).
+PMOD = LEVY + ["normal", "garch"]
+JANELA_G = 500
+S_G = int(os.environ.get("S_G", 2000))
+VARS = ([f"p_{m}_{e}_{c[0]}" for c in CRIT for m in PMOD for e in ("sobe", "desce")] +
         [f"freq_{e}_{c[0]}" for c in CRIT for e in ("sobe", "desce")] +
         ["vol20", "vol250", "amplitude20", "ret5", "ret60", "abertura", "volume_rel", "log_preco"])
-NP = (2 * len(LEVY) + 2) * len(CRIT)                                             # as primeiras NP são probabilidades (entram em logit)
-MODELOS = ["freq", "merton", "vg", "media", "merton_deriva", "vg_deriva", "treinado"]
+NP = (2 * len(PMOD) + 2) * len(CRIT)                                             # as primeiras NP são probabilidades (entram em logit)
+MODELOS = ["freq", "merton", "vg", "media", "merton_deriva", "vg_deriva", "normal", "garch", "treinado"]
 ESCALOES = [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0000001]
 
 
 def iv(c, m, e):
     """Índice da variável de probabilidade de Lévy (m: índice em LEVY; e: 0 sobe, 1 desce) do critério c."""
-    return c * 2 * len(LEVY) + m * 2 + e
+    return c * 2 * len(PMOD) + m * 2 + e
 
 
 def ifreq(c, e):
-    return 2 * len(LEVY) * len(CRIT) + c * 2 + e
+    return 2 * len(PMOD) * len(CRIT) + c * 2 + e
 
 
 def serie(sym):
@@ -119,9 +129,48 @@ def prob_levy(r):
     out = []
     for _, g, h in CRIT:
         alvo = [math.log(1 + g), -math.log(1 - g)]
-        out.append([[float(np.clip(np.interp([bs, bd][e] - alvo[e], curvas[m][e][0], curvas[m][e][1][h - 1]), 0, 1))
-                     for e in range(2)] for m in range(len(LEVY))])
+        lin = [[float(np.clip(np.interp([bs, bd][e] - alvo[e], curvas[m][e][0], curvas[m][e][1][h - 1]), 0, 1))
+                for e in range(2)] for m in range(len(LEVY))]
+        sg, mu = float(np.std(r)), float(np.mean(r))
+        lin.append([float(levy.toque_bs(sg, mu, alvo[0], h)), float(levy.toque_bs(sg, -mu, alvo[1], h))])   # normal
+        lin.append([np.nan, np.nan])                                                                         # garch: por origem
+        out.append(lin)
     return out
+
+
+BG = 0.5826   # Broadie–Glasserman: ζ(1/2)/√(2π)
+
+
+def garch_bloco(lr, t0, origens, semente):
+    """GJR-GARCH da Análise João: ajuste nos JANELA_G retornos até t0 e, para cada origem t (t0 ≤ t), a probabilidade de
+    tocar os alvos dos critérios: [origem][critério][sobe, desce]. Os mesmos sorteios para todas as origens do bloco."""
+    import joao
+    W = min(JANELA_G, t0)
+    r = lr[t0 - W:t0]
+    mu = float(np.mean(r))
+    g = joao.gjr_ajustar(r - mu)
+    om, al, ga, be = g["omega"], g["alfa"], g["gama"], g["beta"]
+    Z = g["z"] - g["z"].mean()
+    tmax = max(origens)
+    s2 = joao.gjr_sigma2(lr[t0 - W:tmax] - mu, om, al, ga, be, g["v0"])   # s2[k]: σ² do retorno lr[t0 − W + k]
+    sig2 = np.array([s2[t - t0 + W] for t in origens])                    # σ² do retorno de t para t+1
+    rng = np.random.default_rng(semente)
+    IDX = rng.integers(0, len(Z), (S_G, HMAX))
+    no = len(origens)
+    v = np.repeat(sig2, S_G)
+    cum, mx, mn = np.zeros(no * S_G), np.full(no * S_G, -np.inf), np.full(no * S_G, np.inf)
+    res = np.zeros((no, len(CRIT), 2))
+    for k in range(HMAX):
+        eps = np.clip(np.sqrt(v) * np.tile(Z[IDX[:, k]], no), -joao.LIM_EPS, joao.LIM_EPS)
+        cum += mu + eps
+        np.maximum(mx, cum, out=mx); np.minimum(mn, cum, out=mn)
+        v = om + (al + ga * (eps < 0)) * eps * eps + be * v
+        for c, (_, gc, h) in enumerate(CRIT):
+            if h == k + 1:
+                corr = BG * np.sqrt(sig2)
+                res[:, c, 0] = (mx.reshape(no, S_G) >= (math.log(1 + gc) - corr)[:, None]).mean(1)
+                res[:, c, 1] = (mn.reshape(no, S_G) <= (math.log(1 - gc) + corr)[:, None]).mean(1)
+    return res
 
 
 def avaliar_acao(sym):
@@ -156,8 +205,8 @@ def avaliar_acao(sym):
     amp = (hi - lo) / cl
     lv = np.log1p(vo)
 
-    def variaveis(t, lev):
-        x = [lev[c][m][e] for c in range(nc) for m in range(len(LEVY)) for e in range(2)]
+    def variaveis(t, lev, gp):
+        x = [(gp[c][e] if PMOD[m] == "garch" else lev[c][m][e]) for c in range(nc) for m in range(len(PMOD)) for e in range(2)]
         for c, (_, g, h) in enumerate(CRIT):
             b = min(t - h + 1, Jc[c])                   # origens j com j+h ≤ t
             a = max(0, b - JANELA)
@@ -179,11 +228,16 @@ def avaliar_acao(sym):
         except Exception:
             lev = None
         t1 = min(t0 + (RECAL_TREINO if treino else RECAL), J5)
+        orig = [t for t in range(t0, t1) if not (treino and t % PASSO_TREINO)]
+        gps = None
+        if lev is not None and orig:
+            try:
+                gps = garch_bloco(lr, t0, orig, t0)
+            except Exception:
+                gps = np.full((len(orig), nc, 2), np.nan)
         if lev is not None:
-            for t in range(t0, t1):
-                if treino and t % PASSO_TREINO:
-                    continue
-                linhas.append(variaveis(t, lev))
+            for t, gp in zip(orig, gps):
+                linhas.append(variaveis(t, lev, gp))
                 ys.append([v for c in range(nc) for v in ((UP[c][t], DN[c][t]) if t < Jc[c] else (np.nan, np.nan))])
                 rs.append([v for c in range(nc) for v in ((RL[c][t], RS[c][t]) if t < Jc[c] else (np.nan, np.nan))])
                 ds.append(dias[t])
@@ -195,7 +249,11 @@ def avaliar_acao(sym):
     try:
         lr_h = np.clip(np.diff(np.log(cl)), -1.0, 1.0)
         lev = prob_levy(lr_h[t - JANELA:t])
-        out["hoje"] = {"d": int(dias[t]), "x": [float(v) for v in variaveis(t, lev)], "fecho": float(cl[t])}
+        try:
+            gp = garch_bloco(lr_h, t, [t], t)[0]
+        except Exception:
+            gp = np.full((nc, 2), np.nan)
+        out["hoje"] = {"d": int(dias[t]), "x": [float(v) for v in variaveis(t, lev, gp)], "fecho": float(cl[t])}
     except Exception:
         pass
     if "X" not in out and "hoje" not in out:
@@ -328,22 +386,22 @@ def juntar(pasta, saida):
             y = Y[:, 2 * c + e]
             w = treinar(Ztr_all[tr], y[tr])
             W[(c, e)] = w
-            f, lm, lv, lmd, lvd = ifreq(c, e), iv(c, 0, e), iv(c, 1, e), iv(c, 2, e), iv(c, 3, e)
+            f, lm, lv, lmd, lvd, ln_, lg = ifreq(c, e), iv(c, 0, e), iv(c, 1, e), iv(c, 2, e), iv(c, 3, e), iv(c, 4, e), iv(c, 5, e)
             fq_media = float(np.nanmean(X[tr][:, f]))
 
             def tab(msk):
                 Xm = X[msk].astype("f8")
                 fq = np.where(np.isnan(Xm[:, f]), fq_media, Xm[:, f])
+                gq = np.where(np.isnan(Xm[:, lg]), Xm[:, ln_], Xm[:, lg])   # GARCH sem ajuste: fica a normal
                 return np.column_stack([fq, Xm[:, lm], Xm[:, lv], (Xm[:, lm] + Xm[:, lv]) / 2, Xm[:, lmd], Xm[:, lvd],
-                                        prever(Ztr_all[msk], w)])
+                                        Xm[:, ln_], gq, prever(Ztr_all[msk], w)])
             Ptr, Pte = tab(tr), tab(te)
             ev = {"taxa_treino": round(float(y[tr].mean()), 5), "taxa_teste": round(float(y[te].mean()), 5),
                   "treino": score(Ptr, y[tr], A[tr]), "teste": score(Pte, y[te], A[te]),
                   "fiabilidade_teste": {m: fiabilidade(Pte[:, k], y[te]) for k, m in enumerate(MODELOS)},
                   "coeficientes": {v: round(float(cf), 4) for v, cf in zip(["constante"] + VARS, w)}}
             if e == 0:                                   # calculadora: compras (sobe), na base de teste
-                ev["calc"] = {"treinado": calc_bins(Pte[:, -1], R[te, 2 * c], R[te, 2 * c + 1], y[te]),
-                              "freq": calc_bins(Pte[:, 0], R[te, 2 * c], R[te, 2 * c + 1], y[te])}
+                ev["calc"] = {m: calc_bins(Pte[:, k], R[te, 2 * c], R[te, 2 * c + 1], y[te]) for k, m in enumerate(MODELOS)}
             cr["eventos"][nome] = ev
             print(f"  {nome}: taxa treino {y[tr].mean():.4f}, teste {y[te].mean():.4f}")
             for k, m in enumerate(MODELOS):

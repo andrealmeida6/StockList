@@ -737,3 +737,5 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-s5-calc input[type=range]{width:100%}
 .ps-s5-calc .ps-s5-stop{flex-direction:row;align-items:center;gap:8px;font-weight:600}
 .ps-sim tr.on td{background:var(--primary-50);font-weight:700}
+
+.ps-s5-rank td,.ps-s5-rank th{white-space:nowrap}

@@ -1611,7 +1611,7 @@
       .then(function () { if (/^#previsao-semana/.test(location.hash)) render(); });
     return S5_PR;
   };
-  var S5_NOME = { freq: 'Frequência da ação', merton: 'Merton (deriva das opções)', vg: 'Variance Gamma (deriva das opções)', media: 'Média Merton e VG (opções)', merton_deriva: 'Merton (deriva da ação)', vg_deriva: 'Variance Gamma (deriva da ação)', treinado: 'Modelo treinado' };
+  var S5_NOME = { freq: 'Frequência da ação', merton: 'Merton (deriva das opções)', vg: 'Variance Gamma (deriva das opções)', media: 'Média Merton e VG (opções)', merton_deriva: 'Merton (deriva da ação)', vg_deriva: 'Variance Gamma (deriva da ação)', normal: 'Normal, sem saltos (deriva da ação)', garch: 'GJR-GARCH da Análise João', treinado: 'Modelo treinado' };
   var U5 = { c: 0, n: 100, pmin: 30, modelo: 'treinado', stop: false, custo: 0.2, v: 100 };
   var s5pc = function (v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toFixed(1).replace('.', ',') + '%'; };
   var s5pr = function (v) { return v == null ? '—' : (v * 100).toFixed(1).replace('.', ',') + '%'; };
@@ -1633,6 +1633,26 @@
       return '<tr' + (p === Math.round(U5.pmin) ? ' class="on"' : '') + '><td>' + p + '%</td><td class="dir">' + num(y.n) + '</td><td class="dir">' + (y.n ? s5pr(y.a / y.n) : '—') + '</td><td class="dir ' + (y.r > 0 ? 'ps-pos' : y.r < 0 ? 'ps-neg' : '') + '">' + (y.n ? s5pc(y.r / y.n) : '—') + '</td></tr>';
     }).join('');
     return kp + '<div class="ps-tw ps-mt"><table class="ps-sim"><thead><tr><th>Probabilidade mínima</th><th>Compras</th><th>Chegaram ao alvo</th><th>Por compra</th></tr></thead><tbody>' + linhas + '</tbody></table></div>';
+  };
+  /* quais são os melhores: skill no teste em todos os critérios, ordenado pela média */
+  var s5ranking = function () {
+    var cols = [];
+    S5.criterios.forEach(function (c, k) { ['sobe', 'desce'].forEach(function (ev) { cols.push({ c: c, k: k, ev: ev }); }); });
+    var best = cols.map(function (x) { var b = 0; x.c.eventos[x.ev].teste.forEach(function (y, i) { if (y.skill > x.c.eventos[x.ev].teste[b].skill) b = i; }); return b; });
+    var rows = S5.modelos.map(function (m, i) {
+      var v = cols.map(function (x) { return x.c.eventos[x.ev].teste[i]; });
+      var med = v.reduce(function (s, y) { return s + y.skill; }, 0) / v.length;
+      var vit = best.filter(function (b) { return b === i; }).length;
+      return { m: m, i: i, v: v, med: med, vit: vit };
+    }).sort(function (a, b) { return b.med - a.med; });
+    var cab = cols.map(function (x) { var g = String(x.c.ganho * 100).replace('.', ','); return '<th class="dir">' + (x.ev === 'sobe' ? '+' : '−') + g + '%<br><small>' + x.c.sessoes + ' sessões</small></th>'; }).join('');
+    var lin = rows.map(function (r, pos) {
+      return '<tr' + (pos === 0 ? ' class="on"' : '') + '><td data-l="Posição">' + (pos + 1) + 'º</td><td data-l="Modelo">' + S5_NOME[r.m] + (r.m === 'freq' ? ' <small class="ps-mut">(referência)</small>' : '') + '</td>' +
+        r.v.map(function (y, j) { var on = best[j] === r.i; return '<td class="dir' + (y.skill > 0 ? ' ps-pos' : y.skill < 0 ? ' ps-neg' : '') + '" title="Brier ' + y.brier.toFixed(4).replace('.', ',') + (y.ep ? ' · erro-padrão ' + (y.ep * 100).toFixed(1).replace('.', ',') + ' p.p.' : '') + '">' + (on ? '<b>' : '') + s5pc(y.skill) + (on ? ' ★</b>' : '') + '</td>'; }).join('') +
+        '<td class="dir"><b class="' + (r.med > 0 ? 'ps-pos' : r.med < 0 ? 'ps-neg' : '') + '">' + s5pc(r.med) + '</b></td><td class="dir">' + r.vit + '</td></tr>';
+    }).join('');
+    return '<section class="ps-card ps-mt"><div class="ps-card-head"><h2>Quais são os melhores</h2><span class="ps-mut ps-small">score no teste (2 anos que os modelos não viram) contra a frequência da ação · acima de 0: melhor · ★ melhor da coluna</span></div>' +
+      '<div class="ps-tw"><table class="ps-sim ps-s5-rank"><thead><tr><th>#</th><th>Modelo</th>' + cab + '<th class="dir">Média</th><th class="dir">★</th></tr></thead><tbody>' + lin + '</tbody></table></div></section>';
   };
   var paginaSemana = function () {
     var cab = '<header class="ps-pag-head"><h1>Previsão</h1>' + subPrevisao('semana');
@@ -1666,14 +1686,14 @@
     return '<div class="ps-pag">' + cab + '<p>Entrada na abertura da sessão seguinte: o preço toca o alvo nas sessões seguintes? Modelo treinado com todo o histórico e testado nos últimos 2 anos, que não viu.</p></header>' + seletor +
       '<div class="ps-kpis ps-mt"><div class="ps-kpi"><span>Base de treino</span><b>' + e(dd(T.de)) + ' a ' + e(dd(T.ate)) + '</b><small>' + num(T.origens) + ' casos · ' + num(T.acoes) + ' ações</small></div>' +
       '<div class="ps-kpi"><span>Base de teste</span><b>' + e(dd(Te.de)) + ' a ' + e(dd(Te.ate)) + '</b><small>' + num(Te.origens) + ' casos · ' + num(Te.acoes) + ' ações</small></div>' +
-      '<div class="ps-kpi"><span>Aconteceu no teste</span><b>+' + g + '%: ' + s5pr(E.sobe.taxa_teste) + ' · −' + g + '%: ' + s5pr(E.desce.taxa_teste) + '</b><small>das janelas de ' + C.sessoes + ' sessões</small></div></div>' +
-      '<section class="ps-card ps-mt"><div class="ps-card-head"><h2>Que modelo acerta mais</h2><span class="ps-mut ps-small">score contra a frequência da ação (acima de 0: melhor)</span></div>' +
+      '<div class="ps-kpi"><span>Aconteceu no teste</span><b>+' + g + '%: ' + s5pr(E.sobe.taxa_teste) + ' · −' + g + '%: ' + s5pr(E.desce.taxa_teste) + '</b><small>das janelas de ' + C.sessoes + ' sessões</small></div></div>' + s5ranking() +
+      '<section class="ps-card ps-mt"><div class="ps-card-head"><h2>Teste e treino: ' + s5crit(C) + '</h2><span class="ps-mut ps-small">se o treino for muito melhor do que o teste, o modelo decorou o passado</span></div>' +
       '<div class="ps-tw"><table class="ps-t" data-tab="s5-score"><thead><tr><th>Modelo</th><th class="dir">+' + g + '% no teste</th><th class="dir">−' + g + '% no teste</th><th class="dir">+' + g + '% no treino</th><th class="dir">−' + g + '% no treino</th></tr></thead><tbody>' + linhas + '</tbody></table></div></section>' +
       '<section class="ps-card ps-mt"><div class="ps-card-head"><h2>Modelo treinado: previsto e real no teste</h2></div><div class="ps-card-body ps-grid2">' +
       ['sobe', 'desce'].map(function (ev) { return '<div class="ps-tw"><table class="ps-sim"><thead><tr><th>' + (ev === 'sobe' ? '+' : '−') + g + '%: previsto</th><th>Casos</th><th>Previsto</th><th>Real</th></tr></thead><tbody>' + fia(ev) + '</tbody></table></div>'; }).join('') + '</div></section>' +
       '<section class="ps-card ps-mt"><div class="ps-card-head"><h2>Calculadora</h2><span class="ps-mut ps-small">compras na base de teste: entrada na abertura, vende no alvo ou no fecho da última sessão</span></div><div class="ps-card-body">' +
       '<div class="ps-s5-calc">' +
-      '<label><span class="ps-lbl">Modelo</span><select class="ps-sel" data-s5="modelo"><option value="treinado"' + (U5.modelo === 'treinado' ? ' selected' : '') + '>Modelo treinado</option><option value="freq"' + (U5.modelo === 'freq' ? ' selected' : '') + '>Frequência da ação</option></select></label>' +
+      '<label><span class="ps-lbl">Modelo</span><select class="ps-sel" data-s5="modelo">' + S5.modelos.filter(function (m) { return C.eventos.sobe.calc[m]; }).map(function (m) { return '<option value="' + m + '"' + (U5.modelo === m ? ' selected' : '') + '>' + S5_NOME[m] + '</option>'; }).join('') + '</select></label>' +
       '<label><span class="ps-lbl">Probabilidade mínima: <b data-s5-pmin>' + U5.pmin + '%</b></span><input type="range" min="0" max="95" step="1" value="' + U5.pmin + '" data-s5="pmin"></label>' +
       '<label><span class="ps-lbl">Custos por compra (%)</span><input class="ps-in" type="number" min="0" max="10" step="0.05" value="' + U5.custo + '" data-s5="custo"></label>' +
       '<label><span class="ps-lbl">Valor por compra ($)</span><input class="ps-in" type="number" min="1" step="1" value="' + U5.v + '" data-s5="v"></label>' +

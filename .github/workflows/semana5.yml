@@ -1,6 +1,6 @@
 # 5 sessões ±5% com base de treino e base de teste (scripts/semana5_treino.py; pedido do André, 18/12/2026):
 # treina uma regressão logística com todo o histórico e testa-a nos últimos 2 anos, contra a frequência da ação,
-# o Merton e o Variance Gamma. Grava site/dados/semana5.json.
+# o Merton, o Variance Gamma, a Normal e o GJR-GARCH da Análise João. Grava site/dados/semana5.json.
 # Não usa secrets: lê o Storage público do Supabase (acoes/<T>.parquet) e não escreve nele.
 # Corre quando este ficheiro muda no main e a pedido (Actions -> "5 sessões ±5% (treino e teste)" -> Run workflow).
 name: 5 sessões ±5% (treino e teste)
