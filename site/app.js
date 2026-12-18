@@ -10,7 +10,7 @@
 (function () {
   'use strict';
 
-  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, pq: '', plim: 100, tlp: null, pa: false, mc: '0', per: null };
+  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, pq: '', plim: 100, aq: '', am: 'g', alim: 200, tlp: null, pa: false, mc: '0', per: null };
   var PS = null;   // site/dados/oportunidades_passado.json: as oportunidades de há um ano e o que aconteceu
   var HS = null, HS_EST = '';   // site/dados/oportunidades_historico.json: as mesmas desde 2020 (só ao abrir o bloco)
   var main = document.getElementById('conteudo');
@@ -1234,10 +1234,113 @@
     }).join('') + (total > l.length ? '<tr><td colspan="13" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisPrev">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
   };
 
-  Paginas.previsao = function () {
+  /* --- Amanhã ±5% (17/12/2026, pedido do André) ------------------------------------------------------------
+     site/dados/amanha.json (scripts/amanha_5pct.py): para cada ação, a probabilidade de na sessão seguinte o máximo
+     chegar a +5% e a de o mínimo chegar a −5% face ao último fecho, com Merton, Variance Gamma, a média dos dois e as
+     referências (normal e frequência da ação), e o score de cada modelo nos últimos anos (Brier e skill contra a
+     frequência). Lê-se só ao abrir esta vista. */
+  var AM = null, AM_EST = '';
+  var AM_NOME = { merton: 'Merton', vg: 'Variance Gamma', media: 'Média de Merton e VG', normal: 'Normal (referência)', freq: 'Frequência da ação (referência)' };
+  var AM_CURTO = { merton: 'Merton', vg: 'VG', media: 'Média', normal: 'Normal', freq: 'Frequência' };
+  var amP = function (v) { return v == null ? '—' : (v * 100).toFixed(v < 0.1 ? 2 : 1).replace('.', ',') + '%'; };
+  var amS = function (v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toFixed(1).replace('.', ',') + '%'; };
+  var amCarregar = function () {
+    if (AM || AM_EST === 'a carregar' || AM_EST === '404') return;
+    AM_EST = 'a carregar';
+    fetch('site/dados/amanha.json', { cache: 'no-cache' }).then(function (r) {
+      if (r.status === 404) throw new Error('404');
+      if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
+    }).then(function (j) { AM = j; AM_EST = 'ok'; }, function (x) { AM_EST = x.message; })
+      .then(function () { if (/^#previsao-amanha/.test(location.hash)) render(); });
+  };
+  /* índice do modelo com maior skill (sobe e desce juntos) em todas as ações */
+  var amMelhor = function () {
+    var s = AM.resumo.skill_juntos, k = 0;
+    for (var i = 1; i < s.length; i++) if (s[i] > s[k]) k = i;
+    return k;
+  };
+  var amModelos = function () {
+    var R = AM.resumo, M = AM.modelos, mg = amMelhor(), ml = -1, ord = M.map(function (_, i) { return i; }).sort(function (a, b) { return R.skill_juntos[b] - R.skill_juntos[a]; });
+    M.forEach(function (m, i) { if ((m === 'merton' || m === 'vg' || m === 'media') && (ml < 0 || R.skill_juntos[i] > R.skill_juntos[ml])) ml = i; });   // o melhor dos modelos (sem as referências)
+    var linhas = ord.map(function (i) {
+      var sk = R.skill_juntos[i], ep = R.skill_juntos_ep[i], ref = M[i] === 'freq';
+      return '<tr' + (i === mg ? ' class="ps-am-top"' : '') + '><td data-l="Modelo"><b>' + AM_NOME[M[i]] + '</b>' + (i === mg ? ' <span class="ps-chip ok">acerta mais</span>' : '') + (i === ml && ml !== mg ? ' <span class="ps-chip info">melhor da Análise empírica</span>' : '') + '</td>' +
+        '<td data-l="Score (skill)" class="dir' + (ref ? '' : sk > 0 ? ' ps-pos' : ' ps-neg') + '"' + dn(sk * 100) + ' title="1 − Brier do modelo ÷ Brier da frequência da ação, com sobe e desce juntos">' + (ref ? '0 (referência)' : amS(sk) + ' <span class="ps-mut ps-small">± ' + (ep * 100).toFixed(1).replace('.', ',') + '</span>') + '</td>' +
+        '<td data-l="Prevista +5%" class="dir">' + amP(R.p_media[i][0]) + '</td><td data-l="Brier +5%" class="dir">' + R.brier[i][0].toFixed(5).replace('.', ',') + '</td>' +
+        '<td data-l="Prevista −5%" class="dir">' + amP(R.p_media[i][1]) + '</td><td data-l="Brier −5%" class="dir">' + R.brier[i][1].toFixed(5).replace('.', ',') + '</td>' +
+        '<td data-l="Melhor em" class="dir"' + dn(AM.melhor_por_acao[M[i]]) + '>' + num(AM.melhor_por_acao[M[i]]) + ' ações</td></tr>';
+    }).join('');
+    return '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Modelo</th><th class="dir">Score (skill)</th><th class="dir">Prevista +5%</th><th class="dir">Brier +5%</th><th class="dir">Prevista −5%</th><th class="dir">Brier −5%</th><th class="dir">Melhor em</th></tr></thead><tbody>' + linhas + '</tbody></table></div>' +
+      '<p class="ps-mut ps-small ps-am-nota">Real: chegou a +5% em ' + amP(R.taxa[0]) + ' das sessões e a −5% em ' + amP(R.taxa[1]) + '. ' + num(R.previsoes) + ' previsões de ' + num(R.acoes) + ' ações nos últimos ' + String(AM.anos).replace('.', ',') + ' anos. ' +
+      'Score = 1 − Brier do modelo ÷ Brier da frequência da ação (+5% e −5% com o mesmo peso): positivo, o modelo previu melhor do que a frequência histórica da própria ação; ± é o erro-padrão com as ações como grupos. "Melhor em" conta as ações em que esse modelo teve o menor Brier (é escolhido depois de ver o resultado, por isso é otimista ação a ação).</p>';
+  };
+  var amFiab = function () {
+    var R = AM.resumo, M = AM.modelos, E = AM.escaloes, tab = function (ev, rot) {
+      return '<div class="ps-tw"><table class="ps-t"><caption class="ps-am-cap">' + rot + ': prevista → real (n.º de previsões)</caption><thead><tr><th>Probabilidade prevista</th>' + M.map(function (m) { return '<th class="dir">' + AM_CURTO[m] + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        E.slice(0, -1).map(function (a, b) {
+          return '<tr><td data-l="Probabilidade prevista">' + amP(a) + ' a ' + amP(E[b + 1]) + '</td>' + M.map(function (m, i) {
+            var c = R.fiabilidade[i][ev][b];
+            return '<td data-l="' + AM_CURTO[m] + '" class="dir">' + (c[0] ? amP(c[1]) + ' → <b>' + amP(c[2]) + '</b> <span class="ps-mut ps-small">(' + num(c[0]) + ')</span>' : '—') + '</td>';
+          }).join('') + '</tr>';
+        }).join('') + '</tbody></table></div>';
+    };
+    return '<details class="ps-det"><summary>Fiabilidade: a probabilidade prevista bate com o que aconteceu?</summary><p class="ps-small ps-mut">As previsões de cada modelo juntam-se por escalões de probabilidade. Num modelo bem calibrado, a frequência real (a negrito) fica perto da média prevista.</p>' + tab(0, 'Máximo chega a +5%') + tab(1, 'Mínimo chega a −5%') + '</details>';
+  };
+  var amLinhas = function () {
+    var q = U.aq.trim().toLowerCase(), M = AM.modelos, mg = amMelhor(), sel = U.am;
+    var l = Object.keys(AM.acoes).filter(function (s) { return AM.acoes[s].p; }).map(function (s) {
+      var o = AM.acoes[s], a = PVI[s] || {}, k = sel === 'a' ? (o.melhor ? M.indexOf(o.melhor) : mg) : sel === 'g' ? mg : M.indexOf(sel);
+      return { s: s, o: o, a: a, k: k, up: o.p[k][0], dn: o.p[k][1] };
+    }).filter(function (x) { return !q || (x.s + ' ' + (x.a.nome || '') + ' ' + (x.a.ind || '')).toLowerCase().indexOf(q) >= 0; });
+    l.sort(function (a, b) { return Math.max(b.up, b.dn) - Math.max(a.up, a.dn) || (a.s < b.s ? -1 : 1); });
+    var total = l.length;
+    if (!(window.TABELAS && TABELAS.precisaTodas('amanha'))) l = l.slice(0, U.alim);
+    if (!total) return '<tr><td colspan="9" class="ps-vazio">Nenhuma ação com esta pesquisa.</td></tr>';
+    return l.map(function (x) {
+      var o = x.o, b = o.brier ? (o.brier[x.k][0] + o.brier[x.k][1]) / 2 : null;
+      var tb = o.brier ? 'Brier médio (+5% e −5%) nos últimos ' + String(AM.anos).replace('.', ',') + ' anos, ' + o.n + ' sessões: ' + M.map(function (m, i) { return AM_CURTO[m] + ' ' + ((o.brier[i][0] + o.brier[i][1]) / 2).toFixed(4).replace('.', ','); }).join(' · ') : (AM.sem_score[x.s] || 'sem score');
+      var tp = M.map(function (m, i) { return AM_CURTO[m] + ': +5% ' + amP(o.p[i][0]) + ', −5% ' + amP(o.p[i][1]); }).join(' · ');
+      return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Ação"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a></td>' +
+        '<td data-l="Empresa">' + e(x.a.nome || x.s) + '</td><td data-l="Indústria">' + e(industriaDe(x.s, x.a.ind)) + '</td>' +
+        '<td data-l="Máximo +5%" class="dir ps-pos"' + dn(x.up * 100) + ' title="' + e(tp) + '">' + amP(x.up) + '</td>' +
+        '<td data-l="Mínimo −5%" class="dir ps-neg"' + dn(x.dn * 100) + ' title="' + e(tp) + '">' + amP(x.dn) + '</td>' +
+        '<td data-l="Modelo">' + AM_CURTO[M[x.k]] + '</td>' +
+        '<td data-l="Brier" class="dir"' + dn(b) + ' title="' + e(tb) + '">' + (b == null ? '—' : b.toFixed(4).replace('.', ',')) + '</td>' +
+        '<td data-l="Real (+5% / −5%)" class="dir"' + dn(o.taxa ? o.taxa[0] * 100 : null) + ' title="Frequência nas sessões avaliadas">' + (o.taxa ? amP(o.taxa[0]) + ' / ' + amP(o.taxa[1]) : '—') + '</td>' +
+        '<td data-l="Melhor nesta ação">' + (o.melhor ? AM_CURTO[o.melhor] : '—') + '</td></tr>';
+    }).join('') + (total > l.length ? '<tr><td colspan="9" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisAm">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
+  };
+  var subPrevisao = function (sub) {
+    return '<nav class="ps-sub" aria-label="Vistas da previsão"><a href="#previsao"' + (sub ? '' : ' class="on" aria-current="page"') + '>Em ' + (PV ? PV.horizonte : 10) + ' sessões (+' + (PV ? Math.round(PV.alvo * 100) : 5) + '%)</a><a href="#previsao-amanha"' + (sub ? ' class="on" aria-current="page"' : '') + '>Amanhã (±5%)</a></nav>';
+  };
+  var paginaAmanha = function () {
+    var cab = '<header class="ps-pag-head"><h1>Previsão</h1>' + subPrevisao('amanha');
+    if (!AM) {
+      amCarregar();
+      return '<div class="ps-pag">' + cab + '</header><div class="ps-card ps-vazio">' + (AM_EST === '404' ? 'O cálculo de amanhã ainda não foi feito (workflow amanha.yml).' : AM_EST && AM_EST !== 'a carregar' ? 'Não foi possível ler os dados (' + e(AM_EST) + ').' : '<span class="ps-spin" aria-hidden="true"></span>A carregar…') + '</div></div>';
+    }
+    var M = AM.modelos, mg = amMelhor(), d = AM.dados_ate ? fmt(deStr(AM.dados_ate)) : '';
+    var opM = [['g', 'Modelo que acerta mais (' + AM_CURTO[M[mg]] + ')'], ['a', 'Melhor modelo de cada ação']].concat(M.map(function (m) { return [m, AM_NOME[m]]; }))
+      .map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === U.am ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('');
+    return '<div class="ps-pag">' + cab +
+      '<p>Na próxima sessão depois de ' + e(d) + ', qual é a probabilidade de o <b>máximo</b> chegar a <b>+5%</b> e a de o <b>mínimo</b> chegar a <b>−5%</b> face ao fecho de ' + e(d) + '? Conta o toque durante a sessão, mesmo que feche abaixo; podem acontecer os dois. Cada modelo calibra-se nos 250 retornos diários até ao último fecho, como na Análise empírica.</p>' +
+      '<details class="ps-det"><summary>Como se calcula e como se mede o score</summary><div class="ps-small ps-mut"><ul>' +
+        '<li><b>Merton</b> e <b>Variance Gamma</b>: a PIDE de 1 sessão dá P(máximo ≥ +5%). Para a descida usa-se o mesmo processo espelhado (o mínimo chega a −5% quando o máximo de −X chega a −ln 0,95 ≈ 5,13%), verificado contra um Monte Carlo que simula o processo sem espelhar. <b>Média</b>: a dos dois, o número da Análise empírica.</li>' +
+        '<li><b>Normal</b>: movimento browniano com a volatilidade dos mesmos 250 dias (fórmula fechada). <b>Frequência da ação</b>: fração das sessões dos últimos 250 dias em que o máximo chegou a +5% (ou o mínimo a −5%) face ao fecho da véspera. São as referências.</li>' +
+        '<li><b>Score</b>: previsões passadas em cada sessão dos últimos ' + String(AM.anos).replace('.', ',') + ' anos, cada uma só com os dados até à sua data (os modelos recalibram-se a cada ' + AM.recal + ' sessões). Brier = média de (probabilidade − resultado)², menor é melhor. Skill = 1 − Brier ÷ Brier da frequência da ação.</li></ul></div></details>' +
+      '</header>' +
+      '<section class="ps-card"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Que modelo acerta mais</h2><span class="ps-mut ps-small">cálculo de ' + e(fmt(deStr(AM.gerado))) + '</span></div><div class="ps-card-body">' + (AM.resumo ? amModelos() + amFiab() : 'Sem score.') + '</div></section>' +
+      '<section class="ps-card ps-mt"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>Amanhã, ação a ação</h2><span class="ps-mut ps-small">ordenadas pela maior das duas probabilidades</span></div>' +
+      '<div class="ps-filtros"><input class="ps-in" type="search" placeholder="Pesquisar ação, empresa ou indústria" aria-label="Pesquisar" data-f="aq" value="' + e(U.aq) + '"><select class="ps-sel" data-f="am" aria-label="Modelo">' + opM + '</select></div>' +
+      '<div class="ps-tw"><table class="ps-t" data-tab="amanha" data-parcial><thead><tr><th>Ação</th><th>Empresa</th><th>Indústria</th><th class="dir" title="Probabilidade de o máximo da próxima sessão chegar a +5% do último fecho">Máximo +5%</th><th class="dir" title="Probabilidade de o mínimo da próxima sessão chegar a −5% do último fecho">Mínimo −5%</th><th>Modelo</th><th class="dir" title="Brier médio do modelo nesta ação (+5% e −5%); menor é melhor">Brier</th><th class="dir">Real (+5% / −5%)</th><th>Melhor nesta ação</th></tr></thead>' +
+      '<tbody data-corpo-am>' + amLinhas() + '</tbody></table></div></section></div>';
+  };
+
+  Paginas.previsao = function (sub) {
+    if (sub === 'amanha') return paginaAmanha();
     if (!PV) return '<div class="ps-pag"><div class="ps-card ps-vazio">A previsão ainda não está disponível.</div></div>';
     var a = Math.round(PV.alvo * 100), nsc = Object.keys(SCI).filter(function (s) { return SCI[s].score != null; }).length;
-    return '<div class="ps-pag"><header class="ps-pag-head"><h1>Previsão</h1>' +
+    return '<div class="ps-pag"><header class="ps-pag-head"><h1>Previsão</h1>' + subPrevisao('') +
       '<p>As ' + num(PV.acoes.length) + ' ações com previsão e os indicadores de quão bem o modelo as previu no passado, ordenadas pelo skill Brier: quanto melhor o modelo previu a probabilidade de +' + a + '%, mais acima fica. Qualquer coluna pode ordenar. Clique numa linha para abrir a ação.</p>' +
       '<details class="ps-det"><summary>Como se calculam os indicadores</summary><div class="ps-small ps-mut"><p>Todos vêm do mesmo backtest fora da amostra: previsões passadas a cada ' + (SC ? SC.passo : 10) + ' sessões nos últimos ' + (SC ? String(SC.anos).replace('.', ',') : '5') + ' anos, cada uma calibrada só com os 250 retornos anteriores, a ' + PV.horizonte + ' sessões.</p><ul>' +
           '<li><b>Skill Brier</b> (a ordem da tabela) = 1 − Brier do modelo ÷ Brier da frequência histórica da ação, na probabilidade de chegar a +' + a + '%, o número que o site publica. Positivo: o modelo previu melhor do que a frequência histórica.</li>' +
@@ -2588,7 +2691,7 @@
 
   /* --- navegação ---------------------------------------------------------- */
   var render = function () {
-    var h = decodeURIComponent(location.hash.replace(/^#\/?/, '')) || 'inicio', r = h.indexOf('acao') === 0 ? ['acao', h.slice(5)] : h.indexOf('demo') === 0 ? ['demo', h.slice(5)] : [h.split('/')[0]], pag = r[0];
+    var h = decodeURIComponent(location.hash.replace(/^#\/?/, '')) || 'inicio', r = h.indexOf('acao') === 0 ? ['acao', h.slice(5)] : h.indexOf('demo') === 0 ? ['demo', h.slice(5)] : h === 'previsao-amanha' ? ['previsao', 'amanha'] : [h.split('/')[0]], pag = r[0];
     if (!Paginas[pag]) pag = 'inicio';
     if ((pag === 'pesquisa' || pag === 'acao' || pag === 'previsao' || pag === 'oportunidades') && !SIMB) {
       main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar a lista de ações…</div></div>';
@@ -2622,6 +2725,7 @@
       renderCal();
       var b = main.querySelector('[data-bloco="calendario"]'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
+    maisAm: function () { U.alim += 200; var c = main.querySelector('[data-corpo-am]'); if (c && AM) c.innerHTML = amLinhas(); },
     maisPrev: function () { U.plim += 200; var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); },
     tabAcao: function (v) { mostrarTab(v, false); },
     combo: function (v) {
@@ -2728,6 +2832,7 @@
   document.addEventListener('tabelas:todas', function (ev) {
     if (ev.detail && ev.detail.chave === 'prev') { var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); }
     if (ev.detail && ev.detail.chave === 'desc') corpoDesc();
+    if (ev.detail && ev.detail.chave === 'amanha') { var ca = main.querySelector('[data-corpo-am]'); if (ca && AM) ca.innerHTML = amLinhas(); }
   });
   document.addEventListener('keydown', function (ev) {
     var t = ev.target.closest && ev.target.closest('.ps-tab[role="tab"]');
@@ -2771,6 +2876,7 @@
       return;
     }
     U[f] = v;
+    if (f === 'aq' || f === 'am') { U.alim = 200; var ca = main.querySelector('[data-corpo-am]'); if (ca && AM) ca.innerHTML = amLinhas(); return; }
     if (f === 'pq') { U.plim = 100; var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); return; }
     var c = main.querySelector('[data-corpo]'); if (c) c.innerHTML = linhasOps();
     redesenharTl(); redesenharPassado();

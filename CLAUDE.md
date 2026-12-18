@@ -16,12 +16,12 @@ Ações ativas dos EUA (`AllSTK.xlsx`) e o histórico diário dos preços desde 
 
 | Pasta | Conteúdo |
 | --- | --- |
-| `scripts/` | `precos.py` (Yahoo → Supabase), `atualizar_allstk.py`, `requirements.txt`; análises `semanas_5pct.py`, `previsao_5pct.py`, `baixar_anos.py`, `otimo_regra.py` (critérios de saída ótimos, ver `docs/otimo-regra-saida.md`) e `validar_otimo_regra.py`; site `publicar_artifact.py`, `testar_site.js` |
-| `.github/workflows/` | `precos.yml`: carga de preços nos dias úteis às 22:30 UTC e a pedido; `score.yml`: previsão, backtest e score, a pedido; `joao.yml`: índice de mercado e validação da Análise João, a pedido; `oportunidades.yml`: oportunidades de há um ano, a pedido; `otimo.yml`: dados de 5 anos e ótimo da regra de saída, a pedido, só artefactos |
+| `scripts/` | `precos.py` (Yahoo → Supabase), `atualizar_allstk.py`, `requirements.txt`; análises `semanas_5pct.py`, `previsao_5pct.py`, `baixar_anos.py`, `otimo_regra.py` (critérios de saída ótimos, ver `docs/otimo-regra-saida.md`) e `validar_otimo_regra.py`; `amanha_5pct.py` (Amanhã ±5%: probabilidade de a sessão seguinte tocar em +5% ou −5% e score dos modelos) e `validar_amanha.py`; site `publicar_artifact.py`, `testar_site.js` |
+| `.github/workflows/` | `precos.yml`: carga de preços nos dias úteis às 22:30 UTC e a pedido; `score.yml`: previsão, backtest e score, a pedido; `joao.yml`: índice de mercado e validação da Análise João, a pedido; `oportunidades.yml`: oportunidades de há um ano, a pedido; `otimo.yml`: dados de 5 anos e ótimo da regra de saída, a pedido, só artefactos; `amanha.yml`: Amanhã ±5% em 20 partes, a pedido |
 | `supabase/` | Cópia de referência do SQL do schema (não voltar a correr) |
 | `powerbi/` | `stk_v2.pbix` |
 | `docs/` | Planos e documentação |
-| `index.html`, `site/` | Site do GitHub Pages (layout adaptado do ON). Dados em `site/dados/`: `oportunidades.json` (`scripts/semanas_5pct.py --json`), `previsao.json` e `backtest_previsao.json` (`scripts/previsao_5pct.py`) |
+| `index.html`, `site/` | Site do GitHub Pages (layout adaptado do ON). Dados em `site/dados/`: `oportunidades.json` (`scripts/semanas_5pct.py --json`), `previsao.json` e `backtest_previsao.json` (`scripts/previsao_5pct.py`), `amanha.json` (`scripts/amanha_5pct.py`) |
 | `site/demo.js` | Página Demo: conta de demonstração da Alpaca (só `paper-api`; chaves só no browser). Teste: `scripts/testar_demo.js` |
 | `scripts/joao.py`, `site/joao.js` | Análise João (especificação de João, fases 1 a 3): testes de raiz unitária e cointegração, VECM ou VAR, GJR-GARCH e simulação; `scripts/joao_score.py` faz a validação por ação e `scripts/indice_mercado.py` o índice de mercado. Ver `docs/analise-joao.md` |
 | `scripts/levy.py` | Modelos de Lévy (Merton e Variance Gamma), solver da PIDE e modelo de Frey–Stremme com saltos (mercado ilíquido), dos artigos de Cruz, Ševčovič e coautores (2018, 2020 e 2022; PDFs em `andrealmeida6/StockList-artigos`) |

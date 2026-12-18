@@ -691,3 +691,12 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
   .ps-regra-divm{display:inline}
 }
 .ps-regra tr.ps-regra-tot th,.ps-regra tr.ps-regra-tot td{border-top:2px solid var(--line);font-weight:700}
+
+/* Previsão: vistas "Em 10 sessões" e "Amanhã (±5%)" (17/12/2026) */
+.ps-sub{display:inline-flex;gap:4px;padding:3px;margin:6px 0 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.ps-sub a{padding:5px 14px;border-radius:999px;font-size:13px;font-weight:600;color:var(--muted);text-decoration:none}
+.ps-sub a:hover{color:var(--primary)}
+.ps-sub a.on{background:var(--primary);color:#fff}
+.ps-am-top>td{background:var(--ok-50)}
+.ps-am-nota{margin:10px 2px 0}
+.ps-am-cap{caption-side:top;text-align:left;font-weight:600;padding:10px 2px 6px;color:var(--text)}

@@ -420,6 +420,29 @@ Pedido do André: testar matematicamente a previsão, porque vai ser avaliada po
   - média simples dos modelos.
 - **Custo:** ≈ 0,9 s de CPU por previsão (era 0,34 s).
 
+## Amanhã ±5%: tocar em +5% ou −5% na sessão seguinte (scripts/amanha_5pct.py, 17/12/2026)
+
+Pedido do André: "no dia seguinte vai haver um aumento de mais 5% ou menos 5% face ao fecho do dia anterior? e depois quero um score do que mais se aproxima". Conta o toque durante a sessão (escolha do André): sobe = high_{t+1} ≥ fecho_t × 1,05; desce = low_{t+1} ≤ fecho_t × 0,95. Os dois podem acontecer na mesma sessão. O score mede que modelo acerta mais.
+
+- **Modelos:**
+  - Merton e Variance Gamma, calibrados como na previsão (250 retornos, medida neutra ao risco), e a média dos dois. A PIDE de 1 sessão usa dt = 0,01, porque com 0,05 o erro chegava a 0,45 p.p.
+  - A descida usa o processo espelhado: o mínimo de X chega a ln 0,95 quando o máximo de −X chega a −ln 0,95. No Merton troca-se o sinal de m e da deriva; no VG, o de θ e o da deriva.
+  - Referências: a normal (fórmula fechada) e a frequência da própria ação nos 250 dias.
+- **Validação:**
+  - `scripts/validar_amanha.py` compara com um Monte Carlo que simula X sem espelhar. AAPL, CETX e TSLA ficam dentro de 0,1 a 0,4 p.p.; a diferença vem do máximo discreto do Monte Carlo, porque com 4 000 sub-passos no TSLA dá 6,64% e 6,05% contra 6,68% e 6,15% da PIDE.
+  - O Brier da frequência do AAPL e do TSLA foi recalculado com código independente e dá os mesmos valores do ficheiro.
+- **Score:**
+  - Previsões em todas as sessões dos últimos 3 anos. Os modelos recalibram-se a cada 21 sessões, e cada previsão só usa dados até à sua data.
+  - Mede-se o Brier e o skill = 1 − Brier ÷ Brier da frequência, com o erro-padrão por ação (cluster), e a fiabilidade por escalões.
+  - Workflow `amanha.yml` em 20 partes, cerca de 55 minutos.
+- **Resultado (run 50181283218, dados até 01/12/2026, 3 498 584 previsões de 5 037 ações):**
+  - Real: +5% em 15,1% das sessões, −5% em 14,7%.
+  - Skill (+5% e −5% juntos): Merton −3,2% ± 0,1, média −4,1% ± 0,1, VG −5,7% ± 0,1, normal −7,2% ± 0,2.
+  - Nenhum modelo bate a frequência da ação, que é o melhor Brier em 2 958 ações. O mais próximo dos modelos da Análise empírica é o Merton (melhor em 738 ações).
+  - A fiabilidade mostra porquê: os modelos de Lévy preveem de menos nos escalões do meio (prevista 7,3% → real 12,4%; prevista 14,7% → real 23,8% no Merton). Calibrados com retornos de fecho a fecho, não captam toda a amplitude dentro da sessão. A normal prevê de mais nas probabilidades altas.
+- **Site:** Previsão → "Amanhã (±5%)" (`#previsao-amanha`), com a tabela "Que modelo acerta mais", a fiabilidade e a lista de amanhã. A lista usa por omissão o modelo que acerta mais e pode trocar de modelo. Teste: `scripts/testar_amanha.js`.
+- **Próximo passo possível:** recalibrar as probabilidades dos modelos com o histórico (por exemplo, uma regressão logística ou isotónica fora da amostra) para corrigir o enviesamento por defeito; só faz sentido se bater a frequência fora da amostra.
+
 ## Riscos
 
 - O Yahoo pode passar a limitar os IPs do GitHub Actions. Hoje aceita: 5 569 de 5 570 OK.
