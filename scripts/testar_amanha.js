@@ -1,4 +1,5 @@
-// Previsão → Amanhã (±5%): vista, score dos modelos e lista de ações (17/12/2026); separador Amanhã ±5% da ação (18/12/2026)
+// Previsão → Amanhã (±5%): vista, score dos modelos e lista de ações (17/12/2026; 18/12: só Ação, +5%, −5% e Score, sem scroll horizontal);
+// separador Amanhã ±5% da ação (18/12/2026; quão bem acerta no topo: veredicto, estados, timeline e sensibilidade ao limiar)
 // SIMB=<ação> escolhe a ação do separador (por omissão, a primeira da lista)
 // uso: node scripts/testar_amanha.js <base com / no fim> <pasta do repositório local | -> <amanha.json | -> <pasta das imagens>
 const { chromium } = require('playwright');
@@ -41,19 +42,25 @@ const [base, local, amanha, pasta] = process.argv.slice(2);
     // lista: tantas linhas como ações com previsão (até 200), ordenada pela maior probabilidade, com o modelo que acerta mais
     const nP = Object.values(J.acoes).filter(o => o.p).length, linhas = await p.$$eval('[data-corpo-am] tr.liga', a => a.length);
     ok(linhas === Math.min(nP, 200), 'linhas ' + linhas + ' contra ' + nP);
-    const l1 = await p.$$eval('[data-corpo-am] tr.liga', a => a.map(tr => [...tr.children].map(td => td.innerText.trim())));
+    const linhasLista = () => p.$$eval('[data-corpo-am] tr.liga', a => a.map(tr => [...tr.children].map((td, j) => j ? td.innerText.trim() : td.querySelector('a').innerText.trim())));
+    const l1 = await linhasLista();
+    ok(l1[0].length === 4, 'lista com 4 colunas: ' + l1[0].join('|'));
+    const tw = await p.$eval('[data-tab="amanha"]', t => [t.parentElement.scrollWidth, t.parentElement.clientWidth]);
+    ok(tw[0] <= tw[1] + 1, 'tabela da lista com scroll horizontal: ' + tw);
     console.log('lista: ' + l1.slice(0, 3).map(r => r.join(' | ')).join(' // '));
     const s0 = l1[0][0], o0 = J.acoes[s0], fp = v => (v * 100).toFixed(v < 0.1 ? 2 : 1).replace('.', ',') + '%';
-    ok(l1[0][3] === fp(o0.p[mg][0]) && l1[0][4] === fp(o0.p[mg][1]), 'probabilidades do modelo que acerta mais: ' + l1[0].join('|'));
+    const ml = ['merton', 'vg', 'media'].map(m => J.modelos.indexOf(m)).reduce((a, i) => sk[i] > sk[a] ? i : a);
+    ok(l1[0][1] === fp(o0.p[ml][0]) && l1[0][2] === fp(o0.p[ml][1]), 'probabilidades do melhor da Análise empírica (por omissão): ' + l1[0].join('|'));
     // escolher outro modelo muda os números
     await p.selectOption('[data-f="am"]', 'normal'); await p.waitForTimeout(200);
-    const l2 = await p.$$eval('[data-corpo-am] tr.liga', a => a.map(tr => [...tr.children].map(td => td.innerText.trim())));
-    const x2 = l2[0][0], k = J.modelos.indexOf('normal');
-    ok(l2[0][3] === fp(J.acoes[x2].p[k][0]) && l2[0][5] === 'Normal', 'modelo normal: ' + l2[0].join('|'));
-    await p.selectOption('[data-f="am"]', 'g');
+    const l2 = await linhasLista();
+    const x2 = l2[0][0], k = J.modelos.indexOf('normal'), o2 = J.acoes[x2];
+    ok(l2[0][1] === fp(o2.p[k][0]) && l2[0][2] === fp(o2.p[k][1]), 'modelo normal: ' + l2[0].join('|'));
+    if (o2.brier) { const F = J.modelos.indexOf('freq'), sk2 = 1 - (o2.brier[k][0] + o2.brier[k][1]) / (o2.brier[F][0] + o2.brier[F][1]); const t2 = Math.abs(sk2 * 100).toFixed(1).replace('.', ','); ok(l2[0][3] === (t2 === '0,0' ? '' : sk2 > 0 ? '+' : '−') + t2 + '%', 'score da normal: ' + l2[0][3] + ' contra ' + sk2); }
+    await p.selectOption('[data-f="am"]', 'l');
     // pesquisa
     await p.fill('[data-f="aq"]', s0); await p.waitForTimeout(200);
-    ok(await p.$$eval('[data-corpo-am] tr.liga', a => a.length) >= 1 && (await p.$eval('[data-corpo-am] tr.liga td', x => x.innerText.trim())) === s0, 'pesquisa');
+    ok(await p.$$eval('[data-corpo-am] tr.liga', a => a.length) >= 1 && (await p.$eval('[data-corpo-am] tr.liga td a', x => x.innerText.trim())) === s0, 'pesquisa');
     await p.fill('[data-f="aq"]', '');
     await p.click('.ps-det summary >> nth=1').catch(() => {});
     await p.screenshot({ path: pasta + '/amanha_' + vp.width + '.png', fullPage: true });
@@ -69,14 +76,37 @@ const [base, local, amanha, pasta] = process.argv.slice(2);
     const oa = J.acoes[sym];
     J.modelos.forEach((m, i) => { const r = sc.find(x => x[0].indexOf(nomes[m]) === 0); const f = v => +v.replace(',', '.');
       ok(r && Math.abs(f(r[3]) - oa.brier[i][0]) < 2e-5 && Math.abs(f(r[5]) - oa.brier[i][1]) < 2e-5, sym + ': Brier de ' + m + ' ' + (r || []).join('|') + ' contra ' + oa.brier[i]); });
-    const kk = await p.$$eval('.ps-am-k > div', a => a.map(x => x.innerText.replace(/\s+/g, ' ')));
-    console.log('acertos: ' + kk.join(' // '));
-    ok(new RegExp('Sessões avaliadas ' + oa.n.toLocaleString('pt-PT').replace(/\s/g, '\\s')).test(kk[0].replace(/[\u00a0\u202f]/g, ' ')), 'sessões avaliadas: ' + kk[0] + ' contra ' + oa.n);
-    ok(+(kk[1].match(/Aconteceu (\d+)/) || [])[1] === Math.round(oa.taxa[0] * oa.n), 'aconteceu: ' + kk[1]);
-    // limiar mais baixo: mais "sim"
-    await p.fill('[data-amk="lim"]', '1'); await p.waitForTimeout(200);
-    const kk2 = await p.$$eval('.ps-am-k > div', a => a.map(x => x.innerText.replace(/\s+/g, ' ')));
-    ok(+(kk2[2].match(/(\d+)$/) || [])[1] >= +(kk[2].match(/(\d+)$/) || [])[1], 'limiar 1%: ' + kk2[2]);
+    // quão bem acerta (topo): primeiro bloco do separador
+    ok(await p.$eval('[data-painel="am"] > section', x => x.getAttribute('data-bloco')) === 'am-resumo', 'o resumo é o primeiro bloco');
+    const est = async () => (await p.$$eval('.ps-am-st b', a => a.map(x => +x.innerText.replace(/\D/g, ''))));
+    const e0 = await est(), ver = await p.$eval('.ps-am-ver', x => x.innerText.replace(/\s+/g, ' '));
+    console.log('veredicto: ' + ver); console.log('estados: ' + e0.join(' / ') + ' · ' + (await p.$eval('.ps-am-frase', x => x.innerText.replace(/\s+/g, ' '))));
+    ok(e0.length === 4 && e0.reduce((a, b) => a + b, 0) === oa.n, 'os quatro estados somam as sessões: ' + e0 + ' contra ' + oa.n);
+    ok(e0[0] + e0[1] === Math.round(oa.taxa[0] * oa.n), 'aconteceu (+5%): ' + (e0[0] + e0[1]));
+    const mv = await p.$eval('select[data-amk="m"]', x => x.value), rsc = sc.find(x => x[0].indexOf(nomes[mv]) === 0);
+    if (mv !== 'freq') ok(rsc && ver.indexOf('score ' + rsc[1].replace(/ .*/, '')) >= 0, 'score do veredicto = tabela: ' + (rsc || [])[1]);
+    // sensibilidade: avisos não aumentam com o limiar; o "apanhou" tem sempre o mesmo total
+    const sens = await p.$$eval('.ps-am-sens tbody tr', a => a.map(tr => [...tr.children].map(td => td.innerText.replace(/\s+/g, ' ').trim())));
+    console.log('sensibilidade: ' + sens.map(r => r.join(' | ')).join(' // '));
+    const av = sens.map(r => +r[1].replace(/\D/g, ''));
+    ok(av.every((x, i) => !i || x <= av[i - 1]), 'avisos decrescem com o limiar: ' + av);
+    ok(sens.every(r => r[3] === '—' || new RegExp(' de ' + (e0[0] + e0[1]) + ' ').test(r[3] + ' ')), 'apanhou: total ' + (e0[0] + e0[1]));
+    ok(await p.$$eval('.ps-am-sens .ps-am-top', a => a.length) === 1, 'uma linha marcada (limiar atual)');
+    // clicar no limiar de 5% muda a seleção e a timeline
+    await p.click('.ps-am-sens button[data-v="5"]'); await p.waitForTimeout(200);
+    ok(await p.$eval('select[data-amk="lim"]', x => x.value) === '5', 'limiar escolhido pela tabela');
+    const e1 = await est(), r5 = sens.find(r => r[0] === '5%');
+    ok(r5 && e1[0] + e1[2] === +r5[1].replace(/\D/g, ''), 'avisos com 5% = tabela: ' + (e1[0] + e1[2]) + ' contra ' + (r5 || [])[1]);
+    ok(await p.$eval('[data-am-res] .ps-am-frase', x => x.innerText).then(t => /5,00%/.test(t)), 'frase com o limiar de 5%');
+    // timeline: uma faixa e a dica ao passar o rato
+    const g = await p.$('[data-graf="am"] svg'); ok(!!g, 'timeline');
+    if (g) { await g.scrollIntoViewIfNeeded(); const bb = await g.boundingBox(); await p.mouse.move(bb.x + bb.width * 0.5, bb.y + bb.height * 0.4); await p.waitForTimeout(150);
+      const tip = await p.$eval('[data-graf="am"] .ps-tip', x => x.hidden ? '' : x.innerText.replace(/\s+/g, ' ')); console.log('dica: ' + tip);
+      ok(/probabilidade prevista/.test(tip) && /(Avisou|Aconteceu|Sem aviso)/.test(tip), 'dica da timeline'); }
+    // acontecimento −5%
+    await p.selectOption('[data-amk="ev"]', '1'); await p.waitForTimeout(200);
+    const e2 = await est(); ok(e2[0] + e2[1] === Math.round(oa.taxa[1] * oa.n), 'aconteceu (−5%): ' + (e2[0] + e2[1]));
+    await p.selectOption('[data-amk="ev"]', '0'); await p.selectOption('[data-amk="lim"]', 'a'); await p.waitForTimeout(200);
     // calculadora
     const tot = () => p.$eval('[data-am-cres]', x => { const tr = x.querySelector('tfoot tr'); return tr ? [...tr.children].map(td => td.innerText.replace(/\s+/g, ' ').trim()).join('|') : 'Total|0|' + x.innerText.trim(); });
     const t0 = await tot(); console.log('calculadora: ' + t0);

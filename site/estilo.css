@@ -703,9 +703,29 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 /* separador Amanhã ±5% da ação (18/12/2026) */
 .ps-am-ctl{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-end;margin-bottom:14px}
 .ps-am-ctl .ps-calc-c{width:170px}
-.ps-am-k{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:10px}
-.ps-am-k>div{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:10px}
-.ps-am-k span{font-size:12px;color:var(--muted)}
-.ps-am-k b{font-size:17px}
-.ps-am-k small{font-size:12px;color:var(--muted);font-weight:600}
+/* Quão bem acerta (topo do separador): veredicto, quatro estados, timeline e sensibilidade ao limiar */
+.ps-am-ver{padding:11px 14px;border-radius:10px;border-left:4px solid var(--muted);background:var(--neutro-50);font-size:14.5px;margin-bottom:10px}
+.ps-am-ver.ok{border-left-color:var(--ok);background:var(--ok-50)}
+.ps-am-ver.mau{border-left-color:var(--err);background:var(--err-50)}
+.ps-am-frase{font-size:14px;margin:0 2px 12px}
+.ps-am-sts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.ps-am-st{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:10px;min-width:0}
+.ps-am-st span{font-size:12px;color:var(--muted);font-weight:600}
+.ps-am-st b{font-size:19px;font-variant-numeric:tabular-nums}
+.ps-am-st small{font-size:12px;color:var(--muted)}
+.ps-am-st i,.ps-tip .k.r{display:inline-block;width:11px;height:11px;border:0;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.am-s0{fill:var(--ok);background:var(--ok)}
+.am-s1{fill:var(--err);background:var(--err)}
+.am-s2{fill:#E0A33A;background:#E0A33A}
+.am-s3{fill:var(--line-soft);background:var(--line)}
+.gr-linha.gr-am{stroke:#1E49E2;stroke-width:1.5}
+.gr-pt.gr-am{fill:#1E49E2}
+.gr-am-lim{stroke:var(--text);stroke-width:1;stroke-dasharray:5 4;opacity:.7}
+.ps-tip .k.gr-am,.ps-leg i.gr-am{border-color:#1E49E2}
+.ps-leg i.gr-am-lim{border-top:1px dashed var(--text)}
+.ps-lk{border:0;background:none;padding:0;color:var(--info);font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.ps-lk[aria-current]{color:var(--text);text-decoration:none}
+.ps-am-acao small{display:block;color:var(--muted);font-size:12px;white-space:normal;max-width:34ch}
+@media (max-width:720px){.ps-am-sts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ps-calc-i select.ps-sel{width:100%}
+.ps-gsvg .gr-am-lt{paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}

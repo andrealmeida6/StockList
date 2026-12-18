@@ -451,6 +451,16 @@ Pedido do André: "no dia seguinte vai haver um aumento de mais 5% ou menos 5% f
   - **Na lista de Previsão → Amanhã:** coluna Score (skill da ação com o modelo escolhido).
   - **Verificação:** a calculadora da CETX (comprar a +5% com prazo de 1 sessão: −0,96 USD; vender a descoberto a −5%: +0,76 USD em 76 operações) é igual a um cálculo independente em Python. Teste: `scripts/testar_amanha.js` (`SIMB=<ação>`).
   - **Correção:** a função `pct` estava definida duas vezes no `app.js`. A da calculadora das oportunidades (número já em %, sem o sinal) tapava a original (fração em % com sinal), e por isso o Skill Brier, o Skill CRPS e o Skill João da Previsão, o pior ano e a média das oportunidades e outros números apareciam como "0,28" em vez de "+27,5%". A da calculadora passou a chamar-se `pctN`.
+- **Mais simples e mais explícito (18/12/2026, pedido do André: "a tabela… mais simples e não quero scroll horizontal… apenas o score"; "quando abro a aba… uma sensibilidade da acurácia da previsão e… uma timeline em que diga onde acertou e onde falhou"):**
+  - Previsão → Amanhã, ação a ação: só Ação (com o nome por baixo), Máximo +5%, Mínimo −5% e Score. O resto (Brier de cada modelo, frequência real, melhor nesta ação) passa para a dica do score. Por omissão, o modelo é o melhor da Análise empírica em todas as ações (com a frequência da ação, a referência, o score seria sempre 0).
+  - Separador da ação: o primeiro bloco é **Quão bem acerta nesta ação**. Modelo, acontecimento (+5% ou −5%) e limiar do aviso (por omissão, a média das probabilidades do modelo nesta ação). Mostra:
+    - veredicto com o teste de Diebold–Mariano da diferença de Brier sessão a sessão (+5% e −5% com o mesmo peso) contra a frequência da ação, variância de longo prazo de Newey–West (Bartlett, q = ⌊4 (n/100)^(2/9)⌋, 6 com 756 sessões); |z| ≥ 2 é significativo. A tabela do score tem a coluna "Significativo?";
+    - frase com quantas vezes aconteceu, avisou, acertou quando avisou (precisão) e apanhou (sensibilidade);
+    - quatro estados: avisou e aconteceu, aconteceu sem aviso, avisou e não aconteceu, sem aviso e não aconteceu;
+    - timeline: probabilidade prevista com o limiar e, por baixo, uma faixa com a cor do estado de cada sessão (dica com a data, a probabilidade e o máximo ou mínimo da sessão);
+    - sensibilidade ao limiar (2, 5, 10, 15, 20, 30 e 50% e a média do modelo): avisos, precisão, sensibilidade e acerto total, com o acerto de dizer sempre que não.
+  - A calibração por escalões fica num bloco próprio ("A probabilidade bate com o que aconteceu?").
+  - Verificação independente (Python, `scripts/verificar_amanha_acao.py` com a janela publicada e o Parquet): TSLA z = 1,01 (VG), 1,13 (média), 0,47 (Merton), −2,51 (normal) e estados do Merton +5% com a média 44/56/271/385; AAPL 3/7/312/434 e z 0,59/0,68/0,36/−0,58. Iguais à página. Nenhum modelo de Lévy é significativamente melhor do que a frequência na TSLA nem na AAPL; a normal é significativamente pior na TSLA.
 - **Próximo passo possível:** recalibrar as probabilidades dos modelos com o histórico (por exemplo, uma regressão logística ou isotónica fora da amostra) para corrigir o enviesamento por defeito; só faz sentido se bater a frequência fora da amostra.
 
 ## Riscos
