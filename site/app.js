@@ -1042,29 +1042,39 @@
     return nomeCombo(c) + ': +' + Math.round(D.criterios.ganho * 100) + '% em ' + c.acertos + ' de ' + c.esp + ' anos (' + pp(c.cons) + ')' +
       (c.semCot.length ? ', ' + c.semCot.length + ' sem cotação' : '') + (c.det.length ? ' · média ' + pct(c.gmed) + ' · pior ' + pct(c.gmin) : '');
   };
-  var classeCons = function (v) { return v == null ? '' : v >= 1 ? 'hq5' : v >= 0.8 ? 'hq4' : v >= 0.6 ? 'hq3' : v >= 0.4 ? 'hq2' : v >= 0.2 ? 'hq1' : 'hq0'; };
+  /* linha do tempo da estatística descritiva (18/12/2026, pedido do André: "não gosto do heat map… gosto mais
+     daquela timeline como temos no topo das Oportunidades"). Uma barra por semana ISO; a altura é a fração dos anos
+     com +G% do melhor dia de entrada dessa semana (a ordem da tabela: primeiro os que têm min_anos ou mais, depois a
+     consistência); verde se algum dia da semana acertou em todos os anos (critério das Oportunidades). Clicar numa
+     semana escolhe esse dia; por baixo, os cinco dias da semana escolhida. */
+  var melhorDia = function (R, w) { var b = null; for (var d = 1; d <= 5; d++) { var c = R.lista[(w - 1) * 5 + d - 1]; if (c.esp && (!b || ordDesc(c, b) < 0)) b = c; } return b; };
   var mapaDesc = function (R, sel) {
-    var Y = isoSemana(hoje()).ano, meses = [], cel = '', w, d;
+    var Y = isoSemana(hoje()).ano, wh = isoSemana(hoje()).sem, G = Math.round(D.criterios.ganho * 100), sw = sel ? +String(sel).split('-')[0] : 0, meses = [], barras = '', w;
     for (w = 1; w <= 53; w++) {
       var q = dataDe(Y, w, 4) || soma(dataDe(Y, 52, 4), 7), m = q.getUTCMonth(), u = meses[meses.length - 1];
       if (u && u.m === m) u.n++; else meses.push({ m: m, ini: w, n: 1 });
+      var b = melhorDia(R, w), todos = R.lista.slice((w - 1) * 5, w * 5).some(function (c) { return c.todos; }), a = dataDe(Y, w, 1), z = dataDe(Y, w, 5);
+      var quando = a && z ? ' · ' + intervaloTl(a, z) : ' · só existe em alguns anos';
+      if (!b) { var t0 = 'Semana ' + w + quando + ' · nenhum ano no histórico'; barras += '<span class="ps-tl-b zero" style="grid-column:' + w + '" role="img" aria-label="' + e(t0) + '" data-tip="' + e(t0) + '"><i></i></span>'; continue; }
+      var tip = 'Semana ' + w + quando + ' · melhor dia: ' + DIAS[b.d] + ', +' + G + '% em ' + b.acertos + ' de ' + b.esp + ' anos (' + pp(b.cons) + ')' + (todos ? ' · em todos os anos' : '');
+      barras += '<button type="button" class="ps-tl-b ps-dtl-b' + (w === sw ? ' on' : '') + (todos ? ' todos' : '') + (w === wh ? ' atual' : '') + (b.cons ? '' : ' zero') + '" style="grid-column:' + w + ';--h:' + Math.round(b.cons * 100) + '%" data-a="combo" data-v="' + b.w + '-' + b.d + '" data-w="' + w + '" aria-pressed="' + (w === sw) + '" aria-label="' + e(tip) + '" data-tip="' + e(tip) + '"><i></i></button>';
     }
-    for (d = 1; d <= 5; d++) cel += '<div class="ps-hm-dia" style="grid-row:' + d + '">' + DIAS[d].slice(0, 3) + '</div>';
-    R.lista.forEach(function (c) {
-      var v = c.w + '-' + c.d, tip = resumoCombo(c);
-      cel += '<button type="button" class="ps-hm-c ' + classeCons(c.cons) + (v === sel ? ' on' : '') + (c.todos ? ' todos' : '') + '" style="grid-row:' + c.d + ';grid-column:' + (c.w + 1) + '"' +
-        (c.esp ? ' data-a="combo" data-v="' + v + '"' : ' disabled') + ' aria-pressed="' + (v === sel) + '" aria-label="' + e(tip) + '" data-tip="' + e(tip) + '"></button>';
-    });
-    cel += meses.map(function (m) { return '<div class="ps-hm-m" style="grid-column:' + (m.ini + 1) + ' / span ' + m.n + '">' + MESES_C[m.m] + '</div>'; }).join('');
-    var s = comboDe(sel);
-    return '<div class="ps-hm-ler" aria-live="polite" data-hm-ler>' + (s ? 'Escolhida: <b>' + e(resumoCombo(s)) + '</b>' : 'Passe o rato por uma célula ou clique para ver cada ano.') + '</div>' +
-      '<div class="ps-hm-scroll"><div class="ps-hm-g" role="group" aria-label="Fração dos anos com +' + Math.round(D.criterios.ganho * 100) + '%, por semana (colunas) e dia de entrada (linhas)">' + cel + '</div></div>';
+    var rotulos = meses.map(function (m, k) { return '<div class="ps-tl-m" style="grid-column:' + m.ini + ' / span ' + m.n + '">' + MESES_C[m.m] + (k === 0 ? '<span class="ps-dtl-ano"> ' + Y + '</span>' : '') + '</div>'; }).join('');
+    var s = comboDe(sel), dias = '';
+    if (sw) dias = '<div class="ps-dtl-dias" role="group" aria-label="Dia de entrada na semana ' + sw + '"><span class="ps-small ps-mut">Semana ' + sw + ', dia de entrada:</span>' +
+      [1, 2, 3, 4, 5].map(function (d) {
+        var c = R.lista[(sw - 1) * 5 + d - 1], v = sw + '-' + d;
+        return '<button type="button" class="ps-btn ps-btn-s' + (c.todos ? ' todos' : '') + '" data-a="combo" data-v="' + v + '" data-dia="' + v + '" aria-pressed="' + (v === sel) + '"' + (c.esp ? '' : ' disabled') + ' title="' + e(resumoCombo(c)) + '">' + DIAS[d] + ' <small>' + (c.esp ? c.acertos + '/' + c.esp + ' · ' + pp(c.cons) : '—') + '</small></button>';
+      }).join('') + '</div>';
+    return '<div class="ps-tl-cab"><div class="ps-leg" aria-hidden="true"><span><i class="r ps-dtl-ok"></i>Algum dia com +' + G + '% em todos os anos (' + D.criterios.min_anos + ' ou mais: Oportunidades)</span><span><i class="r ps-dtl-x"></i>Melhor dia da semana</span><span>altura: fração dos anos (topo = 100%)</span></div></div>' +
+      '<div class="ps-tl-ler" aria-live="polite" data-tl-ler>' + (s ? 'Escolhida: <b>' + e(resumoCombo(s)) + '</b>' : 'Passe o rato por uma semana ou clique para ver cada ano.') + '</div>' +
+      '<div class="ps-tl-scroll"><div class="ps-tl-g ps-dtl-g" role="group" aria-label="Semanas ISO do ano, com a fração dos anos em que o melhor dia de entrada chegou a +' + G + '%" style="grid-template-columns:repeat(53,minmax(0,1fr))">' + barras + rotulos + '</div></div>' + dias;
   };
   var desenharMapa = function () {
     var alvo = main.querySelector('[data-mapa]'); if (!alvo || !EST || !EST.desc) return;
-    var sc = alvo.querySelector('.ps-hm-scroll'), x = sc ? sc.scrollLeft : 0;
+    var sc = alvo.querySelector('.ps-tl-scroll'), x = sc ? sc.scrollLeft : 0;
     alvo.innerHTML = mapaDesc(EST.desc, EST.combo);
-    sc = alvo.querySelector('.ps-hm-scroll'); if (sc) sc.scrollLeft = x;
+    sc = alvo.querySelector('.ps-tl-scroll'); if (sc) sc.scrollLeft = x;
   };
   var cartaoCombo = function (c) {
     var h = hoje(), p = proxima(c, h), G = Math.round(D.criterios.ganho * 100), K = D.criterios.sessoes;
@@ -1141,10 +1151,9 @@
         (m ? kpi('Semana mais consistente', 'Semana ' + m.w + ' · ' + DIAS[m.d], m.acertos + ' de ' + m.esp + ' anos, média ' + pct(m.gmed)) : '') +
         kpi('Em todos os anos', num(todos.length), todos.length ? todos.map(function (c) { return '<a href="#" data-a="combo" data-v="' + c.w + '-' + c.d + '">semana ' + c.w + ' · ' + DIAS[c.d] + '</a>'; }).join(', ') :
           R.hist < D.criterios.min_historico ? 'são precisos ' + D.criterios.min_historico + ' anos de histórico' : 'nenhuma combinação com ' + D.criterios.min_anos + ' anos ou mais') + '</div>' +
-      '<div class="ps-hm-leg" aria-hidden="true"><span>Anos com +' + G + '%:</span><span><i class="hq0"></i>0–19%</span><span><i class="hq1"></i>20–39%</span><span><i class="hq2"></i>40–59%</span><span><i class="hq3"></i>60–79%</span><span><i class="hq4"></i>80–99%</span><span><i class="hq5"></i>100%</span><span><i class="hq5 todos"></i>em todos os anos, com ' + D.criterios.min_anos + ' ou mais (Oportunidades)</span></div>' +
-      '<div class="ps-hm" data-mapa></div>' +
-      '<p class="ps-mut ps-small">Cada célula é uma semana ISO (colunas, de segunda a sexta) e um dia de entrada (linhas). A cor é a fração dos anos em que o máximo (high) desse dia e das ' + (K - 1) + ' sessões seguintes chegou a +' + G + '% sobre o preço de abertura. ' +
-      'Os anos em que esse dia caiu no histórico mas não houve cotação (bolsa fechada, por exemplo no Natal) contam como falha. As células às riscas não têm nenhum ano no histórico (a semana 53 só existe em alguns anos).</p></div>';
+      '<div class="ps-tl ps-dtl" data-mapa></div>' +
+      '<p class="ps-mut ps-small">Cada barra é uma semana ISO (de segunda a sexta). A altura é a fração dos anos em que, entrando no melhor dia dessa semana, o máximo (high) desse dia e das ' + (K - 1) + ' sessões seguintes chegou a +' + G + '% sobre o preço de abertura; escolha outro dia por baixo da linha do tempo. ' +
+      'Os anos em que esse dia caiu no histórico mas não houve cotação (bolsa fechada, por exemplo no Natal) contam como falha. As semanas sem barra não têm nenhum ano no histórico (a semana 53 só existe em alguns anos). O ponto marca a semana atual.</p></div>';
     desenharMapa(); desenharCombo(); desenharTabelaDesc();
   };
   /* sem a série, mostra pelo menos as oportunidades do oportunidades.json */
@@ -3011,7 +3020,7 @@
     combo: function (v) {
       var p = String(v).split('|'); if (!comboDe(p[0])) return;
       EST.combo = p[0]; desenharMapa(); desenharCombo(); corpoDesc();
-      var cel = main.querySelector('.ps-hm-c[data-v="' + p[0] + '"]');
+      var cel = main.querySelector('[data-dia="' + p[0] + '"]');
       if (p[1] === 't') { var b = bloco('combo'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       else if (cel) cel.focus({ preventScroll: true });
     },
@@ -3099,7 +3108,7 @@
   });
   /* linha do tempo: a linha de cima mostra a semana sob o rato ou com o foco */
   var tlLer = function (ev, entra) {
-    var b = ev.target.closest && ev.target.closest('.ps-tl-b, .ps-per-b, .ps-hm-c:not(:disabled)'), ler = b && main.querySelector(b.classList.contains('ps-tl-b') ? '[data-tl-ler]' : b.classList.contains('ps-per-b') ? '[data-per-ler]' : '[data-hm-ler]');
+    var b = ev.target.closest && ev.target.closest('.ps-tl-b, .ps-per-b'), ler = b && main.querySelector(b.classList.contains('ps-tl-b') ? '[data-tl-ler]' : '[data-per-ler]');
     if (!ler || b.getAttribute('aria-pressed') === 'true') return;   // a semana escolhida já está no resumo (com o "Ver todas")
     if (entra && ev.type === 'focusin') { try { if (!b.matches(':focus-visible')) return; } catch (x) { return; } }   // com o rato, o resumo (e o "Ver todas") fica à vista
     if (entra) { if (ler._orig == null) ler._orig = ler.innerHTML; ler.textContent = b.getAttribute('data-tip'); }
