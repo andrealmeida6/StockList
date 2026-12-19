@@ -372,6 +372,11 @@ def juntar(pasta, saida):
            "escaloes": ESCALOES[:-1] + [1.0], "janela": JANELA, "recal": RECAL, "recal_treino": RECAL_TREINO,
            "passo_treino": PASSO_TREINO, "stop": STOP, "teste_dias": TESTE_DIAS, "criterios": []}
     W = {}
+    _, inv_a = np.unique(A, return_inverse=True)
+    nomes_a = np.unique(A)
+    por_acao = {}                                        # skill no teste por ação: [critério][sentido][modelo]
+    n_teste = np.zeros((len(CRIT), len(nomes_a)), int)
+    taxa_a = np.full((len(CRIT), 2, len(nomes_a)), np.nan)
     for c, (cid, g, h) in enumerate(CRIT):
         emb = int(math.ceil(h * 7 / 5)) + 5               # dias de calendário de h sessões, com folga para feriados
         ok = ~np.isnan(Y[:, 2 * c])
@@ -403,6 +408,13 @@ def juntar(pasta, saida):
             if e == 0:                                   # calculadora: compras (sobe), na base de teste
                 ev["calc"] = {m: calc_bins(Pte[:, k], R[te, 2 * c], R[te, 2 * c + 1], y[te]) for k, m in enumerate(MODELOS)}
             cr["eventos"][nome] = ev
+            ia = inv_a[te]
+            na = np.bincount(ia, minlength=len(nomes_a))
+            n_teste[c] = na
+            with np.errstate(invalid="ignore", divide="ignore"):
+                taxa_a[c, e] = np.bincount(ia, weights=y[te], minlength=len(nomes_a)) / na
+                Bm = np.stack([np.bincount(ia, weights=(Pte[:, k] - y[te]) ** 2, minlength=len(nomes_a)) for k in range(len(MODELOS))])
+                por_acao[(c, e)] = np.where(Bm[0] > 0, 1 - Bm / Bm[0], np.nan)   # (modelo, ação)
             print(f"  {nome}: taxa treino {y[tr].mean():.4f}, teste {y[te].mean():.4f}")
             for k, m in enumerate(MODELOS):
                 a, b = ev["treino"][k], ev["teste"][k]
@@ -421,6 +433,38 @@ def juntar(pasta, saida):
         res["colunas_hoje"] = ([f"treinado_{e}_{c[0]}" for c in CRIT for e in ("sobe", "desce")] +
                                [f"freq_{e}_{c[0]}" for c in CRIT for e in ("sobe", "desce")] + ["fecho"])
     res["sem_dados"] = len(erros)
+    # por ação (site/dados/semana5_acoes.json): probabilidades de hoje de todos os modelos e skill no teste,
+    # [critério][sentido][modelo], em milésimas (null: sem valor)
+    mil = lambda v: int(round(float(v) * 1000)) if np.isfinite(v) else None
+    acoes = {}
+    pos = {s: i for i, s in enumerate(nomes_a)}
+    for i, s in enumerate(hs):
+        x = Xh[i].astype("f8")
+        p = []
+        for c in range(len(CRIT)):
+            for e in range(2):
+                lv = [x[iv(c, m, e)] for m in range(len(PMOD))]
+                gq = lv[5] if np.isfinite(lv[5]) else lv[4]
+                p.append([mil(v) for v in [x[ifreq(c, e)], lv[0], lv[1], (lv[0] + lv[1]) / 2, lv[2], lv[3], lv[4], gq, P[(c, e)][i]]])
+        o = {"p": p}
+        k = pos.get(s)
+        if k is not None and n_teste[:, k].sum():
+            o["n"] = [int(n_teste[c, k]) for c in range(len(CRIT))]
+            o["taxa"] = [mil(taxa_a[c, e, k]) for c in range(len(CRIT)) for e in range(2)]
+            o["sk"] = [[mil(v) for v in por_acao[(c, e)][:, k]] for c in range(len(CRIT)) for e in range(2)]
+        acoes[s] = o
+    for s in nomes_a:
+        if s not in acoes and n_teste[:, pos[s]].sum():
+            k = pos[s]
+            acoes[s] = {"n": [int(n_teste[c, k]) for c in range(len(CRIT))],
+                        "taxa": [mil(taxa_a[c, e, k]) for c in range(len(CRIT)) for e in range(2)],
+                        "sk": [[mil(v) for v in por_acao[(c, e)][:, k]] for c in range(len(CRIT)) for e in range(2)]}
+    sa = os.path.join(os.path.dirname(os.path.abspath(saida)), "semana5_acoes.json")
+    os.makedirs(os.path.dirname(sa), exist_ok=True)
+    with open(sa, "w", encoding="utf-8") as f:
+        json.dump({"dados_ate": res["dados_ate"], "modelos": MODELOS, "criterios": [c[0] for c in CRIT], "acoes": acoes},
+                  f, ensure_ascii=False, separators=(",", ":"))
+    print(f"Gravado {sa} ({os.path.getsize(sa) / 1024:.0f} KB)")
     os.makedirs(os.path.dirname(os.path.abspath(saida)), exist_ok=True)
     with open(saida, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, separators=(",", ":"))

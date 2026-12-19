@@ -7,12 +7,18 @@ name: 5 sessões ±5% (treino e teste)
 
 on:
   workflow_dispatch:
+    inputs:
+      partes_de:
+        description: "Só juntar: id de uma execução anterior cujas partes se reaproveitam (vazio: calcula tudo)"
+        required: false
+        default: ""
   push:
     branches: [main]
     paths: [".github/workflows/semana5.yml"]
 
 permissions:
   contents: write
+  actions: read
   pages: write
 
 concurrency:
@@ -21,6 +27,7 @@ concurrency:
 
 jobs:
   parte:
+    if: ${{ !inputs.partes_de }}
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:
@@ -59,12 +66,14 @@ jobs:
           pattern: semana5-*
           path: partes
           merge-multiple: true
+          run-id: ${{ inputs.partes_de || github.run_id }}
+          github-token: ${{ github.token }}
       - run: python scripts/semana5_treino.py juntar partes site/dados/semana5.json
       - name: Commit no main
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/dados/semana5.json
+          git add site/dados/semana5.json site/dados/semana5_acoes.json
           if git diff --cached --quiet; then echo "Sem alterações"; exit 0; fi
           git commit -m "5 sessões ±5%: treino e teste (workflow semana5.yml)"
           for k in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break; sleep 5; done

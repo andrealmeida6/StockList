@@ -975,7 +975,7 @@
         '<button type="button" class="ps-tab" role="tab" id="tab-desc" aria-controls="painel-desc" aria-selected="true" data-a="tabAcao" data-v="desc"><b>Estatística descritiva</b><small>+' + Math.round(D.criterios.ganho * 100) + '% em ' + D.criterios.sessoes + ' sessões, semana a semana</small></button>' +
         '<button type="button" class="ps-tab" role="tab" id="tab-emp" aria-controls="painel-emp" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="emp"><b>Análise empírica</b><small>previsão com os modelos de Lévy dos artigos</small></button>' +
         '<button type="button" class="ps-tab" role="tab" id="tab-joao" aria-controls="painel-joao" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="joao"><b>Análise João</b><small>VECM, GARCH e simulação a 5, 21 e 63 sessões</small></button>' +
-        '<button type="button" class="ps-tab" role="tab" id="tab-am" aria-controls="painel-am" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="am"><b>Amanhã ±5%</b><small>probabilidade, score, acertos e calculadora</small></button></div>' +
+        '<button type="button" class="ps-tab" role="tab" id="tab-am" aria-controls="painel-am" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="am"><b>5 sessões ±5%</b><small>todos os modelos com os critérios da estatística descritiva</small></button></div>' +
       '<div class="ps-painel" role="tabpanel" id="painel-desc" aria-labelledby="tab-desc" data-painel="desc">' +
         '<section class="ps-card ps-mt" data-bloco="desc"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A calcular a consistência de cada semana…</div></section>' +
         '<section class="ps-card ps-mt" data-bloco="combo" hidden></section>' +
@@ -988,9 +988,7 @@
         '<section class="ps-card ps-mt" data-bloco="artigos"></section>' +
         (pv && pv.curva ? cartaoLiquidez(pv) : '') + '</div>' +
       '<div class="ps-painel" role="tabpanel" id="painel-am" aria-labelledby="tab-am" data-painel="am" hidden>' +
-        '<section class="ps-card ps-mt" data-bloco="am-resumo"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar…</div></section>' +
-        '<section class="ps-card ps-mt" data-bloco="am-hoje"></section>' +
-        '<section class="ps-card ps-mt" data-bloco="am-score"></section><section class="ps-card ps-mt" data-bloco="am-acertos"></section><section class="ps-card ps-mt" data-bloco="am-calc"></section></div>' +
+        '<section class="ps-card ps-mt" data-bloco="s5-acao"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar…</div></section></div>' +
       '<div class="ps-painel" role="tabpanel" id="painel-joao" aria-labelledby="tab-joao" data-painel="joao" hidden>' +
         '<section class="ps-card ps-mt" data-bloco="j-prev"><div class="ps-card-body ps-vazio">A Análise João aparece depois de a série carregar.</div></section>' +
         '<section class="ps-card ps-mt" data-bloco="j-medidas"></section>' +
@@ -1175,7 +1173,7 @@
     Array.prototype.forEach.call(main.querySelectorAll('[data-painel]'), function (pn) { pn.hidden = pn.getAttribute('data-painel') !== v; });
     if (v === 'emp') iniciarEmp();
     if (v === 'joao') iniciarJoao();
-    if (v === 'am') iniciarAm();
+    if (v === 'am') iniciarS5Acao();
   };
   var iniciarEmp = function () {
     var E = EST;
@@ -1596,7 +1594,7 @@
     }).join('') + (total > l.length ? '<tr><td colspan="4" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisAm">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
   };
   var subPrevisao = function (sub) {
-    return '<nav class="ps-sub" aria-label="Vistas da previsão"><a href="#previsao"' + (sub ? '' : ' class="on" aria-current="page"') + '>Em ' + (PV ? PV.horizonte : 10) + ' sessões (+' + (PV ? Math.round(PV.alvo * 100) : 5) + '%)</a><a href="#previsao-amanha"' + (sub === 'amanha' ? ' class="on" aria-current="page"' : '') + '>Amanhã (±5%)</a><a href="#previsao-semana"' + (sub === 'semana' ? ' class="on" aria-current="page"' : '') + '>5 sessões (±5%)</a></nav>';
+    return '<nav class="ps-sub" aria-label="Vistas da previsão"><a href="#previsao"' + (sub ? '' : ' class="on" aria-current="page"') + '>Em ' + (PV ? PV.horizonte : 10) + ' sessões (+' + (PV ? Math.round(PV.alvo * 100) : 5) + '%)</a><a href="#previsao-semana"' + (sub === 'semana' ? ' class="on" aria-current="page"' : '') + '>5 sessões (±5%)</a></nav>';
   };
 
   /* --- 5 sessões ±5% com treino e teste (18/12/2026, pedido do André) ---------------------------------------
@@ -1608,11 +1606,11 @@
       if (!r.ok) throw new Error(r.status === 404 ? '404' : 'HTTP ' + r.status);
       return r.json();
     }).then(function (j) { S5 = j; }, function (err) { S5_EST = err.message; })
-      .then(function () { if (/^#previsao-semana/.test(location.hash)) render(); });
+      .then(function () { if (/^#previsao-(semana|amanha)/.test(location.hash)) render(); });
     return S5_PR;
   };
   var S5_NOME = { freq: 'Frequência da ação', merton: 'Merton (deriva das opções)', vg: 'Variance Gamma (deriva das opções)', media: 'Média Merton e VG (opções)', merton_deriva: 'Merton (deriva da ação)', vg_deriva: 'Variance Gamma (deriva da ação)', normal: 'Normal, sem saltos (deriva da ação)', garch: 'GJR-GARCH da Análise João', treinado: 'Modelo treinado' };
-  var U5 = { c: 0, n: 100, pmin: 30, modelo: 'treinado', stop: false, custo: 0.2, v: 100 };
+  var U5 = { c: 0, n: 100, pmin: 30, modelo: 'treinado', stop: false, custo: 0.2, v: 100, lm: 'treinado' };
   var s5pc = function (v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toFixed(1).replace('.', ',') + '%'; };
   var s5pr = function (v) { return v == null ? '—' : (v * 100).toFixed(1).replace('.', ',') + '%'; };
   var s5crit = function (c) { return '+' + String(c.ganho * 100).replace('.', ',') + '% em ' + c.sessoes + ' sessões'; };
@@ -1633,6 +1631,48 @@
       return '<tr' + (p === Math.round(U5.pmin) ? ' class="on"' : '') + '><td>' + p + '%</td><td class="dir">' + num(y.n) + '</td><td class="dir">' + (y.n ? s5pr(y.a / y.n) : '—') + '</td><td class="dir ' + (y.r > 0 ? 'ps-pos' : y.r < 0 ? 'ps-neg' : '') + '">' + (y.n ? s5pc(y.r / y.n) : '—') + '</td></tr>';
     }).join('');
     return kp + '<div class="ps-tw ps-mt"><table class="ps-sim"><thead><tr><th>Probabilidade mínima</th><th>Compras</th><th>Chegaram ao alvo</th><th>Por compra</th></tr></thead><tbody>' + linhas + '</tbody></table></div>';
+  };
+  /* por ação (site/dados/semana5_acoes.json): probabilidades de hoje de todos os modelos e score no teste,
+     p[critério × 2 + sentido][modelo] e sk[...][modelo] em milésimas */
+  var S5A = null, S5A_PR = null;
+  var s5aCarregar = function () {
+    if (!S5A_PR) S5A_PR = Promise.all([s5Carregar(), fetch('site/dados/semana5_acoes.json', { cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error(r.status === 404 ? '404' : 'HTTP ' + r.status);
+      return r.json();
+    })]).then(function (r) { S5A = r[1]; return S5A; }, function (x) { S5A_PR = null; throw x; });
+    return S5A_PR;
+  };
+  var s5mil = function (v) { return v == null ? '—' : (v / 10).toFixed(1).replace('.', ',') + '%'; };
+  var s5skMil = function (v) { return v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v / 10).toFixed(1).replace('.', ',') + '%'; };
+  /* melhor modelo no total (skill no teste) para um critério e sentido */
+  var s5melhorTotal = function (c, ev) { var T = S5.criterios[c].eventos[ev].teste, b = 0; T.forEach(function (x, i) { if (x.skill > T[b].skill) b = i; }); return b; };
+  var s5AcaoHtml = function (sym) {
+    var A = S5A.acoes[sym], C = S5.criterios[U5.c], g = String(C.ganho * 100).replace('.', ','), M = S5A.modelos, ci = U5.c * 2;
+    var seletor = '<div class="ps-seg" role="group" aria-label="Critério">' + S5.criterios.map(function (c, k) { return '<button type="button" class="ps-btn' + (k === U5.c ? ' pri' : '') + '" data-a="s5critA" data-v="' + k + '" aria-pressed="' + (k === U5.c) + '">' + s5crit(c) + '</button>'; }).join('') + '</div>';
+    var cab = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>Próximas ' + C.sessoes + ' sessões: +' + g + '% ou −' + g + '%?</h2><span class="ps-mut ps-small">entrada na abertura da sessão seguinte a ' + e(fmt(deStr(S5A.dados_ate))) + '</span></div>';
+    if (!A) return cab + '<div class="ps-card-body">' + seletor + '<p class="ps-vazio">Sem previsão nem score para esta ação (histórico curto ou sem dados).</p></div>';
+    var ts = s5melhorTotal(U5.c, 'sobe'), td = s5melhorTotal(U5.c, 'desce');
+    var sk = A.sk ? [A.sk[ci], A.sk[ci + 1]] : null, bA = -1, bv = -Infinity;
+    if (sk) M.forEach(function (m, i) { if (i && sk[0][i] != null && sk[1][i] != null && (sk[0][i] + sk[1][i]) > bv) { bv = sk[0][i] + sk[1][i]; bA = i; } });
+    var cls = function (v) { return v == null ? '' : v > 0 ? ' ps-pos' : v < 0 ? ' ps-neg' : ''; };
+    var lin = M.map(function (m, i) {
+      var p = A.p ? [A.p[ci][i], A.p[ci + 1][i]] : [null, null];
+      return '<tr' + (i === bA ? ' class="on"' : '') + '><td data-l="Modelo">' + S5_NOME[m] + (m === 'freq' ? ' <small class="ps-mut">(referência)</small>' : '') + (i === bA ? ' <span class="ps-chip ok">melhor nesta ação</span>' : '') + '</td>' +
+        '<td data-l="+' + g + '%" class="dir ps-pos">' + s5mil(p[0]) + '</td><td data-l="−' + g + '%" class="dir ps-neg">' + s5mil(p[1]) + '</td>' +
+        '<td data-l="Score +' + g + '%" class="dir' + cls(sk && sk[0][i]) + '">' + (sk ? s5skMil(sk[0][i]) : '—') + (i === ts ? ' <span title="melhor em todas as ações">★</span>' : '') + '</td>' +
+        '<td data-l="Score −' + g + '%" class="dir' + cls(sk && sk[1][i]) + '">' + (sk ? s5skMil(sk[1][i]) : '—') + (i === td ? ' <span title="melhor em todas as ações">★</span>' : '') + '</td></tr>';
+    }).join('');
+    var nt = A.n ? A.n[U5.c] : 0;
+    return cab + '<div class="ps-card-body">' + seletor + '</div>' +
+      '<div class="ps-tw"><table class="ps-sim"><thead><tr><th>Modelo</th><th class="dir">+' + g + '% hoje</th><th class="dir">−' + g + '% hoje</th><th class="dir">Score +' + g + '%</th><th class="dir">Score −' + g + '%</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+      '<p class="ps-mut ps-small ps-am-nota">Probabilidade de o máximo chegar a +' + g + '% (ou o mínimo a −' + g + '%) do preço de abertura da sessão seguinte, numa das ' + C.sessoes + ' sessões, como na estatística descritiva. ' +
+      'Score: quanto o modelo acertou mais (ou menos) do que a frequência desta ação nos 2 anos de teste' + (nt ? ' (' + num(nt) + ' casos; aconteceu +' + g + '% em ' + s5mil(A.taxa[ci]) + ' e −' + g + '% em ' + s5mil(A.taxa[ci + 1]) + ')' : '') + '. ★ melhor em todas as ações; ver <a href="#previsao-semana">Previsão → 5 sessões (±5%)</a>.</p>';
+  };
+  var iniciarS5Acao = function () {
+    var E = EST, b = bloco('s5-acao');
+    if (!E || !b) return;
+    s5aCarregar().then(function () { if (EST !== E) return; var x = bloco('s5-acao'); if (x) x.innerHTML = s5AcaoHtml(E.sym); })
+      .catch(function (x) { if (EST !== E) return; var y = bloco('s5-acao'); if (y) y.innerHTML = '<div class="ps-card-body ps-vazio">' + (x.message === '404' ? 'O cálculo ainda não foi feito (workflow semana5.yml).' : 'Não foi possível ler os dados (' + e(x.message) + ').') + '</div>'; });
   };
   /* quais são os melhores: skill no teste em todos os critérios, ordenado pela média */
   var s5ranking = function () {
@@ -1673,14 +1713,21 @@
       return f.map(function (c, k) { return c[0] ? '<tr><td>' + Math.round(es[k] * 100) + '–' + Math.round(es[k + 1] * 100) + '%</td><td class="dir">' + num(c[0]) + '</td><td class="dir">' + s5pr(c[1]) + '</td><td class="dir"><b>' + s5pr(c[2]) + '</b></td></tr>' : ''; }).join('');
     };
     var H = S5.hoje || {}, ci = U5.c * 2, nf = S5.criterios.length * 2;
-    var lista = Object.keys(H).map(function (s) { return { s: s, a: SIMB_I[s] || {}, v: H[s] }; })
-      .filter(function (x) { return x.v[2 * nf] >= 1 && x.v[ci] != null; }).sort(function (a, b) { return b.v[ci] - a.v[ci]; });
+    if (!S5A) s5aCarregar().then(function () { if (/^#previsao-(semana|amanha)/.test(location.hash)) render(); }, function () {});
+    var mi = S5A ? Math.max(0, S5A.modelos.indexOf(U5.lm)) : -1;
+    var lista = Object.keys(H).map(function (s) {
+      var A = S5A && S5A.acoes[s], v = H[s];
+      return { s: s, a: SIMB_I[s] || {}, f: v[2 * nf],
+        p: A && A.p ? [A.p[ci][mi], A.p[ci + 1][mi]].map(function (x) { return x == null ? null : x / 1000; }) : [v[ci], v[ci + 1]],
+        k: A && A.sk ? [A.sk[ci][mi], A.sk[ci + 1][mi]] : [null, null] };
+    }).filter(function (x) { return x.f >= 1 && x.p[0] != null; }).sort(function (a, b) { return b.p[0] - a.p[0]; });
+    var skc = function (v) { return v == null ? '' : v > 0 ? ' ps-pos' : v < 0 ? ' ps-neg' : ''; };
     var hoje = lista.slice(0, U5.n).map(function (x) {
-      var v = x.v;
       return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Ação" class="ps-am-acao"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a><small>' + e(x.a.n || '') + '</small></td>' +
-        '<td data-l="+' + g + '%" class="dir ps-pos"' + dn(v[ci] * 100) + '>' + s5pr(v[ci]) + '</td><td data-l="−' + g + '%" class="dir ps-neg"' + dn(v[ci + 1] * 100) + '>' + s5pr(v[ci + 1]) + '</td>' +
-        '<td data-l="Frequência +' + g + '%" class="dir"' + dn(v[nf + ci] == null ? null : v[nf + ci] * 100) + '>' + s5pr(v[nf + ci]) + '</td><td data-l="Frequência −' + g + '%" class="dir"' + dn(v[nf + ci + 1] == null ? null : v[nf + ci + 1] * 100) + '>' + s5pr(v[nf + ci + 1]) + '</td></tr>';
+        '<td data-l="+' + g + '%" class="dir ps-pos"' + dn(x.p[0] * 100) + '>' + s5pr(x.p[0]) + '</td><td data-l="−' + g + '%" class="dir ps-neg"' + dn(x.p[1] == null ? null : x.p[1] * 100) + '>' + s5pr(x.p[1]) + '</td>' +
+        '<td data-l="Score +' + g + '%" class="dir' + skc(x.k[0]) + '"' + dn(x.k[0] == null ? null : x.k[0] / 10) + '>' + s5skMil(x.k[0]) + '</td><td data-l="Score −' + g + '%" class="dir' + skc(x.k[1]) + '"' + dn(x.k[1] == null ? null : x.k[1] / 10) + '>' + s5skMil(x.k[1]) + '</td></tr>';
     }).join('') + (lista.length > U5.n ? '<tr><td colspan="5" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisS5">Mostrar mais (' + num(lista.length - U5.n) + ')</button></td></tr>' : '');
+    var opLm = S5.modelos.map(function (m) { return '<option value="' + m + '"' + (m === U5.lm ? ' selected' : '') + '>' + S5_NOME[m] + '</option>'; }).join('');
     var T = C.treino, Te = C.teste;
     var seletor = '<div class="ps-seg" role="group" aria-label="Critério">' + S5.criterios.map(function (c, k) { return '<button type="button" class="ps-btn' + (k === U5.c ? ' pri' : '') + '" data-a="s5crit" data-v="' + k + '" aria-pressed="' + (k === U5.c) + '">' + s5crit(c) + (k ? '' : ' <small>(o da estatística descritiva)</small>') + '</button>'; }).join('') + '</div>';
     return '<div class="ps-pag">' + cab + '<p>Entrada na abertura da sessão seguinte: o preço toca o alvo nas sessões seguintes? Modelo treinado com todo o histórico e testado nos últimos 2 anos, que não viu.</p></header>' + seletor +
@@ -1699,11 +1746,13 @@
       '<label><span class="ps-lbl">Valor por compra ($)</span><input class="ps-in" type="number" min="1" step="1" value="' + U5.v + '" data-s5="v"></label>' +
       '<label class="ps-s5-stop"><input type="checkbox" data-s5="stop"' + (U5.stop ? ' checked' : '') + '> Stop a −' + Math.round(S5.stop * 100) + '%</label></div>' +
       '<div data-s5-calc>' + s5calcHtml() + '</div></div></section>' +
-      '<section class="ps-card ps-mt"><div class="ps-card-head"><h2>Próximas ' + C.sessoes + ' sessões</h2><span class="ps-mut ps-small">modelo treinado · dados até ' + e(dd(S5.dados_ate)) + ' · ações de 1 $ ou mais</span></div>' +
-      '<div class="ps-tw"><table class="ps-t" data-tab="s5-hoje"><thead><tr><th>Ação</th><th class="dir">+' + g + '%</th><th class="dir">−' + g + '%</th><th class="dir">Frequência +' + g + '%</th><th class="dir">Frequência −' + g + '%</th></tr></thead><tbody>' + hoje + '</tbody></table></div></section></div>';
+      '<section class="ps-card ps-mt"><div class="ps-card-head"><h2>Próximas ' + C.sessoes + ' sessões</h2><span class="ps-mut ps-small">dados até ' + e(dd(S5.dados_ate)) + ' · ações de 1 $ ou mais · score: quanto o modelo acertou mais do que a frequência da ação nos 2 anos de teste</span></div>' +
+      '<div class="ps-filtros"><select class="ps-sel" aria-label="Modelo" data-s5lm>' + opLm + '</select></div>' +
+      '<div class="ps-tw"><table class="ps-t" data-tab="s5-hoje"><thead><tr><th>Ação</th><th class="dir">+' + g + '%</th><th class="dir">−' + g + '%</th><th class="dir">Score +' + g + '%</th><th class="dir">Score −' + g + '%</th></tr></thead><tbody>' + hoje + '</tbody></table></div></section></div>';
   };
   var s5Mudar = function (ev) {
     var c = ev.target, k = c.getAttribute && c.getAttribute('data-s5');
+    if (ev.type === 'change' && c.hasAttribute && c.hasAttribute('data-s5lm')) { U5.lm = c.value; U5.n = 100; render(); return; }
     if (!k || !S5) return;
     if (k === 'stop') U5.stop = c.checked;
     else if (k === 'modelo') U5.modelo = c.value;
@@ -1737,8 +1786,7 @@
   };
 
   Paginas.previsao = function (sub) {
-    if (sub === 'amanha') return paginaAmanha();
-    if (sub === 'semana') return paginaSemana();
+    if (sub === 'amanha' || sub === 'semana') return paginaSemana();   // o Amanhã ±5% passou para os critérios da estatística descritiva (19/12/2026)
     if (!PV) return '<div class="ps-pag"><div class="ps-card ps-vazio">A previsão ainda não está disponível.</div></div>';
     var a = Math.round(PV.alvo * 100), nsc = Object.keys(SCI).filter(function (s) { return SCI[s].score != null; }).length;
     return '<div class="ps-pag"><header class="ps-pag-head"><h1>Previsão</h1>' + subPrevisao('') +
@@ -2151,7 +2199,7 @@
       desenharDescritiva();
       if (U.tabAcao === 'emp') iniciarEmp();
       if (U.tabAcao === 'joao') iniciarJoao();
-      if (U.tabAcao === 'am') iniciarAm();
+      if (U.tabAcao === 'am') iniciarS5Acao();
     }).catch(function (err) {
       if (ger !== GER) return;
       var b = bloco('serie'); if (b) b.innerHTML = '<div class="ps-card-body ps-vazio">Não foi possível ler a série de preços (' + e(err.message) + ').</div>';
@@ -3132,6 +3180,7 @@
     amLim: function (v) { AMU.lim = v === 'a' ? null : +v; var r1 = main.querySelector('[data-am-res]'); if (r1) r1.innerHTML = amResumoHtml(); var sl = main.querySelector('select[data-amk="lim"]'); if (sl) sl.value = AMU.lim == null ? 'a' : String(AMU.lim); },
     maisS5: function () { U5.n += 200; render(); },
     s5crit: function (v) { U5.c = +v; U5.n = 100; render(); },
+    s5critA: function (v) { U5.c = +v; iniciarS5Acao(); },
     maisAm: function () { U.alim += 200; var c = main.querySelector('[data-corpo-am]'); if (c && AM) c.innerHTML = amLinhas(); },
     maisPrev: function () { U.plim += 200; var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); },
     tabAcao: function (v) { mostrarTab(v, false); },
