@@ -14,6 +14,7 @@ Lista das ações ativas nas bolsas dos EUA e histórico diário dos preços des
 | [scripts/semanas_5pct.py](scripts/semanas_5pct.py) | Oportunidades sazonais: +5% em menos de 5 dias na mesma semana do ano, em todos os anos do histórico, com os valores de entrada e de saída |
 | [scripts/previsao_5pct.py](scripts/previsao_5pct.py) | Probabilidade de +5% em até 10 sessões (modelos de Lévy), backtest e liquidez |
 | [scripts/levy.py](scripts/levy.py) | Modelos de Lévy (Merton, Variance Gamma), PIDE e Frey–Stremme com saltos (artigos de Cruz, Ševčovič e coautores) |
+| [scripts/semana5_treino.py](scripts/semana5_treino.py), [.github/workflows/semana5.yml](.github/workflows/semana5.yml) | 5 sessões ±5% com os critérios da estatística descritiva: 9 modelos (Lévy, Normal, GJR-GARCH, frequência e um modelo treinado), treino com todo o histórico e teste nos últimos 2 anos, score por ação |
 | [index.html](index.html), [site/](site/) | Site: pesquisa de qualquer ação, oportunidades, calendário, previsão, previsão contra o real com os cálculos, método e referências. Os dados estão em `site/dados/` |
 | [site/levy.js](site/levy.js) | Os modelos do `levy.py` em JavaScript, usados no browser: calibração, distribuição, PIDE e Monte Carlo |
 | [scripts/simbolos_site.py](scripts/simbolos_site.py) | Gera `site/dados/simbolos.json`, a lista da pesquisa |

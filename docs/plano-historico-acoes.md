@@ -2,6 +2,19 @@
 
 Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volume) desde 2010 das ações ativas dos EUA, atualizado sozinho. Serve o Power BI ([powerbi/stk_v2.pbix](../powerbi/stk_v2.pbix)) e um site.
 
+## Estado a 19/12/2026 (ler primeiro)
+
+- **Como se trabalha:** tudo vai para o `main`, que o GitHub Pages publica (https://andrealmeida6.github.io/StockList/, login `andreborges`). Nas sessões do Claude Code, um clone pequeno ou uma worktree do `origin/main` no scratchpad, commit e push para o `main`. O trabalho pesado corre no Actions; os artefactos do Actions não se descarregam na cloud do Claude Code (o host do Azure não está na rede), por isso as junções correm também no Actions.
+- **Previsão → "5 sessões (±5%)"** (`#previsao-semana`; secção "5 sessões ±5% com base de treino e base de teste" mais abaixo): os critérios da estatística descritiva (entrada na abertura da sessão seguinte; toca +5% ou −5% em 5 sessões; alargados +2,5% em 5 e +5% em 30) aplicados a 9 modelos: frequência da ação, Merton e VG (deriva das opções e da ação), média, Normal, GJR-GARCH da Análise João e um modelo treinado (regressão logística). Treino com todo o histórico desde 2011, teste nos últimos 2 anos. Quadro "Quais são os melhores", calculadora e lista com o modelo à escolha e o score por ação.
+- **Página de cada ação, separador "5 sessões ±5%"** (era "Amanhã ±5%" até 19/12/2026): probabilidade de hoje de cada modelo e score de cada modelo nessa ação, por critério. A vista "Amanhã (±5%)" saiu do menu; o `amanha_5pct.py`, o `amanha.json` e o código antigo no `site/app.js` (`desenharAm` e afins) ficaram, mas o site já não os usa.
+- **Resultados (cálculo de 18/12/2026, 4 942 ações, 2,2 milhões de casos no teste):** o modelo treinado é o melhor nos 6 casos (média +3,2% de skill contra a frequência da ação); depois Merton com a deriva das opções (+1,4%) e o GJR-GARCH (+1,2%). A deriva estimada nas ações piorou o Merton e o VG. Acertar mais não dá lucro: na calculadora, as compras com probabilidade ≥ 50% perdem em média 0,3% antes de custos no +5% em 5 sessões.
+- **Workflow `semana5.yml`:** 20 partes (≈ 1 h 45) e a junção. Corre quando o ficheiro do workflow muda no `main` e a pedido; com o input `partes_de` (id de uma execução anterior, artefactos guardados 7 dias) só volta a juntar, em poucos minutos. A última execução completa é a 50382836614.
+- **Outras coisas recentes (secções próprias mais abaixo):** página Demo Money da Alpaca (no menu do avatar; 12/12/2026); no "Há um ano" das oportunidades, os critérios alargados, a barra horizontal e a simulação da banca com 1 unidade por oportunidade (13 a 14/12/2026).
+- **Pendentes:**
+  1. **Pôr os secrets `SUPABASE_DB_URL` e `SUPABASE_SECRET_KEY` no repositório** (ver o pendente 2 abaixo). Sem eles a carga diária falha e os preços estão parados em 01/12/2026; todas as previsões "de hoje" são desse dia.
+  2. A vista "Em 10 sessões (+5%)" continua com a pergunta antiga (tocar +5% a partir do fecho em 10 sessões). O André pode querer passá-la também para os critérios da estatística descritiva.
+  3. Não apagar o branch `claude/gifted-dirac-ywo6kd` sem o OK do André.
+
 ## Continuar noutra sessão (estado a 04/12/2026)
 
 - **Código:** tudo no `main`. O branch `claude/gifted-dirac-ywo6kd` foi juntado a 02/12/2026.
@@ -492,5 +505,19 @@ Pedido do André: em vez de só aplicar os modelos, treinar um modelo e testá-l
 - **Site:** Previsão → "5 sessões (±5%)" (`#previsao-semana`). Workflow `semana5.yml` (20 partes, cerca de 1,5 h). Dados em `site/dados/semana5.json`.
 - **Os outros modelos de previsão com os mesmos critérios (pedido do André, 18/12/2026):** entram também o **Normal** sem saltos (o do Amanhã ±5%, com a volatilidade e a deriva dos 250 retornos, fórmula fechada) e o **GJR-GARCH com t de Student da Análise João** (funções de `scripts/joao.py`: ajuste nos 500 retornos até à origem, volatilidade condicional atualizada em cada sessão, 2 000 trajetórias por bootstrap dos resíduos padronizados; só a ação, sem o índice de mercado; a barreira desce 0,5826 σ, correção de Broadie–Glasserman, porque a simulação vê fechos e o critério o máximo do dia). Contam como modelos na comparação e como variáveis do modelo treinado. A calculadora aceita qualquer modelo.
 - **O "Amanhã ±5%" passou para os mesmos critérios (pedido do André, 19/12/2026):** a vista Previsão → "Amanhã (±5%)" saiu do menu (o endereço antigo abre "5 sessões (±5%)") e o separador da página de cada ação passou a "5 sessões ±5%": para o critério escolhido (+5% em 5, +2,5% em 5 ou +5% em 30 sessões, entrada na abertura da sessão seguinte), a probabilidade de hoje de cada modelo e o score de cada modelo nessa ação nos 2 anos de teste, com o melhor nesta ação e ★ no melhor em todas as ações. A lista "Próximas sessões" escolhe o modelo e mostra o score da ação. Dados por ação em `site/dados/semana5_acoes.json` (milésimas). O workflow aceita `partes_de` (id de uma execução anterior) para só voltar a juntar as partes. O `scripts/amanha_5pct.py` e o `amanha.yml` ficam como estavam, mas o site já não os mostra.
+- **Resultados no universo (execução 50382836614, 18/12/2026; skill no teste contra a frequência da ação, ± erro-padrão por ação ≈ 0,1 p.p.):**
+
+  | Modelo | +5%/5 sobe | desce | +2,5%/5 sobe | desce | +5%/30 sobe | desce | média |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Modelo treinado | +2,4% | +2,2% | +2,2% | +1,8% | +5,6% | +5,3% | +3,2% |
+  | Merton (opções) | +0,2% | −0,3% | −0,4% | 0,0% | +4,0% | +4,7% | +1,4% |
+  | GJR-GARCH (João) | +0,3% | +0,0% | +0,5% | +0,2% | +2,9% | +2,9% | +1,2% |
+  | Média Merton e VG | −0,1% | −0,6% | −1,5% | −0,9% | +3,7% | +4,7% | +0,9% |
+  | Merton (ação) | −0,6% | −0,7% | −0,8% | −1,0% | +1,3% | +1,0% | −0,1% |
+  | VG (opções) | −0,8% | −1,5% | −3,7% | −2,7% | +3,2% | +4,4% | −0,2% |
+  | Normal | −3,8% | −2,5% | −1,7% | −1,0% | +1,7% | +1,5% | −1,0% |
+  | VG (ação) | −1,6% | −2,2% | −4,0% | −4,3% | +0,1% | −0,3% | −2,1% |
+
+  No treino, o modelo treinado tem +4,6% no +5%/5 sobe (contra +2,4% no teste): aprende alguma coisa, sem decorar demasiado. Calculadora (modelo treinado, sem custos): +5%/5 com p ≥ 50%, 63% de acertos e −0,27% por compra (−0,55% com stop a −5%); +5%/30 com p ≥ 50%, +0,11% por compra.
 - **"Quais são os melhores":** quadro no topo da página com o skill no teste de cada modelo nos 3 critérios e 2 sentidos, ordenado pela média, com ★ no melhor de cada coluna.
 - **Prova com 8 ações (AAPL, TSLA, CETX, KO, MSFT, AMD, PLUG, GME):** o modelo treinado bateu a frequência no teste nos 3 critérios (por exemplo +1,6% ± 1,1 no +5% em 5 sessões), e os modelos de Lévy sozinhos não; com 8 ações o erro é grande, o resultado que conta é o de todas as ações.
