@@ -40,8 +40,15 @@ const [base, local, sym, pasta] = process.argv.slice(2);
     const linhas = await p.$$eval('[data-corpo-desc] tr.liga', a => a.map(tr => tr.getAttribute('data-v').split('|')[0]));
     const melhor = {}; linhas.forEach(v => { const w = v.split('-')[0]; if (!(w in melhor)) melhor[w] = v; });
     const barras = await p.$$eval('[data-mapa] button.ps-dtl-b', a => a.map(x => [x.getAttribute('data-w'), x.getAttribute('data-v')]));
-    const dif = barras.filter(([w, v]) => melhor[w] !== v);
+    // 20/12/2026: só há barra nas semanas com um dia que acertou em todos os anos (chip "todos" na tabela); nas outras, o dia é o melhor da tabela
+    const todosT = await p.$$eval('[data-corpo-desc] tr.liga', a => a.filter(tr => tr.querySelector('.ps-chip.ok')).map(tr => tr.getAttribute('data-v').split('|')[0]));
+    const comBarra = await p.$$eval('[data-mapa] button.ps-dtl-b.todos', a => a.map(x => [x.getAttribute('data-w'), x.getAttribute('data-v')]));
+    const semT = new Set(todosT.map(v => v.split('-')[0]));
+    ok(comBarra.length === semT.size && comBarra.every(([w, v]) => todosT.indexOf(v) >= 0), 'barras = semanas com "todos": ' + comBarra.length + ' contra ' + semT.size);
+    const dif = barras.filter(([w, v]) => !semT.has(w) && melhor[w] !== v);
     ok(!dif.length, 'melhor dia diferente da tabela: ' + JSON.stringify(dif.slice(0, 3)));
+    ok(await p.$$eval('[data-mapa] button.ps-dtl-b.zero', a => a.every(x => getComputedStyle(x.querySelector('i')).height === '2px')), 'semanas sem "todos" sem barra');
+    console.log('semanas com barra: ' + comBarra.map(x => x.join('→')).join(', '));
     await p.hover('[data-mapa] button.ps-dtl-b >> nth=20'); await p.waitForTimeout(100);
     console.log('dica: ' + await p.$eval('[data-tl-ler]', x => x.innerText));
     await p.locator('[data-bloco="desc"]').screenshot({ path: pasta + '/desc_' + vp.width + '.png' });

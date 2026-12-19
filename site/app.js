@@ -975,7 +975,7 @@
         '<button type="button" class="ps-tab" role="tab" id="tab-desc" aria-controls="painel-desc" aria-selected="true" data-a="tabAcao" data-v="desc"><b>Estatística descritiva</b><small>+' + Math.round(D.criterios.ganho * 100) + '% em ' + D.criterios.sessoes + ' sessões, semana a semana</small></button>' +
         '<button type="button" class="ps-tab" role="tab" id="tab-emp" aria-controls="painel-emp" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="emp"><b>Análise empírica</b><small>previsão com os modelos de Lévy dos artigos</small></button>' +
         '<button type="button" class="ps-tab" role="tab" id="tab-joao" aria-controls="painel-joao" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="joao"><b>Análise João</b><small>VECM, GARCH e simulação a 5, 21 e 63 sessões</small></button>' +
-        '<button type="button" class="ps-tab" role="tab" id="tab-am" aria-controls="painel-am" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="am"><b>5 sessões ±5%</b><small>todos os modelos com os critérios da estatística descritiva</small></button></div>' +
+        '<button type="button" class="ps-tab" role="tab" id="tab-am" aria-controls="painel-am" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="am"><b>Aplicação previsão</b><small>todos os modelos com os critérios da estatística descritiva</small></button></div>' +
       '<div class="ps-painel" role="tabpanel" id="painel-desc" aria-labelledby="tab-desc" data-painel="desc">' +
         '<section class="ps-card ps-mt" data-bloco="desc"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A calcular a consistência de cada semana…</div></section>' +
         '<section class="ps-card ps-mt" data-bloco="combo" hidden></section>' +
@@ -1049,14 +1049,18 @@
   var melhorDia = function (R, w) { var b = null; for (var d = 1; d <= 5; d++) { var c = R.lista[(w - 1) * 5 + d - 1]; if (c.esp && (!b || ordDesc(c, b) < 0)) b = c; } return b; };
   var mapaDesc = function (R, sel) {
     var Y = isoSemana(hoje()).ano, wh = isoSemana(hoje()).sem, G = Math.round(D.criterios.ganho * 100), sw = sel ? +String(sel).split('-')[0] : 0, meses = [], barras = '', w;
+    var maxT = 0, nT = 0; R.lista.forEach(function (c) { if (c.todos && c.esp > maxT) maxT = c.esp; });
     for (w = 1; w <= 53; w++) {
       var q = dataDe(Y, w, 4) || soma(dataDe(Y, 52, 4), 7), m = q.getUTCMonth(), u = meses[meses.length - 1];
       if (u && u.m === m) u.n++; else meses.push({ m: m, ini: w, n: 1 });
-      var b = melhorDia(R, w), todos = R.lista.slice((w - 1) * 5, w * 5).some(function (c) { return c.todos; }), a = dataDe(Y, w, 1), z = dataDe(Y, w, 5);
+      var b = melhorDia(R, w), bt = null, a = dataDe(Y, w, 1), z = dataDe(Y, w, 5);
+      R.lista.slice((w - 1) * 5, w * 5).forEach(function (c) { if (c.todos && (!bt || c.esp > bt.esp)) bt = c; });   // o dia que acertou sempre, com mais anos
+      var todos = !!bt;
       var quando = a && z ? ' · ' + intervaloTl(a, z) : ' · só existe em alguns anos';
       if (!b) { var t0 = 'Semana ' + w + quando + ' · nenhum ano no histórico'; barras += '<span class="ps-tl-b zero" style="grid-column:' + w + '" role="img" aria-label="' + e(t0) + '" data-tip="' + e(t0) + '"><i></i></span>'; continue; }
-      var tip = 'Semana ' + w + quando + ' · melhor dia: ' + DIAS[b.d] + ', +' + G + '% em ' + b.acertos + ' de ' + b.esp + ' anos (' + pp(b.cons) + ')' + (todos ? ' · em todos os anos' : '');
-      barras += '<button type="button" class="ps-tl-b ps-dtl-b' + (w === sw ? ' on' : '') + (todos ? ' todos' : '') + (w === wh ? ' atual' : '') + (b.cons ? '' : ' zero') + '" style="grid-column:' + w + ';--h:' + Math.round(b.cons * 100) + '%" data-a="combo" data-v="' + b.w + '-' + b.d + '" data-w="' + w + '" aria-pressed="' + (w === sw) + '" aria-label="' + e(tip) + '" data-tip="' + e(tip) + '"><i></i></button>';
+      var tip = 'Semana ' + w + quando + (bt ? ' · ' + DIAS[bt.d] + ': +' + G + '% em todos os ' + bt.esp + ' anos' : ' · nenhum dia acertou em todos os anos (melhor: ' + DIAS[b.d] + ', ' + b.acertos + ' de ' + b.esp + ')');
+      if (bt) b = bt;
+      barras += '<button type="button" class="ps-tl-b ps-dtl-b' + (w === sw ? ' on' : '') + (todos ? ' todos' : ' zero') + (w === wh ? ' atual' : '') + '" style="grid-column:' + w + ';--h:' + (todos ? Math.round(bt.esp / maxT * 100) : 0) + '%" data-a="combo" data-v="' + b.w + '-' + b.d + '" data-w="' + w + '" aria-pressed="' + (w === sw) + '" aria-label="' + e(tip) + '" data-tip="' + e(tip) + '"><i></i></button>';
     }
     var rotulos = meses.map(function (m, k) { return '<div class="ps-tl-m" style="grid-column:' + m.ini + ' / span ' + m.n + '">' + MESES_C[m.m] + (k === 0 ? '<span class="ps-dtl-ano"> ' + Y + '</span>' : '') + '</div>'; }).join('');
     var s = comboDe(sel), dias = '';
@@ -1065,7 +1069,8 @@
         var c = R.lista[(sw - 1) * 5 + d - 1], v = sw + '-' + d;
         return '<button type="button" class="ps-btn ps-btn-s' + (c.todos ? ' todos' : '') + '" data-a="combo" data-v="' + v + '" data-dia="' + v + '" aria-pressed="' + (v === sel) + '"' + (c.esp ? '' : ' disabled') + ' title="' + e(resumoCombo(c)) + '">' + DIAS[d] + ' <small>' + (c.esp ? c.acertos + '/' + c.esp + ' · ' + pp(c.cons) : '—') + '</small></button>';
       }).join('') + '</div>';
-    return '<div class="ps-tl-cab"><div class="ps-leg" aria-hidden="true"><span><i class="r ps-dtl-ok"></i>Algum dia com +' + G + '% em todos os anos (' + D.criterios.min_anos + ' ou mais: Oportunidades)</span><span><i class="r ps-dtl-x"></i>Melhor dia da semana</span><span>altura: fração dos anos (topo = 100%)</span></div></div>' +
+    var semT = 0; for (w = 1; w <= 53; w++) if (R.lista.slice((w - 1) * 5, w * 5).some(function (c) { return c.todos; })) semT++;
+    return '<div class="ps-tl-cab"><div class="ps-leg" aria-hidden="true"><span><i class="r ps-dtl-ok"></i>Semana com um dia de entrada que chegou a +' + G + '% em todos os anos (' + D.criterios.min_anos + ' ou mais: Oportunidades)</span><span>altura: n.º de anos</span><span class="ps-mut">' + (semT ? semT + (semT === 1 ? ' semana' : ' semanas') : 'nenhuma semana nesta ação') + '</span></div></div>' +
       '<div class="ps-tl-ler" aria-live="polite" data-tl-ler>' + (s ? 'Escolhida: <b>' + e(resumoCombo(s)) + '</b>' : 'Passe o rato por uma semana ou clique para ver cada ano.') + '</div>' +
       '<div class="ps-tl-scroll"><div class="ps-tl-g ps-dtl-g" role="group" aria-label="Semanas ISO do ano, com a fração dos anos em que o melhor dia de entrada chegou a +' + G + '%" style="grid-template-columns:repeat(53,minmax(0,1fr))">' + barras + rotulos + '</div></div>' + dias;
   };
@@ -1151,8 +1156,8 @@
         kpi('Em todos os anos', num(todos.length), todos.length ? todos.map(function (c) { return '<a href="#" data-a="combo" data-v="' + c.w + '-' + c.d + '">semana ' + c.w + ' · ' + DIAS[c.d] + '</a>'; }).join(', ') :
           R.hist < D.criterios.min_historico ? 'são precisos ' + D.criterios.min_historico + ' anos de histórico' : 'nenhuma combinação com ' + D.criterios.min_anos + ' anos ou mais') + '</div>' +
       '<div class="ps-tl ps-dtl" data-mapa></div>' +
-      '<p class="ps-mut ps-small">Cada barra é uma semana ISO (de segunda a sexta). A altura é a fração dos anos em que, entrando no melhor dia dessa semana, o máximo (high) desse dia e das ' + (K - 1) + ' sessões seguintes chegou a +' + G + '% sobre o preço de abertura; escolha outro dia por baixo da linha do tempo. ' +
-      'Os anos em que esse dia caiu no histórico mas não houve cotação (bolsa fechada, por exemplo no Natal) contam como falha. As semanas sem barra não têm nenhum ano no histórico (a semana 53 só existe em alguns anos). O ponto marca a semana atual.</p></div>';
+      '<p class="ps-mut ps-small">Uma coluna por semana ISO (de segunda a sexta). Só há barra nas semanas em que entrar num dos dias, na abertura, chegou a +' + G + '% (máximo desse dia e das ' + (K - 1) + ' sessões seguintes) em todos os anos do histórico, com ' + D.criterios.min_anos + ' ou mais, o critério das Oportunidades; a altura é o número de anos. As outras semanas ficam sem barra, mas pode clicar nelas para ver o melhor dia e cada ano; escolha outro dia por baixo da linha do tempo. ' +
+      'Os anos em que esse dia caiu no histórico mas não houve cotação (bolsa fechada, por exemplo no Natal) contam como falha. A semana 53 só existe em alguns anos. O ponto marca a semana atual.</p></div>';
     desenharMapa(); desenharCombo(); desenharTabelaDesc();
   };
   /* sem a série, mostra pelo menos as oportunidades do oportunidades.json */
