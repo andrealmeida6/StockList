@@ -23,9 +23,17 @@ on:
 permissions:
   contents: read
 concurrency: stocklist
+# Onde corre (20/12/2026, pedido do André): nos servidores do GitHub, ou na máquina Windows do André se a variável
+# RUNNER_STOCKLIST do repositório for ["self-hosted","Windows","stocklist"] (docs/runner-windows.md).
+# Shell bash e UTF-8 para os mesmos comandos correrem no Linux do GitHub e no Git Bash do Windows.
+defaults:
+  run:
+    shell: bash
+env:
+  PYTHONUTF8: "1"
 jobs:
   precos:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER_STOCKLIST || '"ubuntu-latest"') }}
     timeout-minutes: 150
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
@@ -34,10 +42,22 @@ jobs:
       MODO: ${{ inputs.modo || 'completo' }}
       N: ${{ inputs.n || '20' }}
     steps:
+      # numa máquina que esteve desligada, a carga agendada pode arrancar no dia seguinte com a bolsa aberta: aí não carrega
+      - name: Bolsa de Nova Iorque fechada?
+        id: hora
+        run: |
+          h=$(date -u +%H); d=$(date -u +%u)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$d" -le 5 ] && [ "$((10#$h))" -ge 13 ] && [ "$((10#$h))" -lt 21 ]; then
+            echo "ok=0" >> "$GITHUB_OUTPUT"; echo "::warning::Bolsa aberta (${h}h UTC): a carga agendada fica para a próxima noite."
+          else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
+        if: steps.hora.outputs.ok == '1'
       - uses: actions/setup-python@v5
+        if: steps.hora.outputs.ok == '1'
         with:
           python-version: "3.12"
       - run: pip install -r scripts/requirements.txt
+        if: steps.hora.outputs.ok == '1'
       - name: Descarregar preços e gravar no Supabase
+        if: steps.hora.outputs.ok == '1'
         run: python scripts/precos.py --modo "$MODO" --n "$N"

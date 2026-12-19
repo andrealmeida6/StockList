@@ -18,8 +18,9 @@ Para a sessão que pegar nisto. Lê **só este ficheiro**. Não leias `docs/plan
 | Apagar o branch `claude/gifted-dirac-ywo6kd` (tem os PDFs dos artigos num repositório público)? | sim / não |
 | Apagar os ficheiros do "Amanhã ±5%" que o site já não usa (passo 6)? | sim / não |
 | Atualizar as versões das actions do GitHub (passo 7, opcional)? | sim / não |
+| Os workflows pesados (score, semana5, joao) também correm na máquina? Demoram ≈ 76 h seguidas com 4 núcleos, em vez de ≈ 2 h cada nos servidores do GitHub (ver `docs/runner-windows.md`) | sim / não |
 
-Se uma resposta estiver em branco, salta esse passo e anota no Registo "sem decisão".
+Se uma resposta estiver em branco ou ainda disser "sim / não", salta esse passo e anota no Registo "sem decisão".
 
 ## Pré-requisitos (1 minuto)
 
@@ -31,6 +32,17 @@ git clone --depth 1 https://github.com/andrealmeida6/StockList.git && cd StockLi
 Antes de cada passo, confirma no **Registo** (fim deste ficheiro) que ainda não foi feito. O André pode acrescentar passos novos a este ficheiro entre sessões: o que conta é o Registo vazio.
 
 `node` e o Playwright só são precisos no passo 5 (se não existirem, o passo diz o que fazer). Python não é preciso: o trabalho pesado corre todo no GitHub Actions.
+
+## Passo 0: esta máquina passa a ser o runner (uma vez; sessão aberta como administrador)
+
+Pedido do André (20/12/2026): os workflows correm nesta máquina Windows. Segue **só** os passos 1 a 8 de `docs/runner-windows.md`, sem ler o resto do repositório.
+- No passo 8, põe só a `RUNNER_STOCKLIST`.
+- Põe a `RUNNER_PESADO` só se a tabela de decisões disser "sim".
+- Anota no Registo os núcleos e a RAM que o `runner-teste.yml` mostrou.
+
+Se a sessão não estiver como administrador, para aqui e diz ao André para abrir o terminal com "Executar como administrador" e voltar a pedir. Os passos seguintes funcionam também sem o runner (correm nos servidores do GitHub), por isso podes fazê-los na mesma.
+
+Com o runner ativo, os workflows dos passos 2 e 3 correm aqui. A máquina tem de ficar ligada e sem adormecer até acabarem; os pesados podem demorar dias se a decisão for "sim".
 
 ## Passo 1: secrets do Supabase (é o André que faz; é o bloqueio de tudo o resto)
 
@@ -132,6 +144,7 @@ Atenção: o push dispara os workflows que correm "quando o ficheiro muda" (`opo
 
 | Passo | Data e hora (UTC) | Resultado |
 | --- | --- | --- |
+| 0 runner (núcleos, RAM, variáveis postas) | | |
 | 1 secrets | | |
 | 2 precos completo | | run … · fim … |
 | 3 oportunidades / score / semana5 / joao / otimo | | |

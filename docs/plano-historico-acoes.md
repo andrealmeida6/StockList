@@ -527,3 +527,14 @@ Pedido do André: em vez de só aplicar os modelos, treinar um modelo e testá-l
   - **Limite:** sem previsões por sessão não é possível filtrar as compras pela probabilidade do modelo nem marcar "avisou e acertou"; isso exigiria gravar as probabilidades de cada sessão no `semana5.yml` (como se fez no Amanhã ±5%).
 - **Separador renomeado e linha do tempo da estatística descritiva só com o "sempre" (20/12/2026, pedidos do André: "em vez de 5 sessões ±5% damos antes de Aplicação previsão"; "na timeline apareça apenas a barra quando há mesmo situações em que ocorreu sempre"):** o separador da ação chama-se "Aplicação previsão". Na Estatística descritiva, a linha do tempo só tem barra nas semanas em que um dia de entrada acertou em todos os anos (com 10 ou mais, o critério das Oportunidades); a altura é o número de anos desse dia (o de mais anos, se houver dois). As outras semanas ficam sem barra mas continuam clicáveis (melhor dia e cada ano). Na AAPL não há nenhuma; na CETX, as semanas 22 (quinta) e 51 (terça). `scripts/testar_descritiva.js` confere as barras com as linhas "todos" da tabela das combinações.
 
+## Runner self-hosted na máquina Windows do André (20/12/2026)
+
+Pedido do André: "essa máquina é que vai correr as actions" (escolheu o runner self-hosted; a máquina é Windows). Guia e números em [docs/runner-windows.md](runner-windows.md).
+- **Como se escolhe onde corre:** os jobs têm `runs-on: ${{ fromJSON(vars.RUNNER_STOCKLIST || '"ubuntu-latest"') }}` nos leves (preços, oportunidades, ótimo) e `vars.RUNNER_PESADO` nos pesados (score, semana5, joao, amanha). Sem as variáveis, tudo continua nos servidores do GitHub; com `["self-hosted","Windows","stocklist"]`, na máquina.
+- **Compatibilidade com o Windows:** `defaults.run.shell: bash` (Git Bash; o `.path` do runner põe o Git Bash à frente do bash do WSL), `PYTHONUTF8=1` (os JSON com acentos), `python` em vez de `python3` no `score.yml`, e `core.autocrlf false`. Os scripts já tinham o `if __name__ == "__main__"` que o multiprocessing do Windows exige, e nenhum usa `fork`, `resource` ou `/tmp`.
+- **Preços:** a carga agendada não corre se arrancar com a bolsa aberta (13h–21h UTC em dias úteis), o que acontece quando a máquina esteve desligada às 22:30 UTC.
+- **Pesados:** ≈ 76 h seguidas com 4 núcleos (as 20 partes deixam de correr em paralelo), por isso o `RUNNER_PESADO` fica por decidir pelo André.
+- **Segurança:** o repositório é público. Os workflows de pull requests de pessoas de fora exigem aprovação, o runner corre como `NETWORK SERVICE` e nenhum workflow corre em `pull_request`.
+- **Teste:** `runner-teste.yml` (só a pedido): Git Bash, Python 3.12, dependências, núcleos, RAM, leitura do Storage e upload de artefactos.
+- **Instalação:** passo 0 de `docs/correr-pendentes.md`, feito pela sessão da outra máquina com "vê se tens alguma coisa nova para correr e corre".
+

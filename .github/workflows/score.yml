@@ -23,9 +23,17 @@ concurrency:
   group: score-previsao
   cancel-in-progress: false
 
+# Onde corre (20/12/2026, pedido do André): nos servidores do GitHub, ou na máquina Windows do André se a variável
+# RUNNER_PESADO do repositório for ["self-hosted","Windows","stocklist"] (docs/runner-windows.md).
+# Shell bash e UTF-8 para os mesmos comandos correrem no Linux do GitHub e no Git Bash do Windows.
+defaults:
+  run:
+    shell: bash
+env:
+  PYTHONUTF8: "1"
 jobs:
   previsao:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER_PESADO || '"ubuntu-latest"') }}
     timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +55,7 @@ jobs:
           retention-days: 7
 
   parte:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER_PESADO || '"ubuntu-latest"') }}
     timeout-minutes: 340
     strategy:
       fail-fast: false
@@ -71,7 +79,7 @@ jobs:
   juntar:
     needs: [previsao, parte]
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER_PESADO || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -90,7 +98,7 @@ jobs:
         with:
           name: previsao
           path: site/dados
-      - run: python3 scripts/score_previsao.py juntar partes site/dados/score_previsao.json
+      - run: python scripts/score_previsao.py juntar partes site/dados/score_previsao.json
       - name: Commit no main
         run: |
           git config user.name "github-actions[bot]"

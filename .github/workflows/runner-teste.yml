@@ -1,0 +1,56 @@
+# Teste da máquina Windows do André como runner self-hosted (20/12/2026; docs/runner-windows.md).
+# Só a pedido. Confirma que o runner apanha trabalho e tem tudo o que os workflows usam: Git Bash (não o bash do WSL),
+# Python 3.12 pelo setup-python, as dependências de scripts/requirements.txt, o gh, os núcleos e a RAM, a leitura do
+# Storage público do Supabase e o upload de artefactos. Não escreve no repositório nem no Supabase.
+name: Teste do runner (máquina do André)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  PYTHONUTF8: "1"
+jobs:
+  teste:
+    runs-on: [self-hosted, Windows, stocklist]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bash
+        run: |
+          echo "bash: $BASH_VERSION ($(command -v bash))"
+          uname -a
+          case "$(uname -s)" in MINGW*|MSYS*) echo "OK: Git Bash";; *) echo "::error::Não é o Git Bash (WSL?). Ver docs/runner-windows.md, passo .path"; exit 1;; esac
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r scripts/requirements.txt
+      - name: Python, núcleos, RAM e Storage
+        run: |
+          python - <<'PY'
+          import os, sys, ctypes, urllib.request, io
+          import numpy, pandas, pyarrow.parquet as pq, scipy, psycopg
+          print("python", sys.version.split()[0], "· numpy", numpy.__version__, "· pandas", pandas.__version__)
+          print("núcleos:", os.cpu_count())
+          class M(ctypes.Structure):
+              _fields_ = [("l", ctypes.c_ulong), ("c", ctypes.c_ulong), ("t", ctypes.c_ulonglong), ("a", ctypes.c_ulonglong),
+                          ("tp", ctypes.c_ulonglong), ("ap", ctypes.c_ulonglong), ("tv", ctypes.c_ulonglong), ("av", ctypes.c_ulonglong), ("e", ctypes.c_ulonglong)]
+          m = M(); m.l = ctypes.sizeof(M); ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+          print("RAM: %.1f GB, livre %.1f GB" % (m.t / 2**30, m.a / 2**30))
+          print("PROCESSOS =", os.environ.get("PROCESSOS", "(não definido: usa todos os núcleos)"))
+          d = urllib.request.urlopen("https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/AAPL.parquet", timeout=60).read()
+          t = pq.read_table(io.BytesIO(d)); print("Storage OK: AAPL", t.num_rows, "linhas, última", str(t.column("data")[-1]))
+          print("acentos: ação, previsão, −5%")
+          PY
+      - name: gh e git
+        run: |
+          gh --version | head -1 || echo "::warning::sem gh (só serve para pedir o build do Pages; o commit funciona sem ele)"
+          git --version; echo "core.autocrlf = $(git config core.autocrlf || echo '(vazio)')"
+      - run: echo "artefacto de teste" > teste.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teste-runner
+          path: teste.txt
+          retention-days: 1
