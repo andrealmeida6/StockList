@@ -1,0 +1,82 @@
+// Separador "5 sessões ±5%" da ação: linha do tempo dos acertos e calculadora com ótimo (19/12/2026)
+// uso: node scripts/testar_semana5_acao.js <base com / no fim> <pasta do repositório local | -> <SIMB> <pasta das imagens>
+// Verifica: taxa de acertos no período de teste = taxa do semana5_acoes.json; "Aplicar tudo" dá na tabela o lucro do ótimo;
+// barras da linha do tempo = operações que chegaram ao alvo; sem scroll horizontal; telemóvel.
+const { chromium } = require('playwright'); const path = require('path');
+const [base, local, sym, pasta] = process.argv.slice(2);
+(async () => {
+  const b = await chromium.launch({ args: ['--disable-gpu', '--js-flags=--max-old-space-size=384', '--disable-dev-shm-usage'] });
+  let falhas = 0; const ok = (c, m) => { if (!c) { falhas++; console.log('FALHA: ' + m); } };
+  const num = t => +String(t).replace(/[^\d,−-]/g, '').replace('−', '-').replace(',', '.');
+  for (const vp of [{ width: 1366, height: 900 }, { width: 390, height: 844 }]) {
+    const ctx = await b.newContext({ viewport: vp, locale: 'pt-PT' });
+    await ctx.addInitScript(() => { try { localStorage.setItem('stocklist.sessao', 'jose.cruz'); } catch (x) {} });
+    if (local !== '-') {
+      const f = (n, t) => route => route.fulfill({ path: path.join(local, n), contentType: t });
+      await ctx.route(u => u.href === base || u.href === base + 'index.html', f('index.html', 'text/html; charset=utf-8'));
+      for (const n of ['app.js', 'levy.js', 'joao.js', 'tabelas.js']) await ctx.route('**/site/' + n + '*', f('site/' + n, 'application/javascript; charset=utf-8'));
+      await ctx.route('**/site/estilo.css*', f('site/estilo.css', 'text/css; charset=utf-8'));
+    }
+    const p = await ctx.newPage(), erros = [];
+    p.on('pageerror', x => erros.push(String(x))); p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) erros.push(m.text()); });
+    await p.goto(base + '#acao-' + sym, { waitUntil: 'networkidle' });
+    await p.click('#tab-am');
+    await p.waitForSelector('[data-bloco="s5-calc"] [data-c5-tab]', { timeout: 120000 });
+    const J = await p.evaluate(() => fetch('site/dados/semana5_acoes.json').then(r => r.json()));
+    const A = J.acoes[sym];
+    for (let c = 0; c < 3; c++) {
+      if (c) { await p.click('[data-a="s5critA"][data-v="' + c + '"]'); await p.waitForTimeout(400); await p.waitForSelector('[data-bloco="s5-calc"] [data-c5-tab]'); }
+      const txt = await p.$eval('[data-bloco="s5-calc"] [data-c5-tab] + p', x => x.innerText.replace(/\s+/g, ' '));
+      const m = txt.match(/em (\S+) de (\S+) sessões/), ac = num(m[1]), n = num(m[2]);
+      const taxa = A.taxa[c * 2] / 1000, dif = Math.abs(ac / n - taxa);
+      console.log('critério ' + J.criterios[c] + ': ' + ac + ' de ' + n + ' (' + (ac / n * 100).toFixed(2) + '%) · ficheiro: n ' + A.n[c] + ', taxa ' + (taxa * 100).toFixed(1) + '%');
+      // o ficheiro salta os blocos de 21 sessões em que o Merton/VG não calibrou (lev = None em semana5_treino.py), por isso n pode ser menor
+      ok(n >= A.n[c], 'sessões do período de teste ≥ n do ficheiro: ' + n + ' contra ' + A.n[c]);
+      if (n === A.n[c]) ok(dif < 0.0011, 'taxa de acertos = ficheiro (dif ' + (dif * 100).toFixed(3) + ' p.p.)'); else console.log('  (ficheiro com menos ' + (n - A.n[c]) + ' sessões: blocos sem calibração; taxa não comparável)');
+      if (!c) console.log('tabela por omissão: ' + (await p.$eval('[data-c5-tab] tr.ps-regra-tot', tr => [...tr.children].map(td => td.innerText.replace(/\s+/g, ' ').trim()).join(' | '))));
+      const barras = await p.$$eval('[data-graf="c5"] rect.c5-hit', a => a.length);
+      ok(barras === ac, 'barras = acertos: ' + barras + ' contra ' + ac);
+    }
+    await p.click('[data-a="s5critA"][data-v="0"]'); await p.waitForTimeout(400); await p.waitForSelector('[data-bloco="s5-calc"] [data-c5-tab]');
+    // ótimo: espera e aplica; a tabela tem de dar o mesmo lucro
+    await p.click('[data-bloco="s5-calc"] .ps-calc-d summary');
+    await p.waitForFunction(() => { const x = document.querySelector('[data-c5-ot]'); return x && !/calcular|procurar/.test(x.innerText); }, null, { timeout: 60000 });
+    const ot = await p.$eval('[data-c5-ot]', x => x.innerText.replace(/\s+/g, ' ')); console.log('ótimo: ' + ot);
+    const temOt = await p.$('[data-a="c5OtTudo"]');
+    if (temOt) {
+      const mo = ot.match(/([+−]\S+) USD em (\S+) operaç/);
+      await p.click('[data-a="c5OtTudo"]'); await p.waitForTimeout(400);
+      const tot = await p.$eval('[data-c5-tab] tr.ps-regra-tot', tr => [...tr.children].map(td => td.innerText.replace(/\s+/g, ' ').trim()));
+      console.log('tabela com o ótimo: ' + tot.join(' | '));
+      ok(Math.abs(num(tot[3].split(' USD')[0]) - num(mo[1])) < 0.006 && num(tot[1]) === num(mo[2]), 'tabela com o ótimo = lucro do ótimo');
+      ok((await p.$eval('[data-c5-ot]', x => x.innerText)).indexOf('aplicado') > 0, 'ótimo aplicado');
+      const barras2 = await p.$$eval('[data-graf="c5"] rect.c5-hit', a => a.length), ac2 = num(await p.$eval('[data-c5-ac]', x => x.innerText));
+      ok(barras2 === ac2, 'barras com o ótimo = acertos: ' + barras2 + ' contra ' + ac2);
+    } else console.log('sem ótimo com lucro neste período');
+    // repor; stop a 2% muda a tabela e aparece a linha do stop
+    await p.click('[data-a="c5Repor"]'); await p.waitForTimeout(300);
+    const l0 = await p.$eval('[data-c5-tab]', x => x.innerText.replace(/\s+/g, ' '));
+    await p.fill('[data-c5="stop"]', '2'); await p.waitForTimeout(400);
+    const l1 = await p.$eval('[data-c5-tab]', x => x.innerText.replace(/\s+/g, ' '));
+    ok(l1 !== l0 && /stop/.test(l1), 'stop a 2% muda a tabela');
+    // valor inválido fica a vermelho e não altera
+    await p.fill('[data-c5="g1"]', '0.3'); await p.waitForTimeout(200);
+    ok(await p.$eval('[data-c5="g1"]', x => x.classList.contains('ps-calc-err')), 'alvo 0,3 inválido');
+    await p.click('[data-a="c5Repor"]'); await p.waitForTimeout(300);
+    // período: tudo tem mais sessões
+    await p.click('[data-a="c5per"][data-v="tudo"]'); await p.waitForTimeout(600); await p.waitForSelector('[data-bloco="s5-calc"] [data-c5-tab]');
+    const nt = num((await p.$eval('[data-bloco="s5-calc"] [data-c5-tab] + p', x => x.innerText)).match(/de (\S+) sessões/)[1]);
+    ok(nt > A.n[0], 'período "Tudo" tem mais sessões: ' + nt);
+    await p.click('[data-a="c5per"][data-v="teste"]'); await p.waitForTimeout(600);
+    // dica da linha do tempo
+    const g = await p.$('[data-graf="c5"] svg'); await g.scrollIntoViewIfNeeded(); const bb = await g.boundingBox();
+    await p.mouse.move(bb.x + bb.width * 0.5, bb.y + bb.height * 0.4); await p.waitForTimeout(150);
+    const tip = await p.$eval('[data-graf="c5"] .ps-tip', x => x.hidden ? '' : x.innerText.replace(/\s+/g, ' ')); console.log('dica: ' + tip);
+    ok(/Compra na abertura/.test(tip), 'dica da linha do tempo');
+    await p.locator('[data-bloco="s5-calc"]').screenshot({ path: pasta + '/s5calc_' + vp.width + '.png' });
+    const larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); ok(larg[0] <= larg[1], 'página mais larga do que o ecrã: ' + larg);
+    ok(!erros.length, 'erros: ' + erros.join(' | '));
+    await ctx.close();
+  }
+  await b.close(); console.log(falhas ? falhas + ' FALHAS' : 'TUDO OK'); process.exit(falhas ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

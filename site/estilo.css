@@ -739,3 +739,9 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-sim tr.on td{background:var(--primary-50);font-weight:700}
 
 .ps-s5-rank td,.ps-s5-rank th{white-space:nowrap}
+
+/* 5 sessões ±5% por ação: linha do tempo dos acertos e calculadora (19/12/2026) */
+.c5-hit{fill:var(--ok)}
+.gr-pt.c5-pt{fill:var(--ok)}
+.ps-leg i.c5-k-hit,.ps-tip .k.c5-k-hit{background:var(--ok)}
+.ps-tip .k.c5-k-no{background:var(--line)}

@@ -988,7 +988,8 @@
         '<section class="ps-card ps-mt" data-bloco="artigos"></section>' +
         (pv && pv.curva ? cartaoLiquidez(pv) : '') + '</div>' +
       '<div class="ps-painel" role="tabpanel" id="painel-am" aria-labelledby="tab-am" data-painel="am" hidden>' +
-        '<section class="ps-card ps-mt" data-bloco="s5-acao"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar…</div></section></div>' +
+        '<section class="ps-card ps-mt" data-bloco="s5-acao"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar…</div></section>' +
+        '<section class="ps-card ps-mt" data-bloco="s5-calc"></section></div>' +
       '<div class="ps-painel" role="tabpanel" id="painel-joao" aria-labelledby="tab-joao" data-painel="joao" hidden>' +
         '<section class="ps-card ps-mt" data-bloco="j-prev"><div class="ps-card-body ps-vazio">A Análise João aparece depois de a série carregar.</div></section>' +
         '<section class="ps-card ps-mt" data-bloco="j-medidas"></section>' +
@@ -1671,8 +1672,191 @@
   var iniciarS5Acao = function () {
     var E = EST, b = bloco('s5-acao');
     if (!E || !b) return;
-    s5aCarregar().then(function () { if (EST !== E) return; var x = bloco('s5-acao'); if (x) x.innerHTML = s5AcaoHtml(E.sym); })
+    s5aCarregar().then(function () { if (EST !== E) return; var x = bloco('s5-acao'); if (x) x.innerHTML = s5AcaoHtml(E.sym); c5Iniciar(); })
       .catch(function (x) { if (EST !== E) return; var y = bloco('s5-acao'); if (y) y.innerHTML = '<div class="ps-card-body ps-vazio">' + (x.message === '404' ? 'O cálculo ainda não foi feito (workflow semana5.yml).' : 'Não foi possível ler os dados (' + e(x.message) + ').') + '</div>'; });
+  };
+  /* --- 5 sessões ±5% por ação: linha do tempo dos acertos e calculadora com ótimo (19/12/2026, pedido do André:
+     "uma timeline mas que fique apenas a barra do dia quando acertou… uma calculadora como temos na estatística
+     descritiva para alargar os critérios para ver quando acerta mais e… ter também o ótimo").
+     Tudo calculado no browser com a série diária (não há previsões por sessão no semana5_acoes.json). Cada sessão t
+     do período é uma origem: compra na abertura de t+1 e segue o percurso (abertura, máximo, mínimo e fecho de cada
+     sessão, em retorno sobre a entrada) com as regras da calculadora das Oportunidades (otPrep/otRet: alvo inicial
+     até à n1.ª sessão, alvo depois, prazo, stop, custos), sem dividendos. Por omissão os campos são o critério
+     escolhido (alvo G em K sessões): os "acertos" da linha do tempo são então exatamente os "sobe" do critério, e a
+     taxa tem de bater com a do ficheiro no período de teste (scripts/testar_semana5_acao.js). */
+  var C5_0 = { v: 1, g1: 5, n1: 5, g2: 5, nmax: 5, stop: 0, custo: 0, otg: 10, otn: 63 }, C5 = {}, C5_OT = { chave: null, res: undefined, tok: 0 }, C5_L = null;
+  var C5_CAMPOS = ['g1', 'n1', 'g2', 'nmax', 'stop'];
+  var c5Crit = function () { var C = S5.criterios[U5.c]; return { g: C.ganho * 100, k: C.sessoes }; };
+  var c5Repor = function () { var c = c5Crit(); C5_0.g1 = C5_0.g2 = c.g; C5_0.n1 = C5_0.nmax = c.k; Object.keys(C5_0).forEach(function (k) { C5[k] = C5_0[k]; }); };
+  var c5Mudado = function () { return C5_CAMPOS.concat(['custo']).some(function (k) { return C5[k] !== C5_0[k]; }); };
+  /* origens [t0, t1]: teste = o período de teste do critério (como o score), n5 = últimas 5 × 252 sessões, tudo */
+  var c5Origens = function (S) {
+    var C = S5.criterios[U5.c], n = S.n;
+    if (U5.per === 'tudo') return [0, n - 2];
+    if (U5.per === 'n5') return [Math.max(0, n - 2 - 1260), n - 2];
+    var a = 0; while (a < n && S.d[a] < C.teste.de) a++;
+    var b = a; while (b + 1 < n && S.d[b + 1] <= C.teste.ate) b++;
+    return [a, Math.min(b, n - 2)];
+  };
+  var c5Lista = function (S, iv, lim) {
+    var out = [], t, k;
+    for (t = iv[0]; t <= iv[1]; t++) {
+      var e0 = t + 1, p0 = S.o[e0], n = Math.min(lim, S.n - e0);
+      if (!(p0 > 0) || n < 1) continue;
+      var o = new Float64Array(n), h = new Float64Array(n), lo = new Float64Array(n), f = new Float64Array(n);
+      for (k = 0; k < n; k++) { var i = e0 + k; o[k] = S.o[i] / p0 - 1; h[k] = S.h[i] / p0 - 1; lo[k] = S.l[i] / p0 - 1; f[k] = S.c[i] / p0 - 1; }
+      out.push({ t: t, pc: [o, h, lo, f], anos: 1 });
+    }
+    return out;
+  };
+  /* a mesma operação de otRet, com o tipo de saída e a sessão: g1, g2, stop, fim (fecho do prazo) ou aberta (sem dados até ao prazo) */
+  var c5Op = function (E, P) {
+    var n = E.n, lim = P.nmax < n ? P.nmax : n, BIG = 1e9, K = E.K;
+    var tA = P.n1 > 0 ? E.hit[P.gi1 * K] : BIG; if (tA >= P.n1) tA = BIG;
+    var tB = P.n1 < n ? E.hit[P.gi2 * K + P.n1] : BIG; if (tB >= n) tB = BIG;
+    var T = tA < tB ? tA : tB, S = P.si > 0 ? E.st[P.si] : BIG; if (S >= n) S = BIG;
+    if (S <= T && S < lim) return { r: Math.min(-P.stop / 100, E.o[S]) + E.cd[S] - E.c, m: 'stop', s: S };
+    if (T < lim) return { r: (tA < BIG ? P.g1 : P.g2) / 100 + E.cd[T] - E.c, m: tA < BIG ? 'g1' : 'g2', s: T };
+    return { r: E.f[lim - 1] + E.cd[lim - 1] - E.c, m: n < P.nmax ? 'aberta' : 'fim', s: lim - 1 };
+  };
+  var c5Lim = function () { return { g: C5.otg, n: C5.otn }; };
+  var c5Q = function () { return otQ(C5.g1, C5.n1, C5.g2, C5.nmax, C5.stop); };
+  /* avalia a calculadora atual: por entrada { t, r, m, s, mx } e totais por saída */
+  var c5Avaliar = function () {
+    var L = otPrep(C5_L, C5.custo, c5Lim()), P = c5Q(), q = {}, tot = { n: 0, r: 0 }, ops = [];
+    L.forEach(function (E, i) {
+      var o = c5Op(E, P), mx = -Infinity, h = C5_L[i].pc[1];
+      for (var k = 0; k <= o.s; k++) if (h[k] > mx) mx = h[k];
+      ops.push({ t: C5_L[i].t, r: o.r, m: o.m, s: o.s, mx: mx });
+      var g = q[o.m] = q[o.m] || { n: 0, r: 0 }; g.n++; g.r += o.r; tot.n++; tot.r += o.r;
+    });
+    return { ops: ops, q: q, tot: tot };
+  };
+  var c5Chave = function () { return (EST ? EST.sym : '') + '|' + U5.c + '|' + U5.per + '|' + C5.custo + '|' + C5.otg + '|' + C5.otn; };
+  var c5OtAgendar = function () {
+    var k = c5Chave(); if (k === C5_OT.chave) return;
+    C5_OT.chave = k; C5_OT.res = undefined; var tok = ++C5_OT.tok;
+    otProcurar(C5_L, C5.custo, 1, 1, C5.otn, function (res) { if (tok !== C5_OT.tok) return; C5_OT.res = res; c5OtMostrar(); }, function () { return tok === C5_OT.tok; }, c5Lim());
+  };
+  var c5OtBom = function () { return C5_OT.res && C5_OT.res.r > 1e-9; };
+  var c5OtHtml = function (k) {
+    if (C5_OT.res === undefined) return '<span class="ps-calc-o1 ps-on">ótimo: a calcular…</span>';
+    if (!c5OtBom()) return '';
+    var v = C5_OT.res.P[k];
+    if (v === C5[k]) return '<span class="ps-calc-o1 ps-on" title="O valor atual é o da combinação com mais lucro">ótimo: o atual</span>';
+    return '<button type="button" class="ps-calc-o1" data-a="c5Ot" data-v="' + k + ':' + v + '" title="Valor deste campo na combinação de todos os campos com mais lucro. Clique para o usar.">ótimo: ' + calcOtTxt(k, v) + '</button>';
+  };
+  var c5OtLinha = function () {
+    if (C5_OT.res === undefined) return '<span class="ps-mut">A procurar a combinação de critérios com mais lucro…</span>';
+    if (!c5OtBom()) return '<span class="ps-mut">Nenhuma combinação dos critérios dá lucro neste período (alvos até ' + pctN(C5.otg) + '% e prazo até ' + C5.otn + ' sessões).</span>';
+    var o = C5_OT.res, P = o.P, tudo = C5_CAMPOS.every(function (k) { return C5[k] === P[k]; });
+    var alvo = P.n1 === 0 || P.g1 === P.g2 ? 'alvo +' + pctN(P.n1 === 0 ? P.g2 : P.g1) + '%' : '+' + pctN(P.g1) + '% até à ' + P.n1 + '.ª sessão, depois +' + pctN(P.g2) + '%';
+    return '<span class="ps-calc-ot-i" aria-hidden="true"></span>Ótimo (todos os campos juntos): <b>' + alvo + ', prazo ' + P.nmax + (P.nmax === 1 ? ' sessão' : ' sessões') + (P.stop ? ', stop −' + pctN(P.stop) + '%' : ', sem stop') + '</b> · <span class="ps-pos">' + usd2(o.r * C5.v, true) + '</span> em ' + num(o.n) + ' operaç' + (o.n === 1 ? 'ão' : 'ões') + ' (' + pOp(o.r, o.n) + ')' +
+      (tudo ? ' <span class="ps-mut">· aplicado</span>' : ' <button type="button" class="ps-btn ps-btn-s ps-calc-ot-b" data-a="c5OtTudo">Aplicar tudo</button>') + '<small> · escolhido depois de ver o resultado: otimista</small>';
+  };
+  var c5OtMostrar = function () {
+    C5_CAMPOS.forEach(function (k) { var c = main.querySelector('[data-c5-o="' + k + '"]'); if (c) c.innerHTML = c5OtHtml(k); });
+    var ot = main.querySelector('[data-c5-ot]'); if (ot) ot.innerHTML = c5OtLinha();
+  };
+  var c5Campo = function (k, rot, un, passo, min, max, nota, dica) {
+    return '<label class="ps-calc-c" title="' + e(dica) + '"><span class="ps-calc-l">' + rot + '</span><span class="ps-calc-i"><input type="number" inputmode="decimal" data-c5="' + k + '" value="' + C5[k] + '" step="' + passo + '" min="' + min + '"' + (max != null ? ' max="' + max + '"' : '') + '><em>' + un + '</em></span><small>' + nota + '</small>' +
+      (C5_CAMPOS.indexOf(k) >= 0 ? '<span class="ps-calc-o" data-c5-o="' + k + '">' + c5OtHtml(k) + '</span>' : '') + '</label>';
+  };
+  var c5Ler = function (k, v) {
+    var x = parseFloat(String(v).replace(',', '.'));
+    if (!isFinite(x)) return false;
+    var meio = function (y) { return Math.abs(y * 2 - Math.round(y * 2)) < 1e-9; };
+    if (k === 'g1' || k === 'g2') { if (x < 0.5 || x > C5.otg || !meio(x)) return false; x = Math.round(x * 2) / 2; }
+    else if (k === 'stop') { if (x < 0 || x > 50 || !meio(x)) return false; x = Math.round(x * 2) / 2; }
+    else if (k === 'n1') { x = Math.round(x); if (x < 0 || x > C5.otn) return false; }
+    else if (k === 'nmax') { x = Math.round(x); if (x < 1 || x > C5.otn) return false; }
+    else if (k === 'otg') { if (x < 0.5 || x > 100 || !meio(x)) return false; x = Math.round(x * 2) / 2; if (C5.g1 > x) C5.g1 = x; if (C5.g2 > x) C5.g2 = x; }
+    else if (k === 'otn') { x = Math.round(x); if (x < 1 || x > 252) return false; if (C5.n1 > x) C5.n1 = x; if (C5.nmax > x) C5.nmax = x; }
+    else if (k === 'custo') { if (x < 0 || x > 10) return false; }
+    else if (k === 'v') { if (x <= 0) return false; }
+    C5[k] = x;
+    return true;
+  };
+  var C5_M = { g1: 'Chegou ao alvo inicial', g2: 'Chegou ao alvo depois', stop: 'Saiu no stop', fim: 'Vendida no fecho do prazo', aberta: 'Ainda aberta (sem dados até ao prazo)' };
+  var c5Tabela = function (A) {
+    var P = C5, v = P.v, ordem = ['g1', 'g2', 'stop', 'fim', 'aberta'], rot = { g1: 'Chegou a +' + pctN(P.g1) + '% até à ' + P.n1 + '.ª sessão', g2: 'Chegou a +' + pctN(P.g2) + '% a partir da ' + (P.n1 + 1) + '.ª sessão', stop: 'Saiu no stop (−' + pctN(P.stop) + '%)', fim: 'Vendida no fecho da ' + P.nmax + '.ª sessão', aberta: 'Ainda aberta: avaliada ao último fecho' };
+    var lin = function (r, g, forte) { var l = g.r * v, cl = l > 0 ? 'ps-pos' : l < 0 ? 'ps-neg' : '', b = forte ? ['<b>', '</b>'] : ['', '']; return '<tr' + (forte ? ' class="ps-regra-tot"' : '') + '><th scope="row">' + r + '</th><td>' + num(g.n) + '</td><td>' + usd2(g.n * v) + '</td><td class="' + cl + '">' + b[0] + usd2(l, true) + b[1] + (g.n ? ' <span class="ps-mut ps-regra-pc">(' + pOp(g.r, g.n) + ')</span>' : '') + '</td></tr>'; };
+    var ac = (A.q.g1 ? A.q.g1.n : 0) + (A.q.g2 ? A.q.g2.n : 0);
+    return '<table class="ps-sim ps-regra" data-c5-tab><caption>Visão macro: ' + usd2(v) + ' em cada sessão do período<span class="ps-regra-crit">Compra na abertura da sessão seguinte; vende a +' + pctN(P.g1) + '% até à ' + P.n1 + '.ª sessão e a +' + pctN(P.g2) + '% depois' + (P.stop > 0 ? '; stop a −' + pctN(P.stop) + '%' : '') + '; vende no fecho da ' + P.nmax + '.ª sessão se não chegar' + (P.custo > 0 ? '; custos ' + pctN(P.custo) + '%' : '; sem custos') + '</span></caption>' +
+      '<thead><tr><th scope="col">Saída</th><th scope="col">Operações</th><th scope="col">Total colocado</th><th scope="col">Lucro</th></tr></thead><tbody>' +
+      ordem.filter(function (m) { return A.q[m]; }).map(function (m) { return lin(rot[m], A.q[m]); }).join('') + (A.tot.n ? lin('Total', A.tot, true) : '<tr><th scope="row">Total</th><td colspan="3" class="ps-mut">sem operações</td></tr>') + '</tbody></table>' +
+      '<p class="ps-small ps-mut">Acertou (chegou ao alvo) em <b data-c5-ac>' + num(ac) + '</b> de ' + num(A.tot.n) + ' sessões (' + (A.tot.n ? pp(ac / A.tot.n) : '—') + '). Cada sessão é uma operação de ' + usd2(v) + ', mesmo que se sobreponham; no alvo vende ao preço do alvo; no stop vende no stop (ou na abertura, se abrir abaixo); com stop e alvo na mesma sessão conta o stop. Sem dividendos.</p>';
+  };
+  /* linha do tempo: uma coluna por sessão do período; só há barra nas sessões em que a operação chegou ao alvo
+     (altura = ganho máximo até à saída). O stop e as vendas no prazo não têm barra. */
+  var c5Timeline = function (S, A) {
+    var ops = A.ops, n = ops.length, W = Math.max(300, larguraGraf('s5-calc')), estreito = W < 560, pe = estreito ? 44 : 54, pd = 12, pt = 10, pb = 26, hp = estreito ? 110 : 150, H = pt + hp + pb;
+    var top = 0; ops.forEach(function (o) { if ((o.m === 'g1' || o.m === 'g2') && o.mx > top) top = o.mx; });
+    top = Math.max(top * 1.08, C5.g1 / 100 * 1.3, 0.01);
+    var X = function (i) { return pe + (n > 1 ? i / (n - 1) : 0.5) * (W - pe - pd); }, Y = function (v) { return pt + (1 - v / top) * hp; }, cw = Math.max(1, (W - pe - pd) / Math.max(1, n));
+    var s = '<svg class="ps-gsvg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" tabindex="0" aria-label="' + e('Sessões de ' + S.d[ops[0].t + 1] + ' a ' + S.d[ops[n - 1].t + 1] + ' em que a compra na abertura chegou ao alvo') + '">';
+    ticksNum(0, top, 4).forEach(function (v) { if (v < 0 || v > top) return; var y = Y(v).toFixed(1); s += '<line class="gr-grelha" x1="' + pe + '" x2="' + (W - pd) + '" y1="' + y + '" y2="' + y + '"/><text x="' + (pe - 8) + '" y="' + (+y + 4) + '" text-anchor="end">' + (v * 100).toFixed(v * 100 % 1 ? 1 : 0).replace('.', ',') + '%</text>'; });
+    var ya = Y(C5.g1 / 100).toFixed(1);
+    s += '<line class="gr-alvo" x1="' + pe + '" x2="' + (W - pd) + '" y1="' + ya + '" y2="' + ya + '"/><text class="gr-rot2" x="' + (W - pd - 4) + '" y="' + (+ya - 4) + '" text-anchor="end">alvo +' + pctN(C5.g1) + '%</text>';
+    s += '<line class="gr-eixo" x1="' + pe + '" x2="' + (W - pd) + '" y1="' + (pt + hp) + '" y2="' + (pt + hp) + '"/>';
+    var nb = 0, ys = [];
+    ops.forEach(function (o, i) {
+      var hit = o.m === 'g1' || o.m === 'g2'; ys.push(hit ? o.mx : null);
+      if (!hit) return; nb++;
+      var y = Y(o.mx); s += '<rect class="c5-hit" x="' + (X(i) - cw / 2).toFixed(2) + '" y="' + y.toFixed(1) + '" width="' + Math.max(1.5, cw - 0.5).toFixed(2) + '" height="' + (pt + hp - y).toFixed(1) + '"/>';
+    });
+    var nx = Math.min(estreito ? 3 : 6, n), us = {};
+    for (var a = 0; a < nx; a++) { var ix = Math.round(a * (n - 1) / Math.max(1, nx - 1)); if (us[ix]) continue; us[ix] = 1; s += '<text x="' + X(ix).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="' + (a === 0 ? 'start' : a === nx - 1 ? 'end' : 'middle') + '">' + e(dataPT(S.d[ops[ix].t + 1], true)) + '</text>'; }
+    s += '<line class="gr-cruz" x1="-10" x2="-10" y1="' + pt + '" y2="' + (pt + hp) + '"/><circle class="gr-pt c5-pt" r="4.5" cx="-10" cy="-10"/>';
+    s += '<rect class="gr-cap" x="' + pe + '" y="' + pt + '" width="' + (W - pe - pd) + '" height="' + hp + '"/></svg>';
+    GRAF.c5 = { o: { series: [{ y: ys }], tooltip: function (i) {
+      var o = ops[i], t = o.t, hit = o.m === 'g1' || o.m === 'g2';
+      return '<div class="ps-tip-d">Compra na abertura de ' + e(dataPT(S.d[t + 1])) + '</div><div class="ps-tip-l"><i class="k r ' + (hit ? 'c5-k-hit' : 'c5-k-no') + '"></i><b>' + C5_M[o.m] + '</b></div>' +
+        '<div class="ps-tip-x">' + (hit ? 'Na ' + (o.s + 1) + '.ª sessão (' + e(dataPT(S.d[t + 1 + o.s], true)) + '); máximo até aí ' + pct(o.mx, 2) : 'Saída na ' + (o.s + 1) + '.ª sessão (' + e(dataPT(S.d[t + 1 + o.s], true)) + '); máximo até aí ' + pct(o.mx, 2)) + '<br>Resultado: ' + pct(o.r, 2) + ' · entrada ' + preco(S.o[t + 1]) + ' USD</div>';
+    } }, X: X, Y: Y, W: W, pe: pe, pd: pd, n: n, linhas: [0], i: null };
+    return '<div class="ps-leg"><span><i class="r c5-k-hit"></i>chegou ao alvo (altura: ganho máximo até à saída)</span><span><i class="gr-alvo"></i>alvo</span><span class="ps-mut">' + num(nb) + ' de ' + num(n) + ' sessões (' + (n ? pp(nb / n) : '—') + ')</span></div>' +
+      '<div class="ps-graf" data-graf="c5">' + s + '<div class="ps-tip" hidden></div></div>';
+  };
+  var c5Resultados = function () {
+    var S = EST.S, A = c5Avaliar();
+    if (!A.tot.n) return '<p class="ps-vazio">Sem sessões neste período.</p>';
+    return c5Timeline(S, A) + c5Tabela(A);
+  };
+  var c5Html = function () {
+    var S = EST.S, c = c5Crit(), iv = c5Origens(S), C = S5.criterios[U5.c];
+    C5_L = c5Lista(S, iv, C5.otn);
+    var per = [['teste', '2 anos de teste'], ['n5', '5 anos'], ['tudo', 'Tudo']].map(function (x) { return '<button type="button" data-a="c5per" data-v="' + x[0] + '" aria-pressed="' + (U5.per === x[0]) + '">' + x[1] + '</button>'; }).join('');
+    var mud = c5Mudado();
+    c5OtAgendar();
+    return '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>Quando acertou: compra em todas as sessões</h2><div class="ps-seg" role="group" aria-label="Período">' + per + '</div></div>' +
+      '<div class="ps-card-body"><p class="ps-small ps-mut">' + num(C5_L.length) + ' sessões, de ' + e(fmt(deStr(S.d[iv[0] + 1]))) + ' a ' + e(fmt(deStr(S.d[Math.min(iv[1] + 1, S.n - 1)]))) + (U5.per === 'teste' ? ' (o período de teste do critério ' + s5crit(C) + ', o mesmo do score)' : '') + '. Em cada sessão compra na abertura da sessão seguinte e segue os critérios da calculadora; por omissão são os do critério escolhido em cima (+' + pctN(c.g) + '% em ' + c.k + ' sessões).</p>' +
+      '<div class="ps-sim-w ps-calcw"><details class="ps-calc-d"' + (mud ? ' open' : '') + '><summary>Calculadora: alargar os critérios' + (mud ? ' <b class="ps-alt">(alterada)</b>' : '') + '</summary><div class="ps-calc-p"><div class="ps-calc-g">' +
+      c5Campo('v', 'Valor por sessão', 'USD', 'any', 0.01, null, 'em cada compra', 'Quanto se coloca em cada compra') +
+      c5Campo('g1', 'Alvo inicial', '%', 0.5, 0.5, C5.otg, 'vende logo que chegue', 'Vende logo que o máximo da sessão chegue a este ganho (de 0,5 em 0,5)') +
+      c5Campo('n1', 'Alvo inicial até à', 'sessão', 1, 0, C5.otn, '0 = só o alvo depois', 'Número de sessões com o alvo inicial') +
+      c5Campo('g2', 'Alvo depois', '%', 0.5, 0.5, C5.otg, 'a partir da sessão seguinte', 'Alvo a partir da sessão seguinte') +
+      c5Campo('nmax', 'Prazo', 'sessões', 1, 1, C5.otn, 'vende no fecho se não chegar', 'Se não chegar ao alvo, vende no fecho desta sessão') +
+      c5Campo('stop', 'Stop', '%', 0.5, 0, 50, '0 = sem stop', 'Vende se o mínimo da sessão cair esta percentagem abaixo da entrada') +
+      c5Campo('custo', 'Custos por operação', '%', 0.05, 0, 10, 'compra + venda', 'Custos de compra e venda somados, em % do valor') +
+      '</div><div class="ps-calc-lim"><span class="ps-calc-lim-t"><b>Limites do ótimo</b><small>onde se procura a combinação a verde</small></span>' +
+      c5Campo('otg', 'Alvos até', '%', 0.5, 0.5, 100, 'alvo inicial e alvo depois', 'O ótimo só procura alvos até este valor, de 0,5 em 0,5') +
+      c5Campo('otn', 'Prazo até', 'sessões', 1, 1, 252, 'o percurso de cada sessão', 'O ótimo só procura prazos de 1 até este número de sessões (63 ≈ 3 meses)') +
+      '</div><p class="ps-calc-ot" data-c5-ot>' + c5OtLinha() + '</p><div class="ps-calc-a"><small class="ps-calc-an">A verde, o valor de cada campo na combinação de todos os campos com mais lucro neste período (clique para o usar). Só aparece se der lucro.</small><button type="button" class="ps-btn ps-btn-s" data-a="c5Repor">Repor o critério</button></div></div></details>' +
+      '<div data-c5-res>' + c5Resultados() + '</div></div></div>';
+  };
+  var c5Redesenhar = function () {
+    if (!EST || !EST.S || !S5 || !C5_L) return;
+    c5OtAgendar(); c5OtMostrar();
+    var r = main.querySelector('[data-c5-res]'); if (r) r.innerHTML = c5Resultados();
+  };
+  var c5Iniciar = function () {
+    var E = EST, b = bloco('s5-calc');
+    if (!E || !b || !S5) return;
+    if (!E.S) { b.innerHTML = '<div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar a série…</div>'; return; }
+    if (E.S.n < 10) { b.innerHTML = '<div class="ps-card-body ps-vazio">Série curta demais.</div>'; return; }
+    if (U5.per == null) U5.per = 'teste';
+    if (C5.g1 == null || E.c5c !== U5.c) { c5Repor(); E.c5c = U5.c; }
+    b.innerHTML = c5Html();
   };
   /* quais são os melhores: skill no teste em todos os critérios, ordenado pela média */
   var s5ranking = function () {
@@ -2044,6 +2228,7 @@
       var gpv = main.querySelector('[data-graf="prev"]'); if (gpv && !gpv.closest('[hidden]')) desenharPrevisao();
       var gjo = main.querySelector('[data-graf="joao"]'); if (gjo && !gjo.closest('[hidden]')) desenharJoao();
       var gam = main.querySelector('[data-am-res]'); if (gam && !gam.closest('[hidden]') && EST.amR) gam.innerHTML = amResumoHtml();
+      var gc5 = main.querySelector('[data-graf="c5"]'); if (gc5 && !gc5.closest('[hidden]')) c5Redesenhar();
     }, 200);
   });
   var descarregar = function (nome, tipo, conteudo) {
@@ -2203,7 +2388,7 @@
     }).catch(function (err) {
       if (ger !== GER) return;
       var b = bloco('serie'); if (b) b.innerHTML = '<div class="ps-card-body ps-vazio">Não foi possível ler a série de preços (' + e(err.message) + ').</div>';
-      ['prev-real', 'indic', 'calculos', 'artigos', 'j-medidas', 'j-erro', 'j-calc', 'am-hoje', 'am-score', 'am-acertos', 'am-calc'].forEach(function (k) { var x = bloco(k); if (x) x.remove(); });
+      ['prev-real', 'indic', 'calculos', 'artigos', 'j-medidas', 'j-erro', 'j-calc', 'am-hoje', 'am-score', 'am-acertos', 'am-calc', 's5-calc'].forEach(function (k) { var x = bloco(k); if (x) x.remove(); });
       var ba = bloco('am-resumo'); if (ba) ba.innerHTML = '<div class="ps-card-body ps-vazio">Sem a série de preços não é possível avaliar os acertos.</div>';
       var bj = bloco('j-prev'); if (bj) bj.innerHTML = '<div class="ps-card-body ps-vazio">Sem a série de preços não é possível fazer a Análise João.</div>';
       descSemSerie(sym, 'Sem a série de preços não é possível calcular a consistência de cada semana.');
@@ -3181,6 +3366,10 @@
     maisS5: function () { U5.n += 200; render(); },
     s5crit: function (v) { U5.c = +v; U5.n = 100; render(); },
     s5critA: function (v) { U5.c = +v; iniciarS5Acao(); },
+    c5per: function (v) { if (['teste', 'n5', 'tudo'].indexOf(v) < 0) return; U5.per = v; c5Iniciar(); },
+    c5Ot: function (q) { var p = String(q || '').split(':'), k = p[0], v = +p[1]; if (C5_CAMPOS.indexOf(k) < 0 || !isFinite(v)) return; C5[k] = v; var i = main.querySelector('[data-c5="' + k + '"]'); if (i) { i.value = v; i.classList.remove('ps-calc-err'); } c5Redesenhar(); },
+    c5OtTudo: function () { if (!c5OtBom()) return; var P = C5_OT.res.P; C5_CAMPOS.forEach(function (k) { C5[k] = P[k]; var i = main.querySelector('[data-c5="' + k + '"]'); if (i) { i.value = P[k]; i.classList.remove('ps-calc-err'); } }); c5Redesenhar(); },
+    c5Repor: function () { c5Repor(); C5_CAMPOS.concat(['v', 'custo', 'otg', 'otn']).forEach(function (k) { var i = main.querySelector('[data-c5="' + k + '"]'); if (i) { i.value = C5[k]; i.classList.remove('ps-calc-err'); } }); c5Redesenhar(); },
     maisAm: function () { U.alim += 200; var c = main.querySelector('[data-corpo-am]'); if (c && AM) c.innerHTML = amLinhas(); },
     maisPrev: function () { U.plim += 200; var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); },
     tabAcao: function (v) { mostrarTab(v, false); },
@@ -3310,6 +3499,14 @@
       var iv = perIntervalo().slice(), x = +ev.target.value;
       if (pf === '0') iv[0] = Math.min(x, iv[1]); else iv[1] = Math.max(x, iv[0]);
       ev.target.value = iv[+pf]; U.per = iv; U.tlp = null; perAtualizar();
+      return;
+    }
+    var c5f = ev.target.getAttribute && ev.target.getAttribute('data-c5');
+    if (c5f) {
+      ev.target.classList.toggle('ps-calc-err', !c5Ler(c5f, ev.target.value));
+      if (c5f === 'otn' && EST && EST.S) { C5_L = c5Lista(EST.S, c5Origens(EST.S), C5.otn); }
+      if (c5f === 'otg' || c5f === 'otn') ['g1', 'g2', 'n1', 'nmax'].forEach(function (k) { var i = main.querySelector('[data-c5="' + k + '"]'); if (i && +i.value !== C5[k]) i.value = C5[k]; });
+      c5Redesenhar();
       return;
     }
     var cf = ev.target.getAttribute && ev.target.getAttribute('data-calc');

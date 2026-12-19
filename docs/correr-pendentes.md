@@ -25,8 +25,10 @@ Se uma resposta estiver em branco, salta esse passo e anota no Registo "sem deci
 
 ```sh
 gh auth status                      # tem de estar autenticado com escrita em andrealmeida6/StockList
-git clone --depth 1 https://github.com/andrealmeida6/StockList.git && cd StockList
+git clone --depth 1 https://github.com/andrealmeida6/StockList.git && cd StockList   # se já existir: cd StockList && git pull
 ```
+
+Antes de cada passo, confirma no **Registo** (fim deste ficheiro) que ainda não foi feito. O André pode acrescentar passos novos a este ficheiro entre sessões: o que conta é o Registo vazio.
 
 `node` e o Playwright só são precisos no passo 5 (se não existirem, o passo diz o que fazer). Python não é preciso: o trabalho pesado corre todo no GitHub Actions.
 
@@ -121,6 +123,10 @@ git add -A && git commit -m "Actions: checkout v7, setup-python v7, artifacts v7
 ```
 
 Atenção: o push dispara os workflows que correm "quando o ficheiro muda" (`oportunidades.yml`, `score.yml`, `semana5.yml`, …). Isso serve de teste, mas é ≈ 4 h de Actions no total; se não quiseres, faz este passo **antes** do passo 3 e salta as execuções manuais equivalentes. Se algum falhar no `download-artifact`/`upload-artifact`, volta a `@v4` só nesses dois e faz push outra vez.
+
+## Não precisa de correr nada
+
+- O bloco "Quando acertou" do separador "5 sessões ±5%" de cada ação (linha do tempo dos acertos e calculadora com ótimo, 19/12/2026) calcula tudo no browser com a série diária. Não há workflow nem dados novos a gerar.
 
 ## Registo (preencher)
 
