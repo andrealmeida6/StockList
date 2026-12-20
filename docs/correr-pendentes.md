@@ -155,5 +155,5 @@ Com `[skip actions]` na mensagem, o push não dispara nada (decisão de 20/12/20
 | 3 verificação das datas | | |
 | 4 branch | | |
 | 5 testar_site.js | 2026-12-20 09:55 | seletor removido (4 linhas); teste não corrido: a máquina não tem node |
-| 6 Amanhã | | |
-| 7 actions | | |
+| 6 Amanhã | 2026-12-20 17:23 | ficheiros apagados e CLAUDE.md atualizado |
+| 7 actions | 2026-12-20 17:23 | checkout v7, setup-python v7, upload-artifact v7, download-artifact v8; push com [skip actions]; teste a seguir, com o otimo.yml |
