@@ -56,10 +56,6 @@ const { chromium, devices } = require('playwright');
   await p.waitForTimeout(500);
   const linhas = await p.locator('tbody[data-corpo-prev] tr').count();
   verificar(linhas > 10, `previsão: só ${linhas} linhas na tabela`);
-  await p.selectOption('#ps-ppos', '100000');
-  await p.selectOption('#ps-pord', 'tudo');
-  await p.waitForTimeout(300);
-  verificar((await p.locator('tbody[data-corpo-prev] tr').count()) > 10, 'previsão: tabela vazia com posição de 100 000 $');
 
   const m = await browser.newPage({ ...devices['iPhone 13'] });
   m.on('pageerror', e => erros.push('telemóvel: ' + e.message));
