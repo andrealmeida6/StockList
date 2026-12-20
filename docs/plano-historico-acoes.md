@@ -538,3 +538,8 @@ Pedido do André: "essa máquina é que vai correr as actions" (escolheu o runne
 - **Teste:** `runner-teste.yml` (só a pedido): Git Bash, Python 3.12, dependências, núcleos, RAM, leitura do Storage e upload de artefactos.
 - **Instalação:** passo 0 de `docs/correr-pendentes.md`, feito pela sessão da outra máquina com "vê se tens alguma coisa nova para correr e corre".
 
+
+## Decisões da fila e oportunidades atuais (20/12/2026)
+
+- **Decisões** (o André deixou-as à minha escolha): apagar o branch `claude/gifted-dirac-ywo6kd` (PDFs num repositório público), apagar os ficheiros do Amanhã ±5% e atualizar as versões das actions ficam "sim"; os pesados (score, semana5, joao) ficam nos servidores do GitHub (≈ 2 h cada em vez de ≈ 76 h seguidas na máquina). Os passos 4, 6 e 7 voltaram a ficar por fazer no Registo de `docs/correr-pendentes.md`; o passo 7 faz commit com `[skip actions]` para não repetir horas de Actions.
+- **Oportunidades atuais:** a sessão da outra máquina reparou que o `site/dados/oportunidades.json` estava preso a 01/12/2026, porque nenhum workflow o gravava. O `oportunidades.yml` passa a correr `semanas_5pct.py` também com `--json site/dados/oportunidades.json` (o `AllSTK.xlsx` está na raiz do repositório) e a incluí-lo no commit.

@@ -1,6 +1,7 @@
 # Oportunidades de há um ano: as que existiam em cada dia do último ano (só com os anos anteriores) e o que aconteceu.
 #   site/dados/oportunidades_passado.json (scripts/semanas_5pct.py --passado) e, desde 17/12/2026, o histórico desde 2020
-#   site/dados/oportunidades_historico.json (--historico), para alargar o período no site. Não altera o oportunidades.json.
+#   site/dados/oportunidades_historico.json (--historico), para alargar o período no site. Desde 20/12/2026 grava também
+#   site/dados/oportunidades.json (--json: oportunidades atuais), que antes nenhum workflow atualizava.
 # Não usa secrets: lê o Storage público do Supabase (anos/*.parquet) e não escreve nele.
 # Corre quando este ficheiro muda no main e a pedido (Actions -> "Oportunidades de há um ano" -> Run workflow).
 name: Oportunidades de há um ano
@@ -39,14 +40,14 @@ jobs:
           cache: pip
           cache-dependency-path: scripts/requirements.txt
       - run: pip install -r scripts/requirements.txt
-      - run: python scripts/semanas_5pct.py - semanas_5pct.csv --passado site/dados/oportunidades_passado.json --historico site/dados/oportunidades_historico.json
+      - run: python scripts/semanas_5pct.py - semanas_5pct.csv --passado site/dados/oportunidades_passado.json --historico site/dados/oportunidades_historico.json --json site/dados/oportunidades.json
       - name: Commit no main
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/dados/oportunidades_passado.json site/dados/oportunidades_historico.json
+          git add site/dados/oportunidades_passado.json site/dados/oportunidades_historico.json site/dados/oportunidades.json
           if git diff --cached --quiet; then echo "Sem alterações"; exit 0; fi
-          git commit -m "Oportunidades de há um ano (workflow oportunidades.yml)"
+          git commit -m "Oportunidades atuais e de há um ano (workflow oportunidades.yml)"
           for k in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break; sleep 5; done
       - name: Build do GitHub Pages
         env:

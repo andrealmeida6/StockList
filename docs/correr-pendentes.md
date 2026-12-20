@@ -15,10 +15,10 @@ Para a sessão que pegar nisto. Lê **só este ficheiro**. Não leias `docs/plan
 
 | Decisão | Resposta |
 | --- | --- |
-| Apagar o branch `claude/gifted-dirac-ywo6kd` (tem os PDFs dos artigos num repositório público)? | sim / não |
-| Apagar os ficheiros do "Amanhã ±5%" que o site já não usa (passo 6)? | sim / não |
-| Atualizar as versões das actions do GitHub (passo 7, opcional)? | sim / não |
-| Os workflows pesados (score, semana5, joao) também correm na máquina? Demoram ≈ 76 h seguidas com 4 núcleos, em vez de ≈ 2 h cada nos servidores do GitHub (ver `docs/runner-windows.md`) | sim / não |
+| Apagar o branch `claude/gifted-dirac-ywo6kd` (tem os PDFs dos artigos num repositório público)? | sim |
+| Apagar os ficheiros do "Amanhã ±5%" que o site já não usa (passo 6)? | sim |
+| Atualizar as versões das actions do GitHub (passo 7, opcional)? | sim |
+| Os workflows pesados (score, semana5, joao) também correm na máquina? Demoram ≈ 76 h seguidas com 4 núcleos, em vez de ≈ 2 h cada nos servidores do GitHub (ver `docs/runner-windows.md`) | não (ficam nos servidores do GitHub, ≈ 2 h cada) |
 
 Se uma resposta estiver em branco ou ainda disser "sim / não", salta esse passo e anota no Registo "sem decisão".
 
@@ -131,10 +131,10 @@ Em todos os `.github/workflows/*.yml`: `actions/checkout@v4` → `@v7`, `actions
 
 ```sh
 sed -i 's|actions/checkout@v4|actions/checkout@v7|; s|actions/setup-python@v5|actions/setup-python@v7|; s|actions/upload-artifact@v4|actions/upload-artifact@v7|; s|actions/download-artifact@v4|actions/download-artifact@v8|' .github/workflows/*.yml
-git add -A && git commit -m "Actions: checkout v7, setup-python v7, artifacts v7/v8 (Node 24)" && git push
+git add -A && git commit -m "Actions: checkout v7, setup-python v7, artifacts v7/v8 (Node 24) [skip actions]" && git push
 ```
 
-Atenção: o push dispara os workflows que correm "quando o ficheiro muda" (`oportunidades.yml`, `score.yml`, `semana5.yml`, …). Isso serve de teste, mas é ≈ 4 h de Actions no total; se não quiseres, faz este passo **antes** do passo 3 e salta as execuções manuais equivalentes. Se algum falhar no `download-artifact`/`upload-artifact`, volta a `@v4` só nesses dois e faz push outra vez.
+Com `[skip actions]` na mensagem, o push não dispara nada (decisão de 20/12/2026: não repetir horas de Actions). Sem isso, o push dispararia os workflows que correm "quando o ficheiro muda" (`oportunidades.yml`, `score.yml`, `semana5.yml`, …). Isso serve de teste, mas é ≈ 4 h de Actions no total; se não quiseres, faz este passo **antes** do passo 3 e salta as execuções manuais equivalentes. Se algum falhar no `download-artifact`/`upload-artifact`, volta a `@v4` só nesses dois e faz push outra vez.
 
 ## Não precisa de correr nada
 
@@ -153,7 +153,7 @@ Atenção: o push dispara os workflows que correm "quando o ficheiro muda" (`opo
 | 3 joao | | |
 | 3 otimo | | |
 | 3 verificação das datas | | |
-| 4 branch | 2026-12-20 09:55 | sem decisão |
+| 4 branch | | |
 | 5 testar_site.js | 2026-12-20 09:55 | seletor removido (4 linhas); teste não corrido: a máquina não tem node |
-| 6 Amanhã | 2026-12-20 09:55 | sem decisão |
-| 7 actions | 2026-12-20 09:55 | sem decisão |
+| 6 Amanhã | | |
+| 7 actions | | |
