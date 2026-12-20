@@ -1,292 +1,292 @@
 {
- "amostras": 25608,
+ "amostras": 25507,
  "acoes": 398,
- "taxa_real": 0.4676273039675102,
+ "taxa_real": 0.46387266240639824,
  "modelos": {
   "media": {
    "nome": "Média de Merton e VG",
-   "brier": 0.2160261251512082,
-   "logloss": 0.6217000686351992,
-   "media": 0.4434630421905581
+   "brier": 0.21767073782426422,
+   "logloss": 0.6253246289266696,
+   "media": 0.43384409339928215
   },
   "rn": {
    "nome": "Lévy-Merton (neutro ao risco)",
-   "brier": 0.2159286174558773,
-   "logloss": 0.6213315940122098,
-   "media": 0.45327658732230175
+   "brier": 0.2172830889544825,
+   "logloss": 0.6243102771480501,
+   "media": 0.4442659465078264
   },
   "vg": {
    "nome": "Lévy-Variance Gamma (neutro ao risco)",
-   "brier": 0.21682823737050713,
-   "logloss": 0.6249187586016264,
-   "media": 0.43364949705881434
+   "brier": 0.2187339302340323,
+   "logloss": 0.6289091460961193,
+   "media": 0.42342224029073794
   },
   "aic": {
    "nome": "Merton ou VG, o melhor ajuste (AIC) por ação",
-   "brier": 0.21633205541019956,
-   "logloss": 0.6222744137107644,
-   "media": 0.44134819376370626
+   "brier": 0.2180071401885804,
+   "logloss": 0.6260234761764829,
+   "media": 0.4329908893105491
   },
   "bs": {
    "nome": "Black-Scholes sem saltos",
-   "brier": 0.22231646566420094,
-   "logloss": 0.6379553793213263,
-   "media": 0.5307559755761942
+   "brier": 0.22199362545888837,
+   "logloss": 0.636396299380102,
+   "media": 0.5169183916812213
   },
   "emp": {
    "nome": "Frequência histórica da ação",
-   "brier": 0.22113171663692735,
-   "logloss": 0.6339205375049032,
-   "media": 0.47257842790310595
+   "brier": 0.22297150135872254,
+   "logloss": 0.6391763529082066,
+   "media": 0.4615608732904986
   },
   "const": {
    "nome": "Taxa média (sem modelo)",
-   "brier": 0.24895200855158803,
-   "logloss": 0.6910497308207035,
-   "media": 0.46762730396751007
+   "brier": 0.24869481547839792,
+   "logloss": 0.6905345354180183,
+   "media": 0.46387266240639846
   }
  },
  "calibracao": [
   {
-   "previsto": 0.1305,
-   "real": 0.1578,
-   "n": 2561
+   "previsto": 0.1292,
+   "real": 0.1635,
+   "n": 2551
   },
   {
-   "previsto": 0.2351,
-   "real": 0.2452,
-   "n": 2561
+   "previsto": 0.2335,
+   "real": 0.2575,
+   "n": 2551
   },
   {
-   "previsto": 0.3068,
-   "real": 0.3214,
-   "n": 2561
+   "previsto": 0.2985,
+   "real": 0.318,
+   "n": 2550
   },
   {
-   "previsto": 0.3703,
-   "real": 0.3816,
-   "n": 2560
+   "previsto": 0.3569,
+   "real": 0.3767,
+   "n": 2551
   },
   {
-   "previsto": 0.4305,
-   "real": 0.4385,
-   "n": 2561
+   "previsto": 0.4129,
+   "real": 0.4488,
+   "n": 2551
   },
   {
-   "previsto": 0.4864,
-   "real": 0.5084,
-   "n": 2561
+   "previsto": 0.4681,
+   "real": 0.4871,
+   "n": 2550
   },
   {
-   "previsto": 0.5402,
-   "real": 0.577,
-   "n": 2560
+   "previsto": 0.524,
+   "real": 0.5574,
+   "n": 2551
   },
   {
-   "previsto": 0.5909,
-   "real": 0.633,
-   "n": 2561
+   "previsto": 0.5791,
+   "real": 0.6071,
+   "n": 2550
   },
   {
-   "previsto": 0.6421,
-   "real": 0.6818,
-   "n": 2561
+   "previsto": 0.6365,
+   "real": 0.688,
+   "n": 2551
   },
   {
-   "previsto": 0.7019,
-   "real": 0.7317,
-   "n": 2561
+   "previsto": 0.6999,
+   "real": 0.7346,
+   "n": 2551
   }
  ],
- "taxa_real_5": 0.33403623867541393,
- "previsto_5": 0.30606690236115386,
+ "taxa_real_5": 0.32767475594934725,
+ "previsto_5": 0.29565164539050853,
  "estrategia": [
   {
-   "previsto": 0.1305,
-   "toque": 0.1578,
-   "ret_medio": 0.0008,
-   "ret_mediano": 0.0025
+   "previsto": 0.1292,
+   "toque": 0.1635,
+   "ret_medio": -0.0003,
+   "ret_mediano": 0.0029
   },
   {
-   "previsto": 0.2351,
-   "toque": 0.2452,
-   "ret_medio": 0.0013,
-   "ret_mediano": 0.0045
-  },
-  {
-   "previsto": 0.3068,
-   "toque": 0.3214,
-   "ret_medio": 0.0007,
-   "ret_mediano": 0.0051
-  },
-  {
-   "previsto": 0.3703,
-   "toque": 0.3816,
-   "ret_medio": 0.0008,
-   "ret_mediano": 0.0098
-  },
-  {
-   "previsto": 0.4305,
-   "toque": 0.4385,
-   "ret_medio": 0.0006,
-   "ret_mediano": 0.0182
-  },
-  {
-   "previsto": 0.4864,
-   "toque": 0.5084,
+   "previsto": 0.2335,
+   "toque": 0.2575,
    "ret_medio": 0.0016,
+   "ret_mediano": 0.0052
+  },
+  {
+   "previsto": 0.2985,
+   "toque": 0.318,
+   "ret_medio": 0.0021,
+   "ret_mediano": 0.0064
+  },
+  {
+   "previsto": 0.3569,
+   "toque": 0.3767,
+   "ret_medio": 0.0018,
+   "ret_mediano": 0.0112
+  },
+  {
+   "previsto": 0.4129,
+   "toque": 0.4488,
+   "ret_medio": 0.0021,
+   "ret_mediano": 0.0212
+  },
+  {
+   "previsto": 0.4681,
+   "toque": 0.4871,
+   "ret_medio": 0.0024,
+   "ret_mediano": 0.0342
+  },
+  {
+   "previsto": 0.524,
+   "toque": 0.5574,
+   "ret_medio": 0.0043,
    "ret_mediano": 0.05
   },
   {
-   "previsto": 0.5402,
-   "toque": 0.577,
-   "ret_medio": 0.0037,
+   "previsto": 0.5791,
+   "toque": 0.6071,
+   "ret_medio": 0.0004,
    "ret_mediano": 0.05
   },
   {
-   "previsto": 0.5909,
-   "toque": 0.633,
-   "ret_medio": 0.0006,
+   "previsto": 0.6365,
+   "toque": 0.688,
+   "ret_medio": -0.0002,
    "ret_mediano": 0.05
   },
   {
-   "previsto": 0.6421,
-   "toque": 0.6818,
-   "ret_medio": -0.001,
-   "ret_mediano": 0.05
-  },
-  {
-   "previsto": 0.7019,
-   "toque": 0.7317,
-   "ret_medio": -0.0052,
+   "previsto": 0.6999,
+   "toque": 0.7346,
+   "ret_medio": -0.0024,
    "ret_mediano": 0.05
   }
  ],
- "ret_medio": 0.00038866664147622204,
- "ret_medio_1": 0.00025034204549688384,
- "vg_melhor": 0.5298734770384255,
+ "ret_medio": 0.0011688421884648915,
+ "ret_medio_1": 0.0011783220268683835,
+ "vg_melhor": 0.5223664092209982,
  "liquidez": {
   "perfil": [
    {
     "decil": 0,
-    "previsto": 0.131364,
-    "volume_mediano": 32315839.61792,
-    "ilíquidas": 0.212944,
+    "previsto": 0.129187,
+    "volume_mediano": 27568591.629028,
+    "ilíquidas": 0.172673,
     "impacto_10k": 2e-06,
-    "spread": 0.003632
+    "spread": 0.003723
    },
    {
     "decil": 1,
-    "previsto": 0.235138,
-    "volume_mediano": 19064464.291525,
-    "ilíquidas": 0.186567,
-    "impacto_10k": 4e-06,
-    "spread": 0.004717
+    "previsto": 0.233467,
+    "volume_mediano": 23099070.774508,
+    "ilíquidas": 0.109363,
+    "impacto_10k": 3e-06,
+    "spread": 0.004672
    },
    {
     "decil": 2,
-    "previsto": 0.306804,
-    "volume_mediano": 15390967.472267,
-    "ilíquidas": 0.209412,
-    "impacto_10k": 6e-06,
-    "spread": 0.005378
+    "previsto": 0.298473,
+    "volume_mediano": 18072663.760567,
+    "ilíquidas": 0.137972,
+    "impacto_10k": 5e-06,
+    "spread": 0.005285
    },
    {
     "decil": 3,
-    "previsto": 0.370292,
-    "volume_mediano": 9801152.655315,
-    "ilíquidas": 0.259843,
-    "impacto_10k": 1e-05,
-    "spread": 0.006116
+    "previsto": 0.356866,
+    "volume_mediano": 12795532.199669,
+    "ilíquidas": 0.163458,
+    "impacto_10k": 8e-06,
+    "spread": 0.005998
    },
    {
     "decil": 4,
-    "previsto": 0.430489,
-    "volume_mediano": 7642242.663431,
-    "ilíquidas": 0.287682,
-    "impacto_10k": 1.5e-05,
-    "spread": 0.006968
+    "previsto": 0.412897,
+    "volume_mediano": 11415470.070267,
+    "ilíquidas": 0.188657,
+    "impacto_10k": 1e-05,
+    "spread": 0.006743
    },
    {
     "decil": 5,
-    "previsto": 0.486402,
-    "volume_mediano": 5086225.991559,
-    "ilíquidas": 0.323089,
-    "impacto_10k": 2.6e-05,
-    "spread": 0.008203
+    "previsto": 0.468104,
+    "volume_mediano": 13070077.75979,
+    "ilíquidas": 0.185112,
+    "impacto_10k": 1e-05,
+    "spread": 0.007557
    },
    {
     "decil": 6,
-    "previsto": 0.540134,
-    "volume_mediano": 3413026.497495,
-    "ilíquidas": 0.38161,
-    "impacto_10k": 4.7e-05,
-    "spread": 0.010021
+    "previsto": 0.524032,
+    "volume_mediano": 5977336.997986,
+    "ilíquidas": 0.299566,
+    "impacto_10k": 2.6e-05,
+    "spread": 0.009335
    },
    {
     "decil": 7,
-    "previsto": 0.590803,
-    "volume_mediano": 1335785.276294,
-    "ilíquidas": 0.47073,
-    "impacto_10k": 0.000131,
-    "spread": 0.012741
+    "previsto": 0.57902,
+    "volume_mediano": 2485659.003887,
+    "ilíquidas": 0.403593,
+    "impacto_10k": 6.6e-05,
+    "spread": 0.012282
    },
    {
     "decil": 8,
-    "previsto": 0.642121,
-    "volume_mediano": 606276.749426,
-    "ilíquidas": 0.560643,
-    "impacto_10k": 0.000378,
-    "spread": 0.01721
+    "previsto": 0.636487,
+    "volume_mediano": 942791.504925,
+    "ilíquidas": 0.506217,
+    "impacto_10k": 0.000225,
+    "spread": 0.016148
    },
    {
     "decil": 9,
-    "previsto": 0.7017,
-    "volume_mediano": 627840.0,
-    "ilíquidas": 0.557746,
-    "impacto_10k": 0.000484,
-    "spread": 0.022301
+    "previsto": 0.699853,
+    "volume_mediano": 698303.016758,
+    "ilíquidas": 0.551245,
+    "impacto_10k": 0.000412,
+    "spread": 0.021893
    }
   ],
   "posicoes": [
    {
     "posicao": 1000,
-    "cobertura": 0.9966694421315571,
-    "p_tudo_prev": 0.44134564229235324,
-    "p_tudo_real": 0.46572781159247323,
-    "brier_tudo": 0.2161439644821074,
-    "fracao_prev": 0.44215825739688575,
-    "fracao_real": 0.4665798068859611,
-    "ret_sem_custos": 0.0006660832064225741,
-    "ret_com_custos": -0.006664437368787129,
-    "ret_com_custos_topo": -0.02042188382439704,
-    "toque_topo": 0.7302871006874242
+    "cobertura": 0.9984534856055198,
+    "p_tudo_prev": 0.4317685527782764,
+    "p_tudo_real": 0.46229000357440725,
+    "brier_tudo": 0.21760906546219483,
+    "fracao_prev": 0.43221103617819706,
+    "fracao_real": 0.4629853705608291,
+    "ret_sem_custos": 0.0014569642758509387,
+    "ret_com_custos": -0.005656103581667289,
+    "ret_com_custos_topo": -0.016506889396469722,
+    "toque_topo": 0.7357406647517439
    },
    {
     "posicao": 10000,
-    "cobertura": 0.9818801792157329,
-    "p_tudo_prev": 0.43673925652849566,
-    "p_tudo_real": 0.46030528186076564,
-    "brier_tudo": 0.21626630382166534,
-    "fracao_prev": 0.44028146869364965,
-    "fracao_real": 0.46442179998654204,
-    "ret_sem_custos": 0.0007735187319385983,
-    "ret_com_custos": -0.006536925900934568,
-    "ret_com_custos_topo": -0.020863003396954252,
-    "toque_topo": 0.7291925465838509
+    "cobertura": 0.9918312316599255,
+    "p_tudo_prev": 0.4289945311452967,
+    "p_tudo_real": 0.4594594594594595,
+    "brier_tudo": 0.21761961702390512,
+    "fracao_prev": 0.43163491378824775,
+    "fracao_real": 0.46240314684018885,
+    "ret_sem_custos": 0.00156388745538843,
+    "ret_com_custos": -0.00550556502707889,
+    "ret_com_custos_topo": -0.015976971351561592,
+    "toque_topo": 0.7362090418913314
    },
    {
     "posicao": 100000,
-    "cobertura": 0.9144363823797629,
-    "p_tudo_prev": 0.42297891831568424,
-    "p_tudo_real": 0.4442180115336253,
-    "brier_tudo": 0.2164919655061362,
-    "fracao_prev": 0.43315645723720675,
-    "fracao_real": 0.455377874859069,
-    "ret_sem_custos": 0.00050463545983637,
-    "ret_com_custos": -0.006533968886946143,
-    "ret_com_custos_topo": -0.02202535058150726,
-    "toque_topo": 0.7203676826318336
+    "cobertura": 0.9400824807677056,
+    "p_tudo_prev": 0.41859945845314644,
+    "p_tudo_real": 0.44877040536550383,
+    "brier_tudo": 0.21834681933302286,
+    "fracao_prev": 0.42645722986913326,
+    "fracao_real": 0.45715696815098883,
+    "ret_sem_custos": 0.0015846011483087712,
+    "ret_com_custos": -0.005349044427486959,
+    "ret_com_custos_topo": -0.01640646234495674,
+    "toque_topo": 0.7311977715877437
    }
   ]
  }
