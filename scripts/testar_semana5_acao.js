@@ -1,4 +1,5 @@
-// Separador "5 sessões ±5%" da ação: linha do tempo dos acertos e calculadora com ótimo (19/12/2026)
+// Separador "Aplicação previsão" da ação (antes "5 sessões ±5%"): linha do tempo dos acertos e calculadora com ótimo (19/12/2026;
+// desde 20/12/2026 a calculadora fica no topo, sempre aberta, com o ótimo por baixo de cada campo)
 // uso: node scripts/testar_semana5_acao.js <base com / no fim> <pasta do repositório local | -> <SIMB> <pasta das imagens>
 // Verifica: taxa de acertos no período de teste = taxa do semana5_acoes.json; "Aplicar tudo" dá na tabela o lucro do ótimo;
 // barras da linha do tempo = operações que chegaram ao alvo; sem scroll horizontal; telemóvel.
@@ -39,9 +40,17 @@ const [base, local, sym, pasta] = process.argv.slice(2);
     }
     await p.click('[data-a="s5critA"][data-v="0"]'); await p.waitForTimeout(400); await p.waitForSelector('[data-bloco="s5-calc"] [data-c5-tab]');
     // ótimo: espera e aplica; a tabela tem de dar o mesmo lucro
-    await p.click('[data-bloco="s5-calc"] .ps-calc-d summary');
+    // a calculadora está no topo do separador (antes da tabela dos modelos), aberta, com um ótimo por baixo de cada campo
+    ok(await p.$eval('[data-bloco="s5-acao"] [data-c5-calc]', x => !!x.querySelector('[data-c5="g1"]') && !!(x.compareDocumentPosition(document.querySelector('[data-bloco="s5-acao"] table.ps-s5m')) & 4)), 'calculadora no topo, antes da tabela dos modelos');
+    ok(await p.$eval('[data-c5="g1"]', x => x.offsetParent !== null), 'calculadora aberta');
+    ok(await p.$$eval('[data-c5-calc] [data-c5-o]', a => a.length) === 5, 'ótimo por baixo de 5 campos');
+    ok(!/hoje/.test(await p.$eval('table.ps-s5m thead', x => x.innerText)), 'cabeçalho sem "hoje"');
     await p.waitForFunction(() => { const x = document.querySelector('[data-c5-ot]'); return x && !/calcular|procurar/.test(x.innerText); }, null, { timeout: 60000 });
     const ot = await p.$eval('[data-c5-ot]', x => x.innerText.replace(/\s+/g, ' ')); console.log('ótimo: ' + ot);
+    const sob = await p.$$eval('[data-c5-calc] [data-c5-o]', a => a.map(x => x.innerText.trim()));
+    console.log('ótimo por campo: ' + sob.join(' | '));
+    ok(sob.every(t => t === '' || /^ótimo/.test(t)), 'texto do ótimo por baixo dos campos');
+    await p.locator('[data-bloco="s5-acao"]').screenshot({ path: pasta + '/s5acao_' + vp.width + '.png' });
     const temOt = await p.$('[data-a="c5OtTudo"]');
     if (temOt) {
       const mo = ot.match(/([+−]\S+) USD em (\S+) operaç/);

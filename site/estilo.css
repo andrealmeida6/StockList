@@ -745,3 +745,18 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .gr-pt.c5-pt{fill:var(--ok)}
 .ps-leg i.c5-k-hit,.ps-tip .k.c5-k-hit{background:var(--ok)}
 .ps-tip .k.c5-k-no{background:var(--line)}
+/* Aplicação previsão (20/12/2026): calculadora no topo do cartão e cabeçalho da tabela de modelos em grupos */
+.ps-c5-calc{margin:14px 0 4px}
+.ps-c5-calc-h{display:flex;flex-direction:column;gap:3px;margin-bottom:12px}
+.ps-c5-calc-h b{font-size:14px;color:var(--primary)}
+.ps-c5-calc-h small{font-size:12px;color:var(--muted);line-height:1.45}
+.ps-c5-calc .ps-calc-d{margin:10px 0 0}
+.ps-c5-calc .ps-calc-d summary{font-size:12.5px}
+.ps-s5m thead th.ps-s5m-g{text-align:center;border-bottom:1px solid var(--line-soft);white-space:normal}
+.ps-s5m thead tr+tr th{font-weight:500}
+@media (max-width:640px){
+  .ps-s5m th,.ps-s5m td{padding:7px 6px;white-space:normal}
+  .ps-s5m{font-size:12.5px}
+}
+.ps-s5m td:first-child{text-align:left;white-space:normal}
+.ps-s5m thead tr+tr th{text-align:right}

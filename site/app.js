@@ -1664,13 +1664,14 @@
     var lin = M.map(function (m, i) {
       var p = A.p ? [A.p[ci][i], A.p[ci + 1][i]] : [null, null];
       return '<tr' + (i === bA ? ' class="on"' : '') + '><td data-l="Modelo">' + S5_NOME[m] + (m === 'freq' ? ' <small class="ps-mut">(referência)</small>' : '') + (i === bA ? ' <span class="ps-chip ok">melhor nesta ação</span>' : '') + '</td>' +
-        '<td data-l="+' + g + '%" class="dir ps-pos">' + s5mil(p[0]) + '</td><td data-l="−' + g + '%" class="dir ps-neg">' + s5mil(p[1]) + '</td>' +
+        '<td data-l="Prob. +' + g + '%" class="dir ps-pos">' + s5mil(p[0]) + '</td><td data-l="Prob. −' + g + '%" class="dir ps-neg">' + s5mil(p[1]) + '</td>' +
         '<td data-l="Score +' + g + '%" class="dir' + cls(sk && sk[0][i]) + '">' + (sk ? s5skMil(sk[0][i]) : '—') + (i === ts ? ' <span title="melhor em todas as ações">★</span>' : '') + '</td>' +
         '<td data-l="Score −' + g + '%" class="dir' + cls(sk && sk[1][i]) + '">' + (sk ? s5skMil(sk[1][i]) : '—') + (i === td ? ' <span title="melhor em todas as ações">★</span>' : '') + '</td></tr>';
     }).join('');
     var nt = A.n ? A.n[U5.c] : 0;
-    return cab + '<div class="ps-card-body">' + seletor + '</div>' +
-      '<div class="ps-tw"><table class="ps-sim"><thead><tr><th>Modelo</th><th class="dir">+' + g + '% hoje</th><th class="dir">−' + g + '% hoje</th><th class="dir">Score +' + g + '%</th><th class="dir">Score −' + g + '%</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+    return cab + '<div class="ps-card-body">' + seletor + '<div data-c5-calc></div></div>' +
+      '<div class="ps-tw"><table class="ps-sim ps-s5m"><thead><tr><th rowspan="2">Modelo</th><th colspan="2" class="ps-s5m-g" title="Probabilidade calculada com os dados até ' + e(fmt(deStr(S5A.dados_ate))) + ' para as próximas ' + C.sessoes + ' sessões">Probabilidade nas próximas ' + C.sessoes + ' sessões</th><th colspan="2" class="ps-s5m-g" title="Quanto o modelo acertou mais (ou menos) do que a frequência histórica desta ação nos 2 anos de teste">Score nos 2 anos de teste</th></tr>' +
+      '<tr><th class="dir">chegar a +' + g + '%</th><th class="dir">chegar a −' + g + '%</th><th class="dir">+' + g + '%</th><th class="dir">−' + g + '%</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
       '<p class="ps-mut ps-small ps-am-nota">Probabilidade de o máximo chegar a +' + g + '% (ou o mínimo a −' + g + '%) do preço de abertura da sessão seguinte, numa das ' + C.sessoes + ' sessões, como na estatística descritiva. ' +
       'Score: quanto o modelo acertou mais (ou menos) do que a frequência desta ação nos 2 anos de teste' + (nt ? ' (' + num(nt) + ' casos; aconteceu +' + g + '% em ' + s5mil(A.taxa[ci]) + ' e −' + g + '% em ' + s5mil(A.taxa[ci + 1]) + ')' : '') + '. ★ melhor em todas as ações; ver <a href="#previsao-semana">Previsão → 5 sessões (±5%)</a>.</p>';
   };
@@ -1833,9 +1834,7 @@
     var per = [['teste', '2 anos de teste'], ['n5', '5 anos'], ['tudo', 'Tudo']].map(function (x) { return '<button type="button" data-a="c5per" data-v="' + x[0] + '" aria-pressed="' + (U5.per === x[0]) + '">' + x[1] + '</button>'; }).join('');
     var mud = c5Mudado();
     c5OtAgendar();
-    return '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>Quando acertou: compra em todas as sessões</h2><div class="ps-seg" role="group" aria-label="Período">' + per + '</div></div>' +
-      '<div class="ps-card-body"><p class="ps-small ps-mut">' + num(C5_L.length) + ' sessões, de ' + e(fmt(deStr(S.d[iv[0] + 1]))) + ' a ' + e(fmt(deStr(S.d[Math.min(iv[1] + 1, S.n - 1)]))) + (U5.per === 'teste' ? ' (o período de teste do critério ' + s5crit(C) + ', o mesmo do score)' : '') + '. Em cada sessão compra na abertura da sessão seguinte e segue os critérios da calculadora; por omissão são os do critério escolhido em cima (+' + pctN(c.g) + '% em ' + c.k + ' sessões).</p>' +
-      '<div class="ps-sim-w ps-calcw"><details class="ps-calc-d"' + (mud ? ' open' : '') + '><summary>Calculadora: alargar os critérios' + (mud ? ' <b class="ps-alt">(alterada)</b>' : '') + '</summary><div class="ps-calc-p"><div class="ps-calc-g">' +
+    var calc = '<div class="ps-calc-p ps-c5-calc"><div class="ps-c5-calc-h"><b>Calculadora: compra em todas as sessões' + (mud ? ' <span class="ps-alt">(alterada)</span>' : '') + '</b><small>Por baixo de cada campo, a verde, o valor ótimo (a combinação de todos os campos com mais lucro no período escolhido em baixo); clique para o usar. Os resultados aparecem em «Quando acertou».</small></div><div class="ps-calc-g">' +
       c5Campo('v', 'Valor por sessão', 'USD', 'any', 0.01, null, 'em cada compra', 'Quanto se coloca em cada compra') +
       c5Campo('g1', 'Alvo inicial', '%', 0.5, 0.5, C5.otg, 'vende logo que chegue', 'Vende logo que o máximo da sessão chegue a este ganho (de 0,5 em 0,5)') +
       c5Campo('n1', 'Alvo inicial até à', 'sessão', 1, 0, C5.otn, '0 = só o alvo depois', 'Número de sessões com o alvo inicial') +
@@ -1843,11 +1842,14 @@
       c5Campo('nmax', 'Prazo', 'sessões', 1, 1, C5.otn, 'vende no fecho se não chegar', 'Se não chegar ao alvo, vende no fecho desta sessão') +
       c5Campo('stop', 'Stop', '%', 0.5, 0, 50, '0 = sem stop', 'Vende se o mínimo da sessão cair esta percentagem abaixo da entrada') +
       c5Campo('custo', 'Custos por operação', '%', 0.05, 0, 10, 'compra + venda', 'Custos de compra e venda somados, em % do valor') +
-      '</div><div class="ps-calc-lim"><span class="ps-calc-lim-t"><b>Limites do ótimo</b><small>onde se procura a combinação a verde</small></span>' +
+      '</div><p class="ps-calc-ot" data-c5-ot>' + c5OtLinha() + '</p><details class="ps-calc-d"><summary>Limites do ótimo</summary><div class="ps-calc-lim"><span class="ps-calc-lim-t"><b>Limites do ótimo</b><small>onde se procura a combinação a verde</small></span>' +
       c5Campo('otg', 'Alvos até', '%', 0.5, 0.5, 100, 'alvo inicial e alvo depois', 'O ótimo só procura alvos até este valor, de 0,5 em 0,5') +
       c5Campo('otn', 'Prazo até', 'sessões', 1, 1, 252, 'o percurso de cada sessão', 'O ótimo só procura prazos de 1 até este número de sessões (63 ≈ 3 meses)') +
-      '</div><p class="ps-calc-ot" data-c5-ot>' + c5OtLinha() + '</p><div class="ps-calc-a"><small class="ps-calc-an">A verde, o valor de cada campo na combinação de todos os campos com mais lucro neste período (clique para o usar). Só aparece se der lucro.</small><button type="button" class="ps-btn ps-btn-s" data-a="c5Repor">Repor o critério</button></div></div></details>' +
-      '<div data-c5-res>' + c5Resultados() + '</div></div></div>';
+      '</div></details><div class="ps-calc-a"><button type="button" class="ps-btn ps-btn-s" data-a="c5Repor">Repor o critério</button></div></div>';
+    var card = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>Quando acertou: compra em todas as sessões</h2><div class="ps-seg" role="group" aria-label="Período">' + per + '</div></div>' +
+      '<div class="ps-card-body"><p class="ps-small ps-mut">' + num(C5_L.length) + ' sessões, de ' + e(fmt(deStr(S.d[iv[0] + 1]))) + ' a ' + e(fmt(deStr(S.d[Math.min(iv[1] + 1, S.n - 1)]))) + (U5.per === 'teste' ? ' (o período de teste do critério ' + s5crit(C) + ', o mesmo do score)' : '') + '. Em cada sessão compra na abertura da sessão seguinte e segue os critérios da calculadora em cima; por omissão são os do critério escolhido (+' + pctN(c.g) + '% em ' + c.k + ' sessões).</p>' +
+      '<div class="ps-sim-w"><div data-c5-res>' + c5Resultados() + '</div></div></div>';
+    return { calc: calc, card: card };
   };
   var c5Redesenhar = function () {
     if (!EST || !EST.S || !S5 || !C5_L) return;
@@ -1861,7 +1863,9 @@
     if (E.S.n < 10) { b.innerHTML = '<div class="ps-card-body ps-vazio">Série curta demais.</div>'; return; }
     if (U5.per == null) U5.per = 'teste';
     if (C5.g1 == null || E.c5c !== U5.c) { c5Repor(); E.c5c = U5.c; }
-    b.innerHTML = c5Html();
+    var h = c5Html(), k = main.querySelector('[data-c5-calc]');
+    if (k) k.innerHTML = h.calc;
+    b.innerHTML = h.card;
   };
   /* quais são os melhores: skill no teste em todos os critérios, ordenado pela média */
   var s5ranking = function () {

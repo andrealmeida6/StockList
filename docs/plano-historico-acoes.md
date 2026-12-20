@@ -543,3 +543,11 @@ Pedido do André: "essa máquina é que vai correr as actions" (escolheu o runne
 
 - **Decisões** (o André deixou-as à minha escolha): apagar o branch `claude/gifted-dirac-ywo6kd` (PDFs num repositório público), apagar os ficheiros do Amanhã ±5% e atualizar as versões das actions ficam "sim"; os pesados (score, semana5, joao) ficam nos servidores do GitHub (≈ 2 h cada em vez de ≈ 76 h seguidas na máquina). Os passos 4, 6 e 7 voltaram a ficar por fazer no Registo de `docs/correr-pendentes.md`; o passo 7 faz commit com `[skip actions]` para não repetir horas de Actions.
 - **Oportunidades atuais:** a sessão da outra máquina reparou que o `site/dados/oportunidades.json` estava preso a 01/12/2026, porque nenhum workflow o gravava. O `oportunidades.yml` passa a correr `semanas_5pct.py` também com `--json site/dados/oportunidades.json` (o `AllSTK.xlsx` está na raiz do repositório) e a incluí-lo no commit.
+
+## Aplicação previsão: calculadora no topo e colunas sem "hoje" (20/12/2026)
+
+Pedido do André: as colunas "+5% hoje / −5% hoje" do cartão "Próximas 5 sessões: +5% ou −5%?" não faziam sentido; a calculadora deve estar em cima, com o ótimo por baixo de cada campo.
+
+- **Colunas:** cabeçalho em dois grupos, "Probabilidade nas próximas N sessões" (chegar a +G% / chegar a −G%) e "Score nos 2 anos de teste" (+G% / −G%). Os valores não mudam: são as probabilidades calculadas com os dados até à última sessão para as N sessões seguintes, e o score de cada modelo contra a frequência da ação.
+- **Calculadora:** passa para o topo do cartão, logo a seguir à escolha do critério, sempre aberta (deixou de estar num bloco fechado no cartão "Quando acertou"). Por baixo de cada campo aparece a verde o valor ótimo (clique para o usar) e a linha do ótimo com "Aplicar tudo"; os limites do ótimo ficam num bloco fechado. A linha do tempo, a tabela de resultados e a escolha do período continuam no cartão "Quando acertou".
+- **Teste:** `scripts/testar_semana5_acao.js` verifica também que a calculadora está antes da tabela dos modelos, aberta, com o ótimo por baixo de 5 campos, e que o cabeçalho já não diz "hoje". TSLA e AAPL: TUDO OK (computador e telemóvel, sem scroll horizontal).
