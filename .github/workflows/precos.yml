@@ -50,9 +50,9 @@ jobs:
           if [ "${{ github.event_name }}" = "schedule" ] && [ "$d" -le 5 ] && [ "$((10#$h))" -ge 13 ] && [ "$((10#$h))" -lt 21 ]; then
             echo "ok=0" >> "$GITHUB_OUTPUT"; echo "::warning::Bolsa aberta (${h}h UTC): a carga agendada fica para a próxima noite."
           else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.hora.outputs.ok == '1'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.hora.outputs.ok == '1'
         with:
           python-version: "3.12"

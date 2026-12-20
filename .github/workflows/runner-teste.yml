@@ -17,13 +17,13 @@ jobs:
     runs-on: [self-hosted, Windows, stocklist]
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Bash
         run: |
           echo "bash: $BASH_VERSION ($(command -v bash))"
           uname -a
           case "$(uname -s)" in MINGW*|MSYS*) echo "OK: Git Bash";; *) echo "::error::Não é o Git Bash (WSL?). Ver docs/runner-windows.md, passo .path"; exit 1;; esac
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install -r scripts/requirements.txt
@@ -49,7 +49,7 @@ jobs:
           gh --version | head -1 || echo "::warning::sem gh (só serve para pedir o build do Pages; o commit funciona sem ele)"
           git --version; echo "core.autocrlf = $(git config core.autocrlf || echo '(vazio)')"
       - run: echo "artefacto de teste" > teste.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: teste-runner
           path: teste.txt

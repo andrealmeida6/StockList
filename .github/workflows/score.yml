@@ -36,8 +36,8 @@ jobs:
     runs-on: ${{ fromJSON(vars.RUNNER_PESADO || '"ubuntu-latest"') }}
     timeout-minutes: 330
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -46,7 +46,7 @@ jobs:
       - run: python scripts/baixar_anos.py anos
       - run: python scripts/previsao_5pct.py backtest anos site/dados/backtest_previsao.json
       - run: python scripts/previsao_5pct.py previsao anos site/dados/previsao.json site/dados/backtest_previsao.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: previsao
           path: |
@@ -62,15 +62,15 @@ jobs:
       matrix:
         i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: scripts/requirements.txt
       - run: pip install -r scripts/requirements.txt
       - run: python scripts/score_previsao.py parte ${{ matrix.i }} 20 parte_${{ matrix.i }}.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: parte-${{ matrix.i }}
           path: parte_${{ matrix.i }}.json
@@ -81,19 +81,19 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ${{ fromJSON(vars.RUNNER_PESADO || '"ubuntu-latest"') }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: scripts/requirements.txt
       - run: pip install -r scripts/requirements.txt
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: parte-*
           path: partes
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: previsao

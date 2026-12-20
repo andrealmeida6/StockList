@@ -37,8 +37,8 @@ jobs:
     runs-on: ${{ fromJSON(vars.RUNNER_STOCKLIST || '"ubuntu-latest"') }}
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -48,13 +48,13 @@ jobs:
         env:
           MIN_ANOS: ${{ inputs.min_anos }}
           MIN_HISTORICO: ${{ inputs.min_historico }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: estudo-5anos
           path: estudo_5anos.npz
           retention-days: 90
       - run: python scripts/otimo_regra.py estudo_5anos.npz --json otimo_regra.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: otimo-regra
           path: otimo_regra.json
