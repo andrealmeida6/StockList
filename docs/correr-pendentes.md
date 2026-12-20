@@ -145,9 +145,13 @@ Atenção: o push dispara os workflows que correm "quando o ficheiro muda" (`opo
 | Passo | Data e hora (UTC) | Resultado |
 | --- | --- | --- |
 | 0 runner (núcleos, RAM, variáveis postas) | | |
-| 1 secrets | | |
-| 2 precos completo | | run … · fim … |
-| 3 oportunidades / score / semana5 / joao / otimo | | |
+| 1 secrets | 2026-12-20 12:13 | os dois postos |
+| 2 precos completo | 2026-12-20 12:47 | run 50623625803 · sucesso · 5 569 de 5 570 ações OK, último preço 2026-12-18 |
+| 3 oportunidades | 2026-12-20 12:50 | run 50627067305 · sucesso · dados até 2026-12-18 (o workflow não atualiza o `oportunidades.json`, que continua em 2026-12-01) |
+| 3 score | 2026-12-20 15:17 | run 50627425465 · sucesso · dados até 2026-12-18 |
+| 3 semana5 | | |
+| 3 joao | | |
+| 3 otimo | | |
 | 3 verificação das datas | | |
 | 4 branch | 2026-12-20 09:55 | sem decisão |
 | 5 testar_site.js | 2026-12-20 09:55 | seletor removido (4 linhas); teste não corrido: a máquina não tem node |
