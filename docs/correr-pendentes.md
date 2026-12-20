@@ -149,7 +149,7 @@ Atenção: o push dispara os workflows que correm "quando o ficheiro muda" (`opo
 | 2 precos completo | | run … · fim … |
 | 3 oportunidades / score / semana5 / joao / otimo | | |
 | 3 verificação das datas | | |
-| 4 branch | | |
-| 5 testar_site.js | | |
-| 6 Amanhã | | |
-| 7 actions | | |
+| 4 branch | 2026-12-20 09:55 | sem decisão |
+| 5 testar_site.js | 2026-12-20 09:55 | seletor removido (4 linhas); teste não corrido: a máquina não tem node |
+| 6 Amanhã | 2026-12-20 09:55 | sem decisão |
+| 7 actions | 2026-12-20 09:55 | sem decisão |
