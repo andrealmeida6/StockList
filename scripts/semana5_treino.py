@@ -23,7 +23,9 @@ Em vez de só aplicar os modelos dos artigos, treina-se um modelo e testa-se num
   - modelo treinado: regressão logística (Newton, penalização L2 pequena), uma para sobe e outra para desce, com as
     probabilidades em logit e as variáveis padronizadas com a média e o desvio do treino;
   - os outros modelos de previsão do site com os mesmos critérios: Normal sem saltos e GJR-GARCH da Análise João (ver PMOD);
-  - comparação na base de teste: frequência da ação, Merton, VG, média dos dois, Normal, GJR-GARCH e o modelo treinado. Brier
+  - modelos adaptados (21/12/2026): cada um dos anteriores com a probabilidade recalibrada no treino junto com a
+    frequência da ação, logit(p) = a + b·logit(p_modelo) + c·logit(freq) (ver BASE);
+  - comparação na base de teste: frequência da ação, Merton, VG, média dos dois, Normal, GJR-GARCH, as versões adaptadas e o modelo treinado. Brier
     (menor é melhor) e skill = 1 − Brier ÷ Brier da frequência, com erro-padrão por ação (cluster). Mostra-se também
     o score do modelo treinado na base de treino: se for muito melhor do que no teste, decorou o passado.
 
@@ -79,7 +81,14 @@ VARS = ([f"p_{m}_{e}_{c[0]}" for c in CRIT for m in PMOD for e in ("sobe", "desc
         [f"freq_{e}_{c[0]}" for c in CRIT for e in ("sobe", "desce")] +
         ["vol20", "vol250", "amplitude20", "ret5", "ret60", "abertura", "volume_rel", "log_preco"])
 NP = (2 * len(PMOD) + 2) * len(CRIT)                                             # as primeiras NP são probabilidades (entram em logit)
-MODELOS = ["freq", "merton", "vg", "media", "merton_deriva", "vg_deriva", "normal", "garch", "treinado"]
+# BASE: os modelos dos artigos e do site, como estão; cada um tem também a versão adaptada à ação (<m>_cal, pedido do
+# André, 21/12/2026: "não dá para adaptar?"): logit(p) = a + b·logit(p_modelo) + c·logit(frequência da ação), uma
+# regressão logística com só estes dois preditores, estimada só na base de treino (calibração de Platt com a frequência).
+# Ensaio numa das 20 partes: a calibração só com o modelo (sem a frequência) não acompanha a mudança da taxa entre o
+# treino e o teste (+5% em 5 sessões: 31 % no treino, 41 % no teste) e ficava pior do que a frequência; com a
+# frequência fica igual ou melhor.
+BASE = ["merton", "vg", "media", "merton_deriva", "vg_deriva", "normal", "garch"]
+MODELOS = ["freq"] + [x for m in BASE for x in (m, m + "_cal")] + ["treinado"]
 ESCALOES = [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0000001]
 
 
@@ -371,7 +380,7 @@ def juntar(pasta, saida):
     res = {"gerado": dt.date.today().isoformat(), "dados_ate": iso(ultimo), "variaveis": VARS, "modelos": MODELOS,
            "escaloes": ESCALOES[:-1] + [1.0], "janela": JANELA, "recal": RECAL, "recal_treino": RECAL_TREINO,
            "passo_treino": PASSO_TREINO, "stop": STOP, "teste_dias": TESTE_DIAS, "criterios": []}
-    W = {}
+    W, CAL, FQM = {}, {}, {}
     _, inv_a = np.unique(A, return_inverse=True)
     nomes_a = np.unique(A)
     por_acao = {}                                        # skill no teste por ação: [critério][sentido][modelo]
@@ -394,17 +403,29 @@ def juntar(pasta, saida):
             f, lm, lv, lmd, lvd, ln_, lg = ifreq(c, e), iv(c, 0, e), iv(c, 1, e), iv(c, 2, e), iv(c, 3, e), iv(c, 4, e), iv(c, 5, e)
             fq_media = float(np.nanmean(X[tr][:, f]))
 
-            def tab(msk):
+            def base(msk):
                 Xm = X[msk].astype("f8")
                 fq = np.where(np.isnan(Xm[:, f]), fq_media, Xm[:, f])
                 gq = np.where(np.isnan(Xm[:, lg]), Xm[:, ln_], Xm[:, lg])   # GARCH sem ajuste: fica a normal
-                return np.column_stack([fq, Xm[:, lm], Xm[:, lv], (Xm[:, lm] + Xm[:, lv]) / 2, Xm[:, lmd], Xm[:, lvd],
-                                        Xm[:, ln_], gq, prever(Ztr_all[msk], w)])
+                return fq, np.column_stack([Xm[:, lm], Xm[:, lv], (Xm[:, lm] + Xm[:, lv]) / 2, Xm[:, lmd], Xm[:, lvd], Xm[:, ln_], gq])
+            _, Btr = base(tr)
+            ftr, Btr = base(tr)
+            cal = [treinar(np.column_stack([np.ones(int(tr.sum())), logit(Btr[:, k]), logit(ftr)]), y[tr]) for k in range(len(BASE))]
+            CAL[(c, e)] = cal
+            FQM[(c, e)] = fq_media
+
+            def tab(msk):
+                fq, B = base(msk)
+                cols = [fq]
+                for k in range(len(BASE)):
+                    cols += [B[:, k], prever(np.column_stack([np.ones(len(B)), logit(B[:, k]), logit(fq)]), cal[k])]
+                return np.column_stack(cols + [prever(Ztr_all[msk], w)])
             Ptr, Pte = tab(tr), tab(te)
             ev = {"taxa_treino": round(float(y[tr].mean()), 5), "taxa_teste": round(float(y[te].mean()), 5),
                   "treino": score(Ptr, y[tr], A[tr]), "teste": score(Pte, y[te], A[te]),
                   "fiabilidade_teste": {m: fiabilidade(Pte[:, k], y[te]) for k, m in enumerate(MODELOS)},
-                  "coeficientes": {v: round(float(cf), 4) for v, cf in zip(["constante"] + VARS, w)}}
+                  "coeficientes": {v: round(float(cf), 4) for v, cf in zip(["constante"] + VARS, w)},
+                  "calibracao": {m: [round(float(v), 4) for v in cal[k]] for k, m in enumerate(BASE)}}
             if e == 0:                                   # calculadora: compras (sobe), na base de teste
                 ev["calc"] = {m: calc_bins(Pte[:, k], R[te, 2 * c], R[te, 2 * c + 1], y[te]) for k, m in enumerate(MODELOS)}
             cr["eventos"][nome] = ev
@@ -445,7 +466,13 @@ def juntar(pasta, saida):
             for e in range(2):
                 lv = [x[iv(c, m, e)] for m in range(len(PMOD))]
                 gq = lv[5] if np.isfinite(lv[5]) else lv[4]
-                p.append([mil(v) for v in [x[ifreq(c, e)], lv[0], lv[1], (lv[0] + lv[1]) / 2, lv[2], lv[3], lv[4], gq, P[(c, e)][i]]])
+                b = [lv[0], lv[1], (lv[0] + lv[1]) / 2, lv[2], lv[3], lv[4], gq]
+                cal, fq = CAL[(c, e)], x[ifreq(c, e)]
+                fq = fq if np.isfinite(fq) else FQM[(c, e)]
+                pc = []
+                for k, v in enumerate(b):
+                    pc += [v, float(prever(np.array([[1.0, logit(v), logit(fq)]]), cal[k])[0]) if np.isfinite(v) else np.nan]
+                p.append([mil(v) for v in [x[ifreq(c, e)]] + pc + [P[(c, e)][i]]])
         o = {"p": p}
         k = pos.get(s)
         if k is not None and n_teste[:, k].sum():
