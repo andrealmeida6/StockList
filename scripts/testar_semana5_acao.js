@@ -45,6 +45,12 @@ const [base, local, sym, pasta] = process.argv.slice(2);
     ok(await p.$eval('[data-c5="g1"]', x => x.offsetParent !== null), 'calculadora aberta');
     ok(await p.$$eval('[data-c5-calc] [data-c5-o]', a => a.length) === 5, 'ótimo por baixo de 5 campos');
     ok(!/hoje/.test(await p.$eval('table.ps-s5m thead', x => x.innerText)), 'cabeçalho sem "hoje"');
+    // explicação do modelo treinado (21/12/2026): o botão "?" abre um diálogo e "Fechar" fecha-o
+    await p.click('[data-a="s5info"]'); await p.waitForTimeout(200);
+    ok(await p.$eval('[data-s5-dlg]', d => d.open && /regressão logística/.test(d.innerText) && /nunca viu/.test(d.innerText)), 'diálogo do modelo treinado aberto');
+    await p.locator('[data-s5-dlg]').screenshot({ path: pasta + '/s5info_' + vp.width + '.png' });
+    await p.click('[data-s5-dlg] button[value="fechar"]'); await p.waitForTimeout(200);
+    ok(await p.$eval('[data-s5-dlg]', d => !d.open), 'diálogo fechado');
     await p.waitForFunction(() => { const x = document.querySelector('[data-c5-ot]'); return x && !/calcular|procurar/.test(x.innerText); }, null, { timeout: 60000 });
     const ot = await p.$eval('[data-c5-ot]', x => x.innerText.replace(/\s+/g, ' ')); console.log('ótimo: ' + ot);
     const sob = await p.$$eval('[data-c5-calc] [data-c5-o]', a => a.map(x => x.innerText.trim()));

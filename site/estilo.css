@@ -760,3 +760,11 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 }
 .ps-s5m td:first-child{text-align:left;white-space:normal}
 .ps-s5m thead tr+tr th{text-align:right}
+/* Aplicação previsão: explicação do modelo treinado (21/12/2026) */
+.ps-s5-info{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:4px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--primary);font:inherit;font-size:12px;font-weight:700;line-height:1;cursor:pointer;vertical-align:middle}
+.ps-s5-info:hover,.ps-s5-info:focus-visible{background:var(--primary-50);border-color:var(--primary)}
+.ps-s5-dlg{max-width:560px;max-height:calc(100vh - 32px);overflow:auto;width:calc(100% - 32px);padding:20px 22px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--text);box-shadow:0 20px 48px rgba(15,23,42,.22);font-size:13.5px;line-height:1.55}
+.ps-s5-dlg::backdrop{background:rgba(15,23,42,.45)}
+.ps-s5-dlg h3{margin:0 0 10px;font-size:16px;color:var(--primary)}
+.ps-s5-dlg p,.ps-s5-dlg ul{margin:0 0 10px}.ps-s5-dlg ul{padding-left:20px}
+.ps-s5-dlg-a{display:flex;justify-content:flex-end}

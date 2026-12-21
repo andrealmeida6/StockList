@@ -1615,7 +1615,7 @@
       .then(function () { if (/^#previsao-(semana|amanha)/.test(location.hash)) render(); });
     return S5_PR;
   };
-  var S5_NOME = { freq: 'Frequência da ação', merton: 'Merton (deriva das opções)', vg: 'Variance Gamma (deriva das opções)', media: 'Média Merton e VG (opções)', merton_deriva: 'Merton (deriva da ação)', vg_deriva: 'Variance Gamma (deriva da ação)', normal: 'Normal, sem saltos (deriva da ação)', garch: 'GJR-GARCH da Análise João', treinado: 'Modelo treinado' };
+  var S5_NOME = { freq: 'Frequência da ação', merton: 'Merton (deriva das opções)', vg: 'Variance Gamma (deriva das opções)', media: 'Média Merton e VG (opções)', merton_deriva: 'Merton (deriva da ação)', vg_deriva: 'Variance Gamma (deriva da ação)', normal: 'Normal, sem saltos (deriva da ação)', garch: 'GJR-GARCH da Análise João', treinado: 'Modelo treinado (regressão logística)' };
   var U5 = { c: 0, n: 100, pmin: 30, modelo: 'treinado', stop: false, custo: 0.2, v: 100, lm: 'treinado' };
   var s5pc = function (v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toFixed(1).replace('.', ',') + '%'; };
   var s5pr = function (v) { return v == null ? '—' : (v * 100).toFixed(1).replace('.', ',') + '%'; };
@@ -1652,6 +1652,23 @@
   var s5skMil = function (v) { return v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v / 10).toFixed(1).replace('.', ',') + '%'; };
   /* melhor modelo no total (skill no teste) para um critério e sentido */
   var s5melhorTotal = function (c, ev) { var T = S5.criterios[c].eventos[ev].teste, b = 0; T.forEach(function (x, i) { if (x.skill > T[b].skill) b = i; }); return b; };
+  /* explicação do modelo treinado (21/12/2026, pedido do André: "coloca uma popup em que expliques esse modelo") */
+  var s5InfoHtml = function (A, g, C, sk, bA, M) {
+    var it = M.indexOf('treinado'), esc = bA >= 0 ? S5_NOME[M[bA]] : null;
+    var sc = sk && it >= 0 ? 'Nesta ação, nos 2 anos de teste: score ' + s5skMil(sk[0][it]) + ' a chegar a +' + g + '% e ' + s5skMil(sk[1][it]) + ' a chegar a −' + g + '%. ' : '';
+    return '<dialog class="ps-s5-dlg" data-s5-dlg aria-labelledby="s5-dlg-t"><form method="dialog"><h3 id="s5-dlg-t">Modelo treinado (regressão logística)</h3>' +
+      '<p>É o único modelo da tabela que aprende com os dados. Não escolhe um dos outros modelos: junta-os numa só probabilidade, com uma regressão logística para "chegar a +' + g + '%" e outra para "chegar a −' + g + '%" nas próximas ' + C.sessoes + ' sessões.</p>' +
+      '<p><b>Variáveis</b>, todas calculadas só com dados até ao dia da previsão:</p><ul>' +
+      '<li>as probabilidades de Merton e de Variance Gamma, cada um com a deriva das opções e com a deriva da ação;</li>' +
+      '<li>a frequência com que a ação chegou a ±' + g + '% nas últimas 250 sessões;</li>' +
+      '<li>a volatilidade de 20 e de 250 sessões e a amplitude média do dia (máximo − mínimo) em 20 sessões;</li>' +
+      '<li>o retorno das últimas 5 e 60 sessões, a abertura face ao fecho da véspera, o volume de 5 sessões face ao de 250 e o nível do preço.</li></ul>' +
+      '<p><b>Treino e teste:</b> os pesos foram estimados com todas as ações juntas, com o histórico desde 2010 até ao início dos 2 anos de teste. Os scores da tabela são desses 2 anos, que o modelo nunca viu no treino.</p>' +
+      '<p><b>Score:</b> quanto o erro da probabilidade (Brier) ficou abaixo do de usar só a frequência histórica da ação. ' + sc + '</p>' +
+      '<p><b>"Melhor nesta ação"</b> marca o modelo com a maior soma dos dois scores nesta ação' + (esc ? ' (aqui: ' + esc + ')' : '') + '. A ★ marca o melhor em todas as ações juntas.</p>' +
+      '<p class="ps-mut ps-small">Pormenor do cálculo: <a href="' + REPO + 'scripts/semana5_treino.py" target="_blank" rel="noopener">scripts/semana5_treino.py</a>.</p>' +
+      '<div class="ps-s5-dlg-a"><button class="ps-btn ps-btn-s" value="fechar">Fechar</button></div></form></dialog>';
+  };
   var s5AcaoHtml = function (sym) {
     var A = S5A.acoes[sym], C = S5.criterios[U5.c], g = String(C.ganho * 100).replace('.', ','), M = S5A.modelos, ci = U5.c * 2;
     var seletor = '<div class="ps-seg" role="group" aria-label="Critério">' + S5.criterios.map(function (c, k) { return '<button type="button" class="ps-btn' + (k === U5.c ? ' pri' : '') + '" data-a="s5critA" data-v="' + k + '" aria-pressed="' + (k === U5.c) + '">' + s5crit(c) + '</button>'; }).join('') + '</div>';
@@ -1663,7 +1680,7 @@
     var cls = function (v) { return v == null ? '' : v > 0 ? ' ps-pos' : v < 0 ? ' ps-neg' : ''; };
     var lin = M.map(function (m, i) {
       var p = A.p ? [A.p[ci][i], A.p[ci + 1][i]] : [null, null];
-      return '<tr' + (i === bA ? ' class="on"' : '') + '><td data-l="Modelo">' + S5_NOME[m] + (m === 'freq' ? ' <small class="ps-mut">(referência)</small>' : '') + (i === bA ? ' <span class="ps-chip ok">melhor nesta ação</span>' : '') + '</td>' +
+      return '<tr' + (i === bA ? ' class="on"' : '') + '><td data-l="Modelo">' + S5_NOME[m] + (m === 'freq' ? ' <small class="ps-mut">(referência)</small>' : '') + (m === 'treinado' ? ' <button type="button" class="ps-s5-info" data-a="s5info" aria-label="O que é o modelo treinado?" title="O que é o modelo treinado?">?</button>' : '') + (i === bA ? ' <span class="ps-chip ok">melhor nesta ação</span>' : '') + '</td>' +
         '<td data-l="Prob. +' + g + '%" class="dir ps-pos">' + s5mil(p[0]) + '</td><td data-l="Prob. −' + g + '%" class="dir ps-neg">' + s5mil(p[1]) + '</td>' +
         '<td data-l="Score +' + g + '%" class="dir' + cls(sk && sk[0][i]) + '">' + (sk ? s5skMil(sk[0][i]) : '—') + (i === ts ? ' <span title="melhor em todas as ações">★</span>' : '') + '</td>' +
         '<td data-l="Score −' + g + '%" class="dir' + cls(sk && sk[1][i]) + '">' + (sk ? s5skMil(sk[1][i]) : '—') + (i === td ? ' <span title="melhor em todas as ações">★</span>' : '') + '</td></tr>';
@@ -1673,7 +1690,7 @@
       '<div class="ps-tw"><table class="ps-sim ps-s5m"><thead><tr><th rowspan="2">Modelo</th><th colspan="2" class="ps-s5m-g" title="Probabilidade calculada com os dados até ' + e(fmt(deStr(S5A.dados_ate))) + ' para as próximas ' + C.sessoes + ' sessões">Probabilidade nas próximas ' + C.sessoes + ' sessões</th><th colspan="2" class="ps-s5m-g" title="Quanto o modelo acertou mais (ou menos) do que a frequência histórica desta ação nos 2 anos de teste">Score nos 2 anos de teste</th></tr>' +
       '<tr><th class="dir">chegar a +' + g + '%</th><th class="dir">chegar a −' + g + '%</th><th class="dir">+' + g + '%</th><th class="dir">−' + g + '%</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
       '<p class="ps-mut ps-small ps-am-nota">Probabilidade de o máximo chegar a +' + g + '% (ou o mínimo a −' + g + '%) do preço de abertura da sessão seguinte, numa das ' + C.sessoes + ' sessões, como na estatística descritiva. ' +
-      'Score: quanto o modelo acertou mais (ou menos) do que a frequência desta ação nos 2 anos de teste' + (nt ? ' (' + num(nt) + ' casos; aconteceu +' + g + '% em ' + s5mil(A.taxa[ci]) + ' e −' + g + '% em ' + s5mil(A.taxa[ci + 1]) + ')' : '') + '. ★ melhor em todas as ações; ver <a href="#previsao-semana">Previsão → 5 sessões (±5%)</a>.</p>';
+      'Score: quanto o modelo acertou mais (ou menos) do que a frequência desta ação nos 2 anos de teste' + (nt ? ' (' + num(nt) + ' casos; aconteceu +' + g + '% em ' + s5mil(A.taxa[ci]) + ' e −' + g + '% em ' + s5mil(A.taxa[ci + 1]) + ')' : '') + '. ★ melhor em todas as ações; ver <a href="#previsao-semana">Previsão → 5 sessões (±5%)</a>.</p>' + s5InfoHtml(A, g, C, sk, bA, M);
   };
   var iniciarS5Acao = function () {
     var E = EST, b = bloco('s5-acao');
@@ -3375,6 +3392,7 @@
     maisS5: function () { U5.n += 200; render(); },
     s5crit: function (v) { U5.c = +v; U5.n = 100; render(); },
     s5critA: function (v) { U5.c = +v; iniciarS5Acao(); },
+    s5info: function () { var d = main.querySelector('[data-s5-dlg]'); if (d && d.showModal) d.showModal(); },
     c5per: function (v) { if (['teste', 'n5', 'tudo'].indexOf(v) < 0) return; U5.per = v; c5Iniciar(); },
     c5Ot: function (q) { var p = String(q || '').split(':'), k = p[0], v = +p[1]; if (C5_CAMPOS.indexOf(k) < 0 || !isFinite(v)) return; C5[k] = v; var i = main.querySelector('[data-c5="' + k + '"]'); if (i) { i.value = v; i.classList.remove('ps-calc-err'); } c5Redesenhar(); },
     c5OtTudo: function () { if (!c5OtBom()) return; var P = C5_OT.res.P; C5_CAMPOS.forEach(function (k) { C5[k] = P[k]; var i = main.querySelector('[data-c5="' + k + '"]'); if (i) { i.value = P[k]; i.classList.remove('ps-calc-err'); } }); c5Redesenhar(); },

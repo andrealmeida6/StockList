@@ -551,3 +551,10 @@ Pedido do André: as colunas "+5% hoje / −5% hoje" do cartão "Próximas 5 ses
 - **Colunas:** cabeçalho em dois grupos, "Probabilidade nas próximas N sessões" (chegar a +G% / chegar a −G%) e "Score nos 2 anos de teste" (+G% / −G%). Os valores não mudam: são as probabilidades calculadas com os dados até à última sessão para as N sessões seguintes, e o score de cada modelo contra a frequência da ação.
 - **Calculadora:** passa para o topo do cartão, logo a seguir à escolha do critério, sempre aberta (deixou de estar num bloco fechado no cartão "Quando acertou"). Por baixo de cada campo aparece a verde o valor ótimo (clique para o usar) e a linha do ótimo com "Aplicar tudo"; os limites do ótimo ficam num bloco fechado. A linha do tempo, a tabela de resultados e a escolha do período continuam no cartão "Quando acertou".
 - **Teste:** `scripts/testar_semana5_acao.js` verifica também que a calculadora está antes da tabela dos modelos, aberta, com o ótimo por baixo de 5 campos, e que o cabeçalho já não diz "hoje". TSLA e AAPL: TUDO OK (computador e telemóvel, sem scroll horizontal).
+
+## Aplicação previsão: explicação do modelo treinado (21/12/2026)
+
+Pedido do André: na linha "Modelo treinado · melhor nesta ação" dizer que modelo é, ou abrir uma janela a explicá-lo. Fiz as duas coisas:
+- a linha chama-se agora "Modelo treinado (regressão logística)" (também na Previsão → 5 sessões);
+- um botão "?" ao lado abre uma janela (`<dialog>`) com o que é o modelo (regressão logística que junta as probabilidades de Merton e VG com indicadores da ação, uma para +G% e outra para −G%), as variáveis, o treino (todas as ações juntas, desde 2010 até ao início do teste) e o teste (2 anos que o modelo não viu), o que é o score com os valores da ação e o que querem dizer "melhor nesta ação" e a ★.
+- `scripts/testar_semana5_acao.js` abre e fecha a janela; TSLA: TUDO OK (computador e telemóvel).
