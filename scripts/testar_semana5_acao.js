@@ -48,6 +48,10 @@ const [base, local, sym, pasta] = process.argv.slice(2);
     // explicação do modelo treinado (21/12/2026): o botão "?" abre um diálogo e "Fechar" fecha-o
     await p.click('[data-a="s5info"]'); await p.waitForTimeout(200);
     ok(await p.$eval('[data-s5-dlg]', d => d.open && /regressão logística/.test(d.innerText) && /nunca viu/.test(d.innerText)), 'diálogo do modelo treinado aberto');
+    // 21/12/2026: fórmula e peso líquido de cada modelo (soma dos 6 coeficientes do semana5.json, verificar com Python)
+    const liq = await p.$$eval('[data-s5-dlg] table.ps-s5-dlg-t', t => [...t[0].querySelectorAll('tbody tr')].map(r => r.innerText.replace(/\s+/g, ' ').trim()));
+    console.log('peso líquido: ' + liq.join(' | '));
+    ok(liq.length === 7, 'peso líquido de 7 origens (6 modelos e a frequência)');
     await p.locator('[data-s5-dlg]').screenshot({ path: pasta + '/s5info_' + vp.width + '.png' });
     await p.click('[data-s5-dlg] button[value="fechar"]'); await p.waitForTimeout(200);
     ok(await p.$eval('[data-s5-dlg]', d => !d.open), 'diálogo fechado');

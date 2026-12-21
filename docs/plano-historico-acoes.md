@@ -558,3 +558,11 @@ Pedido do André: na linha "Modelo treinado · melhor nesta ação" dizer que mo
 - a linha chama-se agora "Modelo treinado (regressão logística)" (também na Previsão → 5 sessões);
 - um botão "?" ao lado abre uma janela (`<dialog>`) com o que é o modelo (regressão logística que junta as probabilidades de Merton e VG com indicadores da ação, uma para +G% e outra para −G%), as variáveis, o treino (todas as ações juntas, desde 2010 até ao início do teste) e o teste (2 anos que o modelo não viu), o que é o score com os valores da ação e o que querem dizer "melhor nesta ação" e a ★.
 - `scripts/testar_semana5_acao.js` abre e fecha a janela; TSLA: TUDO OK (computador e telemóvel).
+
+## Aplicação previsão: a regressão logística por dentro, na janela do "?" (21/12/2026)
+
+Pedido do André: "explica essa regressão logística e diz explicitamente em que pontos vai buscar dos modelos".
+- A janela mostra a fórmula p = 1 ÷ (1 + e^−(b0 + Σ b·z)), as variáveis padronizadas com o treino, as probabilidades em logit, a estimação (Newton, L2 λ = 1, uma sessão em cada 5 do treino) e que os pesos são os mesmos para todas as ações.
+- **Peso líquido de cada modelo:** soma dos seus 6 coeficientes (3 critérios × +/−), para o critério escolhido e para as duas regressões (+G% e −G%). Também os 8 indicadores, a constante e, num bloco fechado, os 50 pesos um a um. Lidos de `semana5.json` (`eventos[ev].coeficientes`).
+- Verificação independente em Python (soma dos coeficientes do JSON) para +5% em 5 sessões: Merton −0,14/+0,09, VG +0,64/+0,68, Merton (ação) −0,02/−0,10, VG (ação) −0,65/−0,84, Normal +0,10/+0,11, GJR-GARCH +0,34/+0,38, frequência +0,59/+0,65. Iguais à janela (TSLA, TUDO OK).
+- Aviso na janela: os modelos são muito correlacionados, por isso os pesos de modelos parecidos anulam-se em parte (VG das opções positivo, VG da ação negativo).

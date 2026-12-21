@@ -1653,6 +1653,43 @@
   /* melhor modelo no total (skill no teste) para um critério e sentido */
   var s5melhorTotal = function (c, ev) { var T = S5.criterios[c].eventos[ev].teste, b = 0; T.forEach(function (x, i) { if (x.skill > T[b].skill) b = i; }); return b; };
   /* explicação do modelo treinado (21/12/2026, pedido do André: "coloca uma popup em que expliques esse modelo") */
+  /* a regressão logística por dentro (21/12/2026, pedido do André: "explica essa regressão logística e diz explicitamente
+     em que pontos vai buscar dos modelos"): fórmula e coeficientes do semana5.json (eventos[ev].coeficientes, sobre as
+     variáveis padronizadas com a média e o desvio do treino; as probabilidades e a frequência entram em logit).
+     Peso líquido de um modelo = soma dos seus 6 coeficientes (3 critérios × sobe/desce): quanto muda o logit se todas as
+     probabilidades desse modelo subirem 1 desvio-padrão ao mesmo tempo. Os mesmos pesos para todas as ações. */
+  var S5_VAR = { vol20: 'Volatilidade de 20 sessões', vol250: 'Volatilidade de 250 sessões', amplitude20: 'Amplitude média do dia (máximo − mínimo), 20 sessões', ret5: 'Retorno das últimas 5 sessões', ret60: 'Retorno das últimas 60 sessões', abertura: 'Abertura face ao fecho da véspera', volume_rel: 'Volume de 5 sessões ÷ volume de 250', log_preco: 'Logaritmo do preço' };
+  var S5_ORIG = ['merton', 'vg', 'merton_deriva', 'vg_deriva', 'normal', 'garch', 'freq'];
+  var s5Coef = function (v) { if (v == null) return '—'; var r = Math.round(v * 100) / 100; return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r).toFixed(2).replace('.', ','); };
+  var s5RegHtml = function (C, g) {
+    var cs = C.eventos.sobe.coeficientes, cd = C.eventos.desce.coeficientes;
+    if (!cs || !cd) return '';
+    var critN = {}; S5.criterios.forEach(function (c) { critN[c.id] = c; });
+    var rot = function (v) {
+      var m = /^p_(.+)_(sobe|desce)_(\w+)$/.exec(v) || /^(freq)_(sobe|desce)_(\w+)$/.exec(v);
+      if (m) { var c = critN[m[3]], gg = c ? String(c.ganho * 100).replace('.', ',') : '?'; return { o: m[1], t: 'prob. de ' + (m[2] === 'sobe' ? '+' : '−') + gg + '% em ' + (c ? c.sessoes : '?') + ' sessões' }; }
+      return { o: 'ind', t: S5_VAR[v] || v };
+    };
+    var vars = Object.keys(cs).filter(function (v) { return v !== 'constante'; }), liq = {};
+    vars.forEach(function (v) { var o = rot(v).o; if (o === 'ind') return; liq[o] = liq[o] || [0, 0]; liq[o][0] += cs[v]; liq[o][1] += cd[v]; });
+    var cl = function (v) { return v > 0 ? ' ps-pos' : v < 0 ? ' ps-neg' : ''; };
+    var nome = function (o) { return o === 'freq' ? 'Frequência da ação' : S5_NOME[o]; };
+    var res = S5_ORIG.filter(function (o) { return liq[o]; }).map(function (o) { return '<tr><td>' + nome(o) + '</td><td class="dir' + cl(liq[o][0]) + '">' + s5Coef(liq[o][0]) + '</td><td class="dir' + cl(liq[o][1]) + '">' + s5Coef(liq[o][1]) + '</td></tr>'; }).join('');
+    var ind = vars.filter(function (v) { return rot(v).o === 'ind'; }).map(function (v) { return '<tr><td>' + rot(v).t + '</td><td class="dir' + cl(cs[v]) + '">' + s5Coef(cs[v]) + '</td><td class="dir' + cl(cd[v]) + '">' + s5Coef(cd[v]) + '</td></tr>'; }).join('');
+    var det = S5_ORIG.map(function (o) {
+      var vs = vars.filter(function (v) { return rot(v).o === o; });
+      return '<tr class="ps-s5-dlg-gr"><th colspan="3">' + nome(o) + '</th></tr>' + vs.map(function (v) { return '<tr><td>' + rot(v).t + '</td><td class="dir' + cl(cs[v]) + '">' + s5Coef(cs[v]) + '</td><td class="dir' + cl(cd[v]) + '">' + s5Coef(cd[v]) + '</td></tr>'; }).join('');
+    }).join('');
+    var cab = '<thead><tr><th></th><th class="dir">em +' + g + '%</th><th class="dir">em −' + g + '%</th></tr></thead>';
+    return '<p><b>A fórmula.</b> Para o critério ' + s5crit(C) + ', a probabilidade de chegar a +' + g + '% é</p>' +
+      '<p class="ps-s5-dlg-f">p = 1 ÷ (1 + e<sup>−(b<sub>0</sub> + b<sub>1</sub>·z<sub>1</sub> + … + b<sub>' + vars.length + '</sub>·z<sub>' + vars.length + '</sub>)</sup>)</p>' +
+      '<p>e há outra fórmula igual, com outros pesos b, para −' + g + '%. Cada z é uma das ' + vars.length + ' variáveis, padronizada com a média e o desvio-padrão do treino (z = (x − média) ÷ desvio). As probabilidades dos modelos e a frequência entram como logit, ln(p ÷ (1 − p)). Os pesos b foram estimados por máxima verosimilhança (método de Newton, com uma penalização L2 pequena, λ = 1), com uma sessão em cada ' + (S5.passo_treino || 5) + ' do treino. São os mesmos para todas as ações.</p>' +
+      '<p><b>Onde vai buscar cada modelo.</b> De cada modelo entram 6 probabilidades: chegar a +5% e a −5% em 5 sessões, a +2,5% e a −2,5% em 5 sessões e a +5% e a −5% em 30 sessões. O peso líquido é a soma dos 6 pesos: diz quanto o logit sobe (positivo) ou desce (negativo) se todas as probabilidades desse modelo subirem 1 desvio-padrão ao mesmo tempo. Um peso de +0,5 multiplica as odds por e<sup>0,5</sup> ≈ 1,6. A "Média Merton e VG" não entra, porque é só a média de dois que já entram.</p>' +
+      '<div class="ps-tw"><table class="ps-sim ps-s5-dlg-t"><caption>Peso líquido de cada modelo (' + s5crit(C) + ')</caption>' + cab + '<tbody>' + res + '</tbody></table></div>' +
+      '<div class="ps-tw"><table class="ps-sim ps-s5-dlg-t"><caption>Indicadores da ação</caption>' + cab + '<tbody>' + ind + '</tbody></table></div>' +
+      '<p class="ps-small ps-mut">Constante b<sub>0</sub>: ' + s5Coef(cs.constante) + ' em +' + g + '% e ' + s5Coef(cd.constante) + ' em −' + g + '%. Os modelos dão probabilidades muito parecidas entre si, por isso a regressão às vezes dá peso positivo a um e negativo a outro quase igual (os dois anulam-se em parte). Leia os pesos de cada modelo em conjunto, não um a um.</p>' +
+      '<details class="ps-calc-d"><summary>Os ' + vars.length + ' pesos, um a um</summary><div class="ps-tw"><table class="ps-sim ps-s5-dlg-t">' + cab + '<tbody>' + det + '</tbody></table></div></details>';
+  };
   var s5InfoHtml = function (A, g, C, sk, bA, M) {
     var it = M.indexOf('treinado'), esc = bA >= 0 ? S5_NOME[M[bA]] : null;
     var sc = sk && it >= 0 ? 'Nesta ação, nos 2 anos de teste: score ' + s5skMil(sk[0][it]) + ' a chegar a +' + g + '% e ' + s5skMil(sk[1][it]) + ' a chegar a −' + g + '%. ' : '';
@@ -1664,6 +1701,7 @@
       '<li>a volatilidade de 20 e de 250 sessões e a amplitude média do dia (máximo − mínimo) em 20 sessões;</li>' +
       '<li>o retorno das últimas 5 e 60 sessões, a abertura face ao fecho da véspera, o volume de 5 sessões face ao de 250 e o nível do preço.</li></ul>' +
       '<p><b>Treino e teste:</b> os pesos foram estimados com todas as ações juntas, com o histórico desde 2010 até ao início dos 2 anos de teste. Os scores da tabela são desses 2 anos, que o modelo nunca viu no treino.</p>' +
+      s5RegHtml(C, g) +
       '<p><b>Score:</b> quanto o erro da probabilidade (Brier) ficou abaixo do de usar só a frequência histórica da ação. ' + sc + '</p>' +
       '<p><b>"Melhor nesta ação"</b> marca o modelo com a maior soma dos dois scores nesta ação' + (esc ? ' (aqui: ' + esc + ')' : '') + '. A ★ marca o melhor em todas as ações juntas.</p>' +
       '<p class="ps-mut ps-small">Pormenor do cálculo: <a href="' + REPO + 'scripts/semana5_treino.py" target="_blank" rel="noopener">scripts/semana5_treino.py</a>.</p>' +
