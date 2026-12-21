@@ -566,3 +566,18 @@ Pedido do André: "explica essa regressão logística e diz explicitamente em qu
 - **Peso líquido de cada modelo:** soma dos seus 6 coeficientes (3 critérios × +/−), para o critério escolhido e para as duas regressões (+G% e −G%). Também os 8 indicadores, a constante e, num bloco fechado, os 50 pesos um a um. Lidos de `semana5.json` (`eventos[ev].coeficientes`).
 - Verificação independente em Python (soma dos coeficientes do JSON) para +5% em 5 sessões: Merton −0,14/+0,09, VG +0,64/+0,68, Merton (ação) −0,02/−0,10, VG (ação) −0,65/−0,84, Normal +0,10/+0,11, GJR-GARCH +0,34/+0,38, frequência +0,59/+0,65. Iguais à janela (TSLA, TUDO OK).
 - Aviso na janela: os modelos são muito correlacionados, por isso os pesos de modelos parecidos anulam-se em parte (VG das opções positivo, VG da ação negativo).
+
+## Modelos adaptados: cada modelo dos artigos recalibrado com a frequência da ação (21/12/2026)
+
+Pedido do André: "não dá para aplicar nenhum dos modelos que te tinha dado? … não dá para adaptar?" e "podes sim avançar com os modelos calibrados".
+- **Ensaio 1, calibração de Platt só com o modelo:** logit(p) = a + b·logit(p_modelo). Feito numa das 20 partes. Não serve: a taxa de "+5% em 5 sessões" passou de 31 % no treino para 41 % no teste, uma correção fixa do treino não acompanha isso e o modelo calibrado ficava pior do que a frequência (Merton −0,1 contra +0,2 sem calibrar).
+- **Versão adotada, "adaptado":** logit(p) = a + b·logit(p_modelo) + c·logit(frequência da ação, 250 sessões), com a, b e c estimados só no treino, todas as ações juntas. São 7 modelos novos `<m>_cal` em `scripts/semana5_treino.py` (`BASE`), gravados em `semana5.json` (`eventos[ev].calibracao` = [a, b, c]) e em `semana5_acoes.json`, que tem agora 16 modelos.
+- **Execução:** só o passo de juntar (`semana5.yml` com `partes_de=50642845698`, as partes de 20/12), run 50756298742.
+- **Resultado no teste** (skill contra a frequência, todas as ações, sobe / desce):
+  - +5% em 5 sessões: Merton adaptado +0,20 / −0,30, GJR-GARCH adaptado +1,04 / +0,83, modelo treinado +2,31 / +2,19.
+  - +2,5% em 5 sessões: Merton adaptado +0,33 / +0,04, GJR-GARCH adaptado +0,79 / +0,58, treinado +2,12 / +1,78.
+  - +5% em 30 sessões: Merton adaptado +4,31 / +3,63, Média adaptada +4,32 / +3,64, treinado +5,45 / +5,01.
+  - Erro-padrão por ação: 0,01 a 0,1.
+- **Leitura:** a 5 sessões, b (peso do modelo) fica perto de 0 e c (peso da frequência) perto de 0,8 a 0,9 em todos os modelos de Lévy. Os modelos dos artigos acrescentam pouco à frequência neste horizonte; o GJR-GARCH é o que mais acrescenta (b ≈ 0,44). A 30 sessões os modelos de Lévy pesam mais. O modelo treinado continua o melhor em todos os critérios.
+- **Verificação independente** em Python: as probabilidades adaptadas da TSLA e da AAPL, recalculadas com a, b e c do JSON, coincidem até 0,6 milésimas (arredondamento da frequência).
+- **Site:** linhas "· adaptado" a seguir a cada modelo, com "?"; a janela tem a secção "Modelos adaptados" com a fórmula e os pesos b e c. `scripts/testar_semana5_acao.js`: TSLA TUDO OK.

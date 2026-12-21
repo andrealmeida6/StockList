@@ -1616,6 +1616,8 @@
     return S5_PR;
   };
   var S5_NOME = { freq: 'Frequência da ação', merton: 'Merton (deriva das opções)', vg: 'Variance Gamma (deriva das opções)', media: 'Média Merton e VG (opções)', merton_deriva: 'Merton (deriva da ação)', vg_deriva: 'Variance Gamma (deriva da ação)', normal: 'Normal, sem saltos (deriva da ação)', garch: 'GJR-GARCH da Análise João', treinado: 'Modelo treinado (regressão logística)' };
+  /* modelos adaptados (21/12/2026): <m>_cal = o modelo recalibrado no treino com a frequência da ação (scripts/semana5_treino.py, BASE) */
+  ['merton', 'vg', 'media', 'merton_deriva', 'vg_deriva', 'normal', 'garch'].forEach(function (m) { S5_NOME[m + '_cal'] = S5_NOME[m] + ' · adaptado'; });
   var U5 = { c: 0, n: 100, pmin: 30, modelo: 'treinado', stop: false, custo: 0.2, v: 100, lm: 'treinado' };
   var s5pc = function (v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toFixed(1).replace('.', ',') + '%'; };
   var s5pr = function (v) { return v == null ? '—' : (v * 100).toFixed(1).replace('.', ',') + '%'; };
@@ -1690,10 +1692,22 @@
       '<p class="ps-small ps-mut">Constante b<sub>0</sub>: ' + s5Coef(cs.constante) + ' em +' + g + '% e ' + s5Coef(cd.constante) + ' em −' + g + '%. Os modelos dão probabilidades muito parecidas entre si, por isso a regressão às vezes dá peso positivo a um e negativo a outro quase igual (os dois anulam-se em parte). Leia os pesos de cada modelo em conjunto, não um a um.</p>' +
       '<details class="ps-calc-d"><summary>Os ' + vars.length + ' pesos, um a um</summary><div class="ps-tw"><table class="ps-sim ps-s5-dlg-t">' + cab + '<tbody>' + det + '</tbody></table></div></details>';
   };
+  /* modelos adaptados: logit(p) = a + b·logit(p_modelo) + c·logit(frequência), com a, b e c do treino (eventos[ev].calibracao) */
+  var s5CalHtml = function (C, g) {
+    var ks = C.eventos.sobe.calibracao, kd = C.eventos.desce.calibracao;
+    if (!ks || !kd) return '';
+    var cl = function (v) { return v > 0 ? ' ps-pos' : v < 0 ? ' ps-neg' : ''; }, td = function (v) { return '<td class="dir' + cl(v) + '">' + s5Coef(v) + '</td>'; };
+    var lin = Object.keys(ks).map(function (m) { return '<tr><td>' + S5_NOME[m] + '</td>' + td(ks[m][1]) + td(ks[m][2]) + td(kd[m][1]) + td(kd[m][2]) + '</tr>'; }).join('');
+    return '<h3 class="ps-s5-dlg-h">Modelos adaptados</h3>' +
+      '<p>Cada modelo dos artigos tem também uma versão "adaptado". A probabilidade do modelo é recalibrada junto com a frequência da própria ação nas últimas 250 sessões, com uma regressão logística de só dois preditores:</p>' +
+      '<p class="ps-s5-dlg-f">logit(p) = a + b·logit(p<sub>modelo</sub>) + c·logit(frequência)</p>' +
+      '<p>a, b e c foram estimados só no treino, com todas as ações juntas, e testados nos mesmos 2 anos. Corrige o nível da probabilidade do modelo, que nos artigos é pensado para opções e não para ações. Também a ajusta à mudança da taxa de acontecimentos entre o treino e o teste: no teste, chegar a ±5% em 5 sessões aconteceu muito mais vezes. b é o peso do modelo e c o peso da frequência; um b perto de zero quer dizer que o modelo acrescenta pouco à frequência.</p>' +
+      '<div class="ps-tw"><table class="ps-sim ps-s5-dlg-t"><caption>Pesos dos modelos adaptados (' + s5crit(C) + ')</caption><thead><tr><th rowspan="2"></th><th colspan="2" class="ps-s5m-g">em +' + g + '%</th><th colspan="2" class="ps-s5m-g">em −' + g + '%</th></tr><tr><th class="dir">b modelo</th><th class="dir">c freq.</th><th class="dir">b modelo</th><th class="dir">c freq.</th></tr></thead><tbody>' + lin + '</tbody></table></div>';
+  };
   var s5InfoHtml = function (A, g, C, sk, bA, M) {
     var it = M.indexOf('treinado'), esc = bA >= 0 ? S5_NOME[M[bA]] : null;
     var sc = sk && it >= 0 ? 'Nesta ação, nos 2 anos de teste: score ' + s5skMil(sk[0][it]) + ' a chegar a +' + g + '% e ' + s5skMil(sk[1][it]) + ' a chegar a −' + g + '%. ' : '';
-    return '<dialog class="ps-s5-dlg" data-s5-dlg aria-labelledby="s5-dlg-t"><form method="dialog"><h3 id="s5-dlg-t">Modelo treinado (regressão logística)</h3>' +
+    return '<dialog class="ps-s5-dlg" data-s5-dlg aria-labelledby="s5-dlg-t"><form method="dialog"><h3 id="s5-dlg-t">Modelo treinado (regressão logística) e modelos adaptados</h3>' +
       '<p>É o único modelo da tabela que aprende com os dados. Não escolhe um dos outros modelos: junta-os numa só probabilidade, com uma regressão logística para "chegar a +' + g + '%" e outra para "chegar a −' + g + '%" nas próximas ' + C.sessoes + ' sessões.</p>' +
       '<p><b>Variáveis</b>, todas calculadas só com dados até ao dia da previsão:</p><ul>' +
       '<li>as probabilidades de Merton e de Variance Gamma, cada um com a deriva das opções e com a deriva da ação;</li>' +
@@ -1702,6 +1716,7 @@
       '<li>o retorno das últimas 5 e 60 sessões, a abertura face ao fecho da véspera, o volume de 5 sessões face ao de 250 e o nível do preço.</li></ul>' +
       '<p><b>Treino e teste:</b> os pesos foram estimados com todas as ações juntas, com o histórico desde 2010 até ao início dos 2 anos de teste. Os scores da tabela são desses 2 anos, que o modelo nunca viu no treino.</p>' +
       s5RegHtml(C, g) +
+      s5CalHtml(C, g) +
       '<p><b>Score:</b> quanto o erro da probabilidade (Brier) ficou abaixo do de usar só a frequência histórica da ação. ' + sc + '</p>' +
       '<p><b>"Melhor nesta ação"</b> marca o modelo com a maior soma dos dois scores nesta ação' + (esc ? ' (aqui: ' + esc + ')' : '') + '. A ★ marca o melhor em todas as ações juntas.</p>' +
       '<p class="ps-mut ps-small">Pormenor do cálculo: <a href="' + REPO + 'scripts/semana5_treino.py" target="_blank" rel="noopener">scripts/semana5_treino.py</a>.</p>' +
@@ -1718,7 +1733,7 @@
     var cls = function (v) { return v == null ? '' : v > 0 ? ' ps-pos' : v < 0 ? ' ps-neg' : ''; };
     var lin = M.map(function (m, i) {
       var p = A.p ? [A.p[ci][i], A.p[ci + 1][i]] : [null, null];
-      return '<tr' + (i === bA ? ' class="on"' : '') + '><td data-l="Modelo">' + S5_NOME[m] + (m === 'freq' ? ' <small class="ps-mut">(referência)</small>' : '') + (m === 'treinado' ? ' <button type="button" class="ps-s5-info" data-a="s5info" aria-label="O que é o modelo treinado?" title="O que é o modelo treinado?">?</button>' : '') + (i === bA ? ' <span class="ps-chip ok">melhor nesta ação</span>' : '') + '</td>' +
+      return '<tr class="' + (i === bA ? 'on' : '') + (/_cal$/.test(m) ? ' ps-s5-cal' : '') + '"><td data-l="Modelo">' + S5_NOME[m] + (m === 'freq' ? ' <small class="ps-mut">(referência)</small>' : '') + (m === 'treinado' || /_cal$/.test(m) ? ' <button type="button" class="ps-s5-info" data-a="s5info" aria-label="O que é o modelo treinado?" title="O que é o modelo treinado?">?</button>' : '') + (i === bA ? ' <span class="ps-chip ok">melhor nesta ação</span>' : '') + '</td>' +
         '<td data-l="Prob. +' + g + '%" class="dir ps-pos">' + s5mil(p[0]) + '</td><td data-l="Prob. −' + g + '%" class="dir ps-neg">' + s5mil(p[1]) + '</td>' +
         '<td data-l="Score +' + g + '%" class="dir' + cls(sk && sk[0][i]) + '">' + (sk ? s5skMil(sk[0][i]) : '—') + (i === ts ? ' <span title="melhor em todas as ações">★</span>' : '') + '</td>' +
         '<td data-l="Score −' + g + '%" class="dir' + cls(sk && sk[1][i]) + '">' + (sk ? s5skMil(sk[1][i]) : '—') + (i === td ? ' <span title="melhor em todas as ações">★</span>' : '') + '</td></tr>';

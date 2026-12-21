@@ -774,3 +774,7 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-s5-dlg-t td:first-child{text-align:left}
 .ps-s5-dlg-t caption{font-size:13px}
 .ps-s5-dlg-gr th{text-align:left;color:var(--primary);font-size:12px;padding-top:10px}
+/* modelos adaptados (21/12/2026) */
+.ps-s5m tr.ps-s5-cal td:first-child{padding-left:22px;color:var(--muted)}
+.ps-s5m tr.ps-s5-cal.on td:first-child{color:var(--text)}
+.ps-s5-dlg-h{margin:16px 0 8px;font-size:15px;color:var(--primary)}

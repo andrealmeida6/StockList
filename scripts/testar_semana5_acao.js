@@ -45,6 +45,7 @@ const [base, local, sym, pasta] = process.argv.slice(2);
     ok(await p.$eval('[data-c5="g1"]', x => x.offsetParent !== null), 'calculadora aberta');
     ok(await p.$$eval('[data-c5-calc] [data-c5-o]', a => a.length) === 5, 'ótimo por baixo de 5 campos');
     ok(!/hoje/.test(await p.$eval('table.ps-s5m thead', x => x.innerText)), 'cabeçalho sem "hoje"');
+    ok(await p.$$eval('table.ps-s5m tbody tr', a => a.length) === 16 && await p.$$eval('table.ps-s5m tbody tr.ps-s5-cal', a => a.length) === 7, '16 modelos, 7 adaptados');
     // explicação do modelo treinado (21/12/2026): o botão "?" abre um diálogo e "Fechar" fecha-o
     await p.click('[data-a="s5info"]'); await p.waitForTimeout(200);
     ok(await p.$eval('[data-s5-dlg]', d => d.open && /regressão logística/.test(d.innerText) && /nunca viu/.test(d.innerText)), 'diálogo do modelo treinado aberto');
@@ -52,6 +53,10 @@ const [base, local, sym, pasta] = process.argv.slice(2);
     const liq = await p.$$eval('[data-s5-dlg] table.ps-s5-dlg-t', t => [...t[0].querySelectorAll('tbody tr')].map(r => r.innerText.replace(/\s+/g, ' ').trim()));
     console.log('peso líquido: ' + liq.join(' | '));
     ok(liq.length === 7, 'peso líquido de 7 origens (6 modelos e a frequência)');
+    // 21/12/2026: modelos adaptados (16 linhas na tabela, pesos b e c de 7 modelos na janela)
+    const cal = await p.$$eval('[data-s5-dlg] table.ps-s5-dlg-t', t => [...t].filter(x => /adaptados/.test(x.caption ? x.caption.innerText : '')).map(x => [...x.querySelectorAll('tbody tr')].map(r => r.innerText.replace(/\s+/g, ' ').trim())));
+    console.log('pesos dos adaptados: ' + (cal[0] || []).join(' | '));
+    ok(cal.length === 1 && cal[0].length === 7, 'tabela dos pesos dos 7 modelos adaptados');
     await p.locator('[data-s5-dlg]').screenshot({ path: pasta + '/s5info_' + vp.width + '.png' });
     await p.click('[data-s5-dlg] button[value="fechar"]'); await p.waitForTimeout(200);
     ok(await p.$eval('[data-s5-dlg]', d => !d.open), 'diálogo fechado');
