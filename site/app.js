@@ -187,7 +187,7 @@
         '<section class="ps-card dock"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>As análises</h2></div><div class="ps-an-g">' +
           analiseIni(ICONES.gota, 'Pesquisa e página de cada ação', 'Qualquer ação pelo símbolo ou pelo nome: a série diária e quatro separadores, a estatística descritiva, a análise empírica com os modelos de Lévy, a Análise João e a Aplicação previsão.', num(nAcoes), 'ações', rota('pesquisa'), 'Pesquisar') +
           analiseIni(ICONES.cal, 'Oportunidades sazonais', 'Semanas do ano em que a ação chegou a +' + Math.round(D.criterios.ganho * 100) + '% em ' + D.criterios.sessoes + ' sessões em todos os anos do histórico, sem exceções. Com a calculadora (alvo, prazo, stop e custos), a Visão macro, o filtro do market cap, o período alargável e o ótimo.', String(D.resumo.combinacoes), 'combinações', rota('oportunidades'), 'Ver as oportunidades') +
-          analiseIni(ICONES.alvo, 'Previsão: quão bem os modelos previram', 'Por ação, o skill Brier e o skill CRPS dos modelos de Lévy (Merton e Variance Gamma), o MAPE, o U de Theil e a cobertura de 90%, e o skill e o score da Análise João (VECM, GJR-GARCH e simulação), com o filtro do market cap.', num(comScore.length), 'ações com indicadores', rota('previsao'), 'Ver a previsão') +
+          analiseIni(ICONES.alvo, 'Previsão: scores e lucro com o ótimo', 'Por ação, o Score João (VECM, GJR-GARCH e simulação), o score do modelo treinado (regressão logística) e o lucro em ' + (OT26 ? OT26.ano : '2026') + ' com o ótimo da Aplicação previsão, com o filtro do market cap.', OT26 ? num(Object.keys(OT26I).length) : num(PV ? PV.acoes.length : 0), OT26 ? 'ações com o ótimo de ' + OT26.ano : 'ações com previsão', rota('previsao'), 'Ver a previsão') +
           iniAnS5() + iniAnApl() +
           analiseIni(ICONES.estrela, 'Método e validação', 'As fórmulas, os artigos aplicados, o backtest da previsão (Brier) e a verificação matemática independente de cada número; as fontes em Referências.', PV && PV.backtest ? num(PV.backtest.amostras) : '—', 'previsões no backtest', rota('metodo'), 'Ler o método') +
         '</div></section>' +
@@ -902,6 +902,9 @@
 
   /* --- previsão (modelo de Lévy) ----------------------------------------- */
   var PV = null, PVI = {}, SC = null, SCI = {};
+  /* lucro com o ótimo da Aplicação previsão por ação (23/12/2026; site/dados/otimo_2026.json, scripts/otimo_previsao.js):
+     OT26I[símbolo] = { r, n, d, modelo, pmin, g1, n1, g2, nmax, stop, c, k } */
+  var OT26 = null, OT26I = {};
   var pp = function (x) { return Math.round(x * 100) + '%'; };
   var preco = function (x) { return new Intl.NumberFormat('pt-PT', x < 1 ? { maximumSignificantDigits: 3 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(x); };
   var corP = function (x) { return x >= 0.7 ? 'ok' : x >= 0.4 ? 'info' : ''; };
@@ -1262,6 +1265,35 @@
     return '<td data-l="Skill João" class="dir' + (v == null ? '' : v > 0 ? ' ps-pos' : ' ps-neg') + '"' + dn(v == null ? null : v * 100) + ' title="' + e(t) + '">' + (v == null ? '—' : pct(v, 1)) + '</td>' +
       '<td data-l="Score João" class="dir"' + dn(sc) + (t2 ? ' title="' + e(t2) + '"' : '') + '>' + (sc == null ? '—' : fmtN(sc, 1)) + '</td>';
   };
+  /* Score João, score do modelo treinado e lucro com o ótimo (23/12/2026, pedido do André: "colocares uma coluna com o
+     valor no último ano com base no ótimo… acho que o melhor é o score, mas depois também o score em termos do modelo
+     logístico do ótimo") */
+  var celScoreJ = function (sym) {
+    var o = JOI[sym], sc = o ? o.score : null;
+    var t = !JO ? 'A Análise João ainda não foi calculada' : !o ? 'Sem Análise João: ' + (JO.sem_analise && JO.sem_analise[sym] || 'ação fora do ficheiro') : sc == null ? 'Sem score da Análise João' :
+      'Score do painel da Análise João (0 a 100) com a previsão de ' + fmt(deStr(o.origem)) + ' a 21 sessões: retorno esperado ' + pct(o.mu21, 1) + ', P(subida) ' + fP(o.p_up21, 0) + ', P(superar custos) ' + fP(o.p_net21, 0) + ', P(tocar −10%) ' + fP(o.p_stop21, 0) + ', ES a 95% ' + fP(o.es21, 1);
+    return '<td data-l="Score João" class="dir"' + dn(sc) + ' title="' + e(t) + '">' + (sc == null ? '—' : fmtN(sc, 1)) + '</td>';
+  };
+  var ot26Crit = function (c) { var x = OT26 && OT26.criterios && OT26.criterios[c]; return x ? '+' + String(x.ganho * 100).replace('.', ',') + '% em ' + x.sessoes + ' sessões' : 'critério ' + c; };
+  var ot26Sem = function (sym) { return !OT26 ? 'O ótimo ainda não foi calculado (workflow otimo_previsao.yml)' : 'Sem ótimo: ' + (OT26.sem && OT26.sem[sym] || 'ação fora do ficheiro'); };
+  var ot26Regra = function (o) {
+    var m = o.modelo ? String(o.modelo).split('|') : null;
+    var qd = m ? (S5_NOME[m[1]] || m[1]) + ' · ' + ot26Crit(+m[0]) + ' ≥ ' + pctN(o.pmin) + '%' : 'em todas as sessões (sem modelo)';
+    var alvo = o.n1 === 0 || o.g1 === o.g2 ? 'alvo +' + pctN(o.n1 === 0 ? o.g2 : o.g1) + '%' : '+' + pctN(o.g1) + '% até à ' + o.n1 + '.ª sessão, depois +' + pctN(o.g2) + '%';
+    return qd + ', ' + alvo + ', prazo ' + o.nmax + (o.nmax === 1 ? ' sessão' : ' sessões') + (o.stop ? ', stop −' + pctN(o.stop) + '%' : ', sem stop');
+  };
+  var celTreinado = function (sym) {
+    var o = OT26I[sym], k = o ? o.k : null;
+    var t = !o ? ot26Sem(sym) : k == null ? 'Sem score do modelo treinado nesta ação' : 'Modelo treinado (regressão logística), probabilidade de ' + ot26Crit(o.c) + (o.modelo ? ' (o critério do modelo com que o ótimo compra)' : ' (o ótimo compra sem modelo: critério por omissão)') + ': quanto acertou mais (ou menos) do que a frequência histórica desta ação nos 2 anos de teste (1 − Brier do modelo ÷ Brier da frequência)';
+    return '<td data-l="Score do modelo treinado" class="dir' + (k == null ? '' : k > 0 ? ' ps-pos' : k < 0 ? ' ps-neg' : '') + '"' + dn(k == null ? null : k / 10) + ' title="' + e(t) + '">' + (k == null ? '—' : s5skMil(k)) + '</td>';
+  };
+  var celOt26 = function (sym) {
+    var o = OT26I[sym];
+    if (!o) return '<td data-l="Lucro em ' + (OT26 ? OT26.ano : '2026') + ' com o ótimo" class="dir" title="' + e(ot26Sem(sym)) + '">—</td>';
+    var bom = o.r > 1e-9, t = 'Ótimo da Aplicação previsão de ' + fmt(deStr(OT26.de)) + ' a ' + fmt(deStr(OT26.ate)) + ' (1 USD por compra, sem custos): ' + ot26Regra(o) + '. ' +
+      usd2(o.r, true) + ' em ' + num(o.n) + ' operaç' + (o.n === 1 ? 'ão' : 'ões') + ' (' + pOp(o.r, o.n) + ' por operação), dos quais dividendos ' + usd2(o.d, true) + '. Escolhido depois de ver o resultado: otimista.' + (bom ? '' : ' Nenhuma combinação dá lucro neste período.');
+    return '<td data-l="Lucro em ' + OT26.ano + ' com o ótimo" class="dir"' + dn(o.r) + ' title="' + e(t) + '"><span class="ps-pv-a"><b class="' + (bom ? 'ps-pos' : 'ps-neg') + '">' + usd2(o.r, true) + '</b><small>' + pOp(o.r, o.n) + ' · ' + num(o.n) + ' operaç' + (o.n === 1 ? 'ão' : 'ões') + '</small></span></td>';
+  };
   /* filtro do market cap na Previsão (22/12/2026, pedido do André): o mesmo cursor duplo das Oportunidades (escala
      logarítmica de 1 M a 1 000 mM USD, posições 0..60), com o market cap de hoje (AllSTK.xlsx, previsao.json "mc").
      Fora do intervalo completo, as ações sem market cap ficam de fora. */
@@ -1278,24 +1310,21 @@
   var linhasPrev = function () {
     var q = U.pq.trim().toLowerCase(), k = PV.horizonte - 1;
     var l = PV.acoes.filter(function (x) { return (!q || (x.s + ' ' + (x.nome || '') + ' ' + (x.ind || '')).toLowerCase().indexOf(q) >= 0) && pvMcDentro(x.mc); });
-    var sc = function (x) { var o = SCI[x.s]; return o && o.score != null ? o.score : -Infinity; };
-    l.sort(function (a, b) { return sc(b) - sc(a) || b.p[k] - a.p[k]; });
+    // 23/12/2026: ordem pelo Score João, depois pelo lucro com o ótimo (sem valor no fim)
+    var sj = function (x) { var o = JOI[x.s]; return o && o.score != null ? o.score : -Infinity; };
+    var lo = function (x) { var o = OT26I[x.s]; return o ? o.r : -Infinity; };
+    var cmp = function (u, v) { return u === v ? 0 : u < v ? 1 : -1; };
+    l.sort(function (a, b) { return cmp(sj(a), sj(b)) || cmp(lo(a), lo(b)) || b.p[k] - a.p[k]; });
     var total = l.length;
     if (!(window.TABELAS && TABELAS.precisaTodas('prev'))) l = l.slice(0, U.plim);   // com filtros do cabeçalho, todas as linhas
     var nt = main.querySelector('[data-pv-n]'); if (nt) nt.textContent = num(total) + ' de ' + num(PV.acoes.length) + ' ações';
-    if (!total) return '<tr><td colspan="10" class="ps-vazio">Nenhuma ação com esta pesquisa e este market cap.</td></tr>';
+    if (!total) return '<tr><td colspan="6" class="ps-vazio">Nenhuma ação com esta pesquisa e este market cap.</td></tr>';
     return l.map(function (x) {
-      var o = SCI[x.s], s = o && o.score != null ? o.score : null;
       return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Ação"><span class="ps-pv-a"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a>' + (IDX_S[x.s] ? ' <span class="ps-chip rev" title="Também tem oportunidades sazonais">sazonal</span>' : '') + '<small>' + e(x.nome || x.s) + ' · ' + e(mercadoDe(x.s)) + (x.mc ? ' · ' + mcap(x.mc) : '') + '</small></span></td>' +
         '<td data-l="Indústria">' + e(industriaDe(x.s, x.ind)) + '</td>' +
-        '<td data-l="Skill Brier" class="dir' + (s == null ? '' : s > 0 ? ' ps-pos' : ' ps-neg') + '"' + dn(s == null ? null : s * 100) + ' title="' + e(tipScore(o, x.s)) + '">' + (s == null ? '—' : pct(s, 1)) + '</td>' +
-        celInd(o, 'crps_skill', 'Skill CRPS', function (v) { return pct(v, 1); }, true) +
-        celInd(o, 'mape', 'MAPE', function (v) { return fP(v, 1); }) +
-        celInd(o, 'theil_u', 'U de Theil', function (v) { return fmtN(v, 3); }) +
-        celInd(o, 'cob90', 'Cobertura 90%', function (v) { return fP(v, 0); }) +
-        celJoao(x.s) +
+        celScoreJ(x.s) + celTreinado(x.s) + celOt26(x.s) +
         '<td data-l="Fecho" class="dir"' + dn(x.fecho) + '>' + preco(x.fecho) + '</td></tr>';
-    }).join('') + (total > l.length ? '<tr><td colspan="10" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisPrev">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
+    }).join('') + (total > l.length ? '<tr><td colspan="6" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisPrev">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
   };
 
   /* --- Amanhã ±5% (17/12/2026, pedido do André) ------------------------------------------------------------
@@ -2370,19 +2399,16 @@
     if (!PV) return '<div class="ps-pag"><div class="ps-card ps-vazio">A previsão ainda não está disponível.</div></div>';
     var a = Math.round(PV.alvo * 100), nsc = Object.keys(SCI).filter(function (s) { return SCI[s].score != null; }).length;
     return '<div class="ps-pag"><header class="ps-pag-head"><h1>Previsão</h1>' + subPrevisao('') +
-      '<p>As ' + num(PV.acoes.length) + ' ações com previsão e os indicadores de quão bem o modelo as previu no passado, ordenadas pelo skill Brier: quanto melhor o modelo previu a probabilidade de +' + a + '%, mais acima fica. Qualquer coluna pode ordenar. Clique numa linha para abrir a ação.</p>' +
-      '<details class="ps-det"><summary>Como se calculam os indicadores</summary><div class="ps-small ps-mut"><p>Todos vêm do mesmo backtest fora da amostra: previsões passadas a cada ' + (SC ? SC.passo : 10) + ' sessões nos últimos ' + (SC ? String(SC.anos).replace('.', ',') : '5') + ' anos, cada uma calibrada só com os 250 retornos anteriores, a ' + PV.horizonte + ' sessões.</p><ul>' +
-          '<li><b>Skill Brier</b> (a ordem da tabela) = 1 − Brier do modelo ÷ Brier da frequência histórica da ação, na probabilidade de chegar a +' + a + '%, o número que o site publica. Positivo: o modelo previu melhor do que a frequência histórica.</li>' +
-          '<li><b>Skill CRPS</b> = 1 − CRPS do modelo ÷ CRPS da normal (Black–Scholes com a volatilidade dos mesmos 250 dias): mede se a distribuição inteira do preço a ' + PV.horizonte + ' sessões, com caudas e saltos, foi melhor do que a normal.</li>' +
-          '<li><b>MAPE</b>: erro absoluto médio da mediana prevista, em % do preço real. Depende sobretudo da volatilidade da ação.</li>' +
-          '<li><b>U de Theil</b>: erro da mediana prevista ÷ erro do passeio aleatório (preço de amanhã = preço de hoje). Abaixo de 1 o modelo é melhor. Em medida neutra ao risco a mediana fica quase no preço de hoje, por isso o U fica perto de 1 por construção.</li>' +
-          '<li><b>Cobertura 90%</b>: fração das vezes em que o preço real caiu dentro do intervalo de 90% previsto. Bem calibrado, ≈ 90%; o rato mostra o teste de Kupiec.</li>' +
-          '<li><b>Skill João</b>: o mesmo skill CRPS, mas do modelo da Análise João (VECM ou VAR com GJR-GARCH e simulação), a 21 sessões, contra o passeio aleatório normal' + (JO ? ', em previsões passadas a cada ' + JO.passo + ' sessões nos últimos ' + String(JO.anos).replace('.', ',').replace(',0', '') + ' anos (mínimo ' + JO.min_testes + ')' : '') + '. Positivo: a ação ajusta-se a este modelo melhor do que à referência; quanto maior, melhor. Ordene por esta coluna para ver as ações que mais se ajustam.</li>' +
-          '<li><b>Score João</b>: o score do painel da especificação de João (0 a 100), que junta a previsão de hoje a 21 sessões: retorno esperado, probabilidade de subida, de superar custos e de tocar −10%, expected shortfall e custo. Ordena as ações pela previsão de hoje; não mede a qualidade do modelo.</li></ul>' +
-          '<p>Na página de cada ação, separador Análise empírica, estão todos os indicadores, as definições e o RMSE, o Brier, a AUC e o teste de Diebold–Mariano. ' + (SC ? num(nsc) + ' ações têm indicadores (são precisas ' + SC.min_testes + ' previsões). Cálculo de ' + e(fmt(deStr(SC.gerado))) + '.' : 'O backtest ainda não foi calculado: até lá, as colunas ficam vazias e a tabela ordena pela probabilidade de hoje.') + '</p></div></details>' +
+      '<p>As ' + num(PV.acoes.length) + ' ações com previsão, ordenadas pelo Score João; com o score do modelo treinado (regressão logística) e quanto teria dado em ' + (OT26 ? OT26.ano : '2026') + ' o ótimo da Aplicação previsão de cada ação. Qualquer coluna pode ordenar. Clique numa linha para abrir a ação.</p>' +
+      '<details class="ps-det"><summary>Como se calculam as colunas</summary><div class="ps-small ps-mut"><ul>' +
+          '<li><b>Score João</b>: o score do painel da especificação de João (0 a 100), que junta a previsão de hoje a 21 sessões: retorno esperado, probabilidade de subida, de superar custos e de tocar −10%, expected shortfall e custo (Análise João: VECM ou VAR com GJR-GARCH e simulação). Ordena as ações pela previsão de hoje; não mede a qualidade do modelo.</li>' +
+          '<li><b>Score do modelo treinado</b>: o modelo treinado (regressão logística sobre as probabilidades dos outros modelos e indicadores da ação) no critério do modelo com que o ótimo compra (se o ótimo compra sem modelo, o critério +5% em 5 sessões): 1 − Brier do modelo ÷ Brier da frequência histórica da ação, nos 2 anos de teste' + (OT26 ? ' (previsões até ' + e(fmt(deStr(OT26.probabilidades_ate))) + ')' : '') + '. Positivo: acertou mais do que a frequência histórica.</li>' +
+          '<li><b>Lucro em ' + (OT26 ? OT26.ano : '2026') + ' com o ótimo</b>: o ótimo que o separador Aplicação previsão da página da ação calcula por omissão' + (OT26 ? ' (compras de ' + e(fmt(deStr(OT26.de))) + ' a ' + e(fmt(deStr(OT26.ate))) + ', na abertura da sessão seguinte)' : '') + ': entre "sem modelo" e ' + (OT26 ? OT26.modelos.length + ' modelos × ' + OT26.criterios.length + ' critérios' : '16 modelos × 3 critérios') + ' com uma probabilidade mínima, e todas as regras de venda com alvos até ' + (OT26 ? pctN(OT26.limites.g) : '10') + '% e prazo até ' + (OT26 ? OT26.limites.n : 63) + ' sessões, a combinação com mais lucro (pelo menos ' + (OT26 ? OT26.min_ops : 5) + ' operações). Lucro com 1 USD por compra, sem custos, com dividendos; por baixo, o retorno médio por operação e o n.º de operações; o rato mostra a regra. É escolhido depois de ver o resultado, por isso é otimista.</li>' +
+          '<li><b>Fecho</b>: o último fecho.</li></ul>' +
+          '<p>Os indicadores de quão bem os modelos de Lévy previram (skill Brier, skill CRPS, MAPE, U de Theil, cobertura de 90%) e o skill da Análise João estão na página de cada ação, separadores Análise empírica e Análise João. ' + (OT26 ? num(Object.keys(OT26I).length) + ' ações com ótimo, cálculo de ' + e(fmt(deStr(OT26.gerado))) + ' (workflow otimo_previsao.yml).' : 'O ótimo por ação ainda não foi calculado (workflow otimo_previsao.yml): até lá, a coluna fica com "—".') + '</p></div></details>' +
       '</header>' +
       '<section class="ps-card"><div class="ps-filtros ps-pv-f"><input class="ps-in" id="ps-pq" type="search" placeholder="Pesquisar ação, empresa ou indústria" aria-label="Pesquisar" data-f="pq" value="' + e(U.pq) + '">' + pvMcSlider() + '</div>' +
-      '<div class="ps-tw"><table class="ps-t ps-pv-t" data-tab="prev" data-parcial><thead><tr><th>Ação</th><th>Indústria</th><th class="dir" title="1 − Brier do modelo ÷ Brier da frequência histórica (probabilidade de +' + a + '%)">Skill Brier</th><th class="dir" title="1 − CRPS do modelo ÷ CRPS da normal (distribuição do preço a ' + PV.horizonte + ' sessões)">Skill CRPS</th><th class="dir" title="Erro absoluto médio da mediana prevista, em % do preço real">MAPE</th><th class="dir" title="Erro da mediana prevista ÷ erro do passeio aleatório; abaixo de 1 é melhor">U de Theil</th><th class="dir" title="Fração das vezes em que o preço real caiu no intervalo de 90%">Cobertura 90%</th><th class="dir" title="Análise João: 1 − CRPS do modelo ÷ CRPS do passeio aleatório normal, a 21 sessões. Mede quão bem a ação se ajusta ao modelo">Skill João</th><th class="dir" title="Análise João: score do painel (0 a 100) com a previsão de hoje a 21 sessões">Score João</th><th class="dir" title="Fecho de ' + e(fmt(deStr(PV.data))) + '">Fecho</th></tr></thead>' +
+      '<div class="ps-tw"><table class="ps-t ps-pv-t" data-tab="prev" data-parcial><thead><tr><th>Ação</th><th>Indústria</th><th class="dir" title="Análise João: score do painel (0 a 100) com a previsão de hoje a 21 sessões">Score João</th><th class="dir" title="Modelo treinado (regressão logística): 1 − Brier ÷ Brier da frequência histórica nos 2 anos de teste, no critério do modelo do ótimo">Score do modelo treinado</th><th class="dir" title="Lucro com 1 USD por compra, sem custos, com o ótimo da Aplicação previsão em ' + (OT26 ? OT26.ano : '2026') + '">Lucro em ' + (OT26 ? OT26.ano : '2026') + ' com o ótimo</th><th class="dir" title="Fecho de ' + e(fmt(deStr(PV.data))) + '">Fecho</th></tr></thead>' +
       '<tbody data-corpo-prev>' + linhasPrev() + '</tbody></table></div></section></div>';
   };
 
@@ -3998,7 +4024,7 @@
     if (D) { render(); return; }
     main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio">A carregar…</div></div>';
     var ler = function (u) { return fetch(u, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); };
-    Promise.all([ler('site/dados/oportunidades.json'), ler('site/dados/previsao.json').catch(function () { return null; }), ler('site/dados/score_previsao.json').catch(function () { return null; }), ler('site/dados/joao.json').catch(function () { return null; }), ler('site/dados/oportunidades_passado.json').catch(function () { return null; })]).then(function (res) {
+    Promise.all([ler('site/dados/oportunidades.json'), ler('site/dados/previsao.json').catch(function () { return null; }), ler('site/dados/score_previsao.json').catch(function () { return null; }), ler('site/dados/joao.json').catch(function () { return null; }), ler('site/dados/oportunidades_passado.json').catch(function () { return null; }), ler('site/dados/otimo_2026.json').catch(function () { return null; })]).then(function (res) {
       D = res[0]; PV = res[1]; SC = res[2] && res[2].acoes && Object.keys(res[2].acoes).length ? res[2] : null;   // o ficheiro vazio quer dizer que ainda não correu
       PS = res[4] && res[4].entradas ? res[4] : null;
       JO = res[3] && res[3].acoes && Object.keys(res[3].acoes).length ? res[3] : null;
@@ -4007,6 +4033,8 @@
       D.oportunidades.forEach(function (o) { (IDX[o.w + '-' + o.d] = IDX[o.w + '-' + o.d] || []).push(o); IDX_S[o.s] = true; });
       Object.keys(IDX).forEach(function (k) { IDX[k].sort(function (a, b) { return b.anos - a.anos || b.gmin - a.gmin; }); });
       if (PV) PV.acoes.forEach(function (x) { PVI[x.s] = x; });
+      OT26 = res[5] && res[5].acoes && res[5].colunas ? res[5] : null;
+      if (OT26) Object.keys(OT26.acoes).forEach(function (s) { var o = {}; OT26.colunas.forEach(function (c, i) { o[c] = OT26.acoes[s][i]; }); OT26I[s] = o; });
       render();
     }).catch(function (err) {
       main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio">Não foi possível ler os dados (' + e(err.message) + ').</div></div>';

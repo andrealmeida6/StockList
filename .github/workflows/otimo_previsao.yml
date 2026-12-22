@@ -1,0 +1,124 @@
+# Lucro em 2026 com o ótimo, por ação (23/12/2026, pedido do André: "na página da previsão colocares uma coluna com o
+# valor no último ano com base no ótimo"): para cada ação, o ótimo que o separador "Aplicação previsão" da página da
+# ação calcula por omissão (janeiro a dezembro do ano do último dado, alvos até 10%, prazo até 63 sessões, custo 0,
+# 1 USD por compra, "sem modelo" ou 16 modelos × 3 critérios com as probabilidades por sessão do ramo dados-semana5).
+# scripts/otimo_previsao.js corre as próprias funções de site/app.js (c5Lista, c5Procurar, otPrep, ...), por isso os
+# números são os mesmos da página. Grava site/dados/otimo_2026.json e faz um commit no main.
+# Não usa secrets nem o Supabase: lê acoes/<T>.parquet do artefacto "parquets" da última carga completa do precos.yml
+# (para não gastar o egress do Supabase) e os .bin do ramo dados-semana5.
+# Só corre a pedido (Actions -> "Lucro com o ótimo (Previsão)" -> Run workflow), sem agendamento: ≈ 1 s por ação,
+# 8 partes em paralelo (≈ 12 min cada). Depois do juntar, scripts/verificar_semana5_acao.py --otimo refaz em Python,
+# sem o código do site, as operações da regra escolhida numa amostra de ações e confere lucro, operações e dividendos.
+name: Lucro com o ótimo (Previsão)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ano:
+        description: "Ano do período (janeiro a dezembro); as ações sem dados nesse ano ficam de fora"
+        default: "2026"
+
+permissions:
+  contents: write
+  pages: write
+  actions: read
+
+concurrency:
+  group: otimo-previsao
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+env:
+  PYTHONUTF8: "1"
+  ANO: ${{ inputs.ano || '2026' }}
+jobs:
+  parte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        i: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Última carga de preços com o artefacto "parquets"
+        id: carga
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=parquets&per_page=1" --jq '.artifacts[0] | select(.expired == false) | .workflow_run.id')
+          if [ -z "$id" ]; then echo "::error::Sem artefacto parquets válido: corra o precos.yml (completo) primeiro."; exit 1; fi
+          c=$(gh api "repos/${{ github.repository }}/actions/runs/$id" --jq '.conclusion + " " + .created_at')
+          echo "Carga $id: $c"
+          case "$c" in success*) ;; *) echo "::error::A carga $id do artefacto parquets não acabou com sucesso ($c)."; exit 1;; esac
+          echo "run=$id" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          name: parquets
+          path: dados
+          run-id: ${{ steps.carga.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/checkout@v7
+        with:
+          ref: dados-semana5
+          path: bins
+      - run: node scripts/otimo_previsao.js parte ${{ matrix.i }} 8 dados/acoes bins parte_${{ matrix.i }}.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: otimo-parte-${{ matrix.i }}
+          path: parte_${{ matrix.i }}.json
+          retention-days: 7
+
+  juntar:
+    needs: parte
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: otimo-parte-*
+          path: partes
+          merge-multiple: true
+      - run: node scripts/otimo_previsao.js juntar partes site/dados/otimo_2026.json
+      - name: Última carga de preços com o artefacto "parquets"
+        id: carga
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=parquets&per_page=1" --jq '.artifacts[0] | select(.expired == false) | .workflow_run.id')
+          echo "run=$id" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          name: parquets
+          path: dados
+          run-id: ${{ steps.carga.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/checkout@v7
+        with:
+          ref: dados-semana5
+          path: bins
+      - name: Verificação independente (Python) numa amostra
+        run: |
+          amostra=$(python -c "import json; a=sorted(json.load(open('site/dados/otimo_2026.json'))['acoes']); s=set(a[::max(1,len(a)//40)]) | {x for x in ('AAPL','TSLA','KO','NVDA','MSFT') if x in a}; print(' '.join(sorted(s)))")
+          python scripts/verificar_semana5_acao.py --otimo site/dados/otimo_2026.json --local dados/acoes --bins bins $amostra
+      - name: Commit no main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/dados/otimo_2026.json
+          if git diff --cached --quiet; then echo "Sem alterações"; exit 0; fi
+          git commit -m "Previsão: lucro em $ANO com o ótimo por ação (workflow otimo_previsao.yml)"
+          for k in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break; sleep 5; done
+      - name: Build do GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || echo "O Pages publica no próximo commit"
