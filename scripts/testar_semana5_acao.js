@@ -25,8 +25,14 @@ const [base, local, sym, pasta] = process.argv.slice(2);
     await p.waitForSelector('[data-c5-tab]', { timeout: 120000 });
     const J = await p.evaluate(() => fetch('site/dados/semana5_acoes.json').then(r => r.json()));
     const A = J.acoes[sym];
+    const S5C = (await p.evaluate(() => fetch('site/dados/semana5.json').then(r => r.json()))).criterios;
     for (let c = 0; c < 3; c++) {
-      if (c) { await p.click('[data-a="s5critA"][data-v="' + c + '"]'); await p.waitForTimeout(400); await p.waitForSelector('[data-c5-tab]'); }
+      // 23/12/2026: sem botões de critério; o critério muda com o alvo e o prazo da calculadora (e a tabela dos modelos segue-o)
+      const Cc = S5C[c], G = String(Cc.ganho * 100), K = String(Cc.sessoes);
+      for (const [k, v] of [['g1', G], ['g2', G], ['n1', K], ['nmax', K]]) { await p.fill('[data-c5="' + k + '"]', v); await p.waitForTimeout(150); }
+      await p.waitForTimeout(500); await p.waitForSelector('[data-c5-tab]');
+      const tit = await p.$eval('.ps-s5-crit b', x => x.innerText);
+      ok(new RegExp('\\+' + G.replace('.', ',') + '% .* ' + K + ' sessões').test(tit), 'tabela dos modelos segue a calculadora: ' + tit);
       const txt = await p.$eval('[data-c5-tab] + p', x => x.innerText.replace(/\s+/g, ' '));
       const m = txt.match(/Acertou .* em (\S+) de (\S+) compras/), ac = num(m[1]), n = num(m[2]);
       const taxa = A.taxa[c * 2] / 1000, dif = Math.abs(ac / n - taxa);
@@ -38,12 +44,13 @@ const [base, local, sym, pasta] = process.argv.slice(2);
       const barras = await p.$$eval('[data-graf="c5"] rect.c5-hit', a => a.length);
       ok(barras === ac, 'barras = acertos: ' + barras + ' contra ' + ac);
     }
-    await p.click('[data-a="s5critA"][data-v="0"]'); await p.waitForTimeout(400); await p.waitForSelector('[data-c5-tab]');
+    ok(!(await p.$('[data-a="s5critA"]')), 'sem botões de critério dentro da ação');
+    await p.click('[data-a="c5Repor"]'); await p.waitForTimeout(400); await p.waitForSelector('[data-c5-tab]');
     // 22/12/2026: o modelo decide quando compra (probabilidades por sessão do ramo dados-semana5)
     const temP = await p.$eval('[data-c5="modelo"]', x => !x.disabled && x.options.length > 1);
-    console.log('probabilidades por sessão: ' + (temP ? 'sim (' + await p.$eval('[data-c5="modelo"]', x => x.options.length - 1) + ' modelos)' : 'não'));
+    console.log('probabilidades por sessão: ' + (temP ? 'sim (' + await p.$eval('[data-c5="modelo"]', x => x.options.length - 1) + ' modelos × critérios)' : 'não'));
     if (temP) {
-      await p.selectOption('[data-c5="modelo"]', 'treinado'); await p.fill('[data-c5="pmin"]', '40'); await p.waitForTimeout(500);
+      await p.selectOption('[data-c5="modelo"]', '0|treinado'); await p.fill('[data-c5="pmin"]', '40'); await p.waitForTimeout(500);
       let pm = 40;
       if (!(await p.$('[data-c5-tab]'))) {   // ações com probabilidades baixas (AAPL): nunca compra a 40%
         ok(/Nenhuma compra/.test(await p.$eval('[data-c5-tw] .ps-vazio', x => x.innerText)), 'aviso de nenhuma compra a 40%');

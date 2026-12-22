@@ -609,3 +609,12 @@ Pedido do André: dentro de cada ação, no separador "Aplicação previsão", e
 - **Novo:** dividendos (tirados do adj close, contados quando a data ex cai dentro da operação, como nas Oportunidades) e "sem prazo" (a operação fica aberta até ao alvo ou ao stop; as que não chegaram são avaliadas ao último fecho).
 - **Linha do tempo:** fica no bloco "Quando acertou", sem a tabela.
 - **Verificação:** `scripts/verificar_semana5_acao.py --modelo vg_deriva --pmin 12.5 --crit ... --regra 10,0,10,63,0 AAPL`: 413 compras, +24,47 USD, dividendos +0,20, igual à página; regra de origem 5,5,5,5,0: +1,16 USD (dividendos 0,03); sem prazo 5,5,5,0,0: +22,53 USD, dividendos 0,21, 35 abertas, iguais. `scripts/testar_semana5_acao.js`: AAPL TUDO OK.
+
+## Aplicação previsão: uma só vista, comandada pela calculadora (23/12/2026)
+
+Pedido do André: sem os botões "+5% em 5 sessões / +2,5% em 5 sessões / +5% em 30 sessões" dentro da ação; "só uma visão em que, com base no que está na calculadora, se adapta, tal como nas Oportunidades".
+- **Sem botões de critério.** O critério das probabilidades passa para o campo "Quando compra": cada um dos 16 modelos aparece com os 3 critérios (grupos "Probabilidade de chegar a …", p. ex. "Modelo treinado · +5% em 30 sessões"); 48 opções e "sem modelo".
+- **Tabela dos modelos:** segue o critério do modelo escolhido; sem modelo, o critério mais perto do alvo e do prazo da calculadora (distância |alvo − G| ÷ 5 + |prazo − K| ÷ 30; sem prazo conta como 30). O título diz qual é.
+- **Período "2 anos de teste":** de 18/12/2024 a 10/12/2026, o mesmo para todos (o teste do critério de 30 sessões acaba a 04/11/2026; depois disso esses modelos não têm probabilidade e as sessões não contam como compra).
+- **Ótimo:** procura nas 49 formas de comprar (16 modelos × 3 critérios e sem modelo). AAPL: Merton (deriva das opções) adaptado, +5% em 30 sessões ≥ 58 %, alvo +10 %, prazo 63: +25,26 USD em 391 operações, dividendos +0,20 USD. TSLA: Modelo treinado, +5% em 5 sessões ≥ 34,5 %: +17,36 USD em 394.
+- **Verificação:** `scripts/verificar_semana5_acao.py` (com `--regra` usa agora o mesmo período): AAPL `--modelo merton_cal --pmin 58 --crit 2 --regra 10,0,10,63,0` = +25,26 USD, dividendos +0,20 USD, 391 compras; TSLA treinado ≥ 34,5 % = +17,36 USD; TSLA 5,5,5,5,0 sem modelo = −0,44 USD. Iguais à página. `scripts/testar_semana5_acao.js` (critério mudado pelos campos da calculadora; a tabela dos modelos tem de o seguir): AAPL e TSLA TUDO OK.

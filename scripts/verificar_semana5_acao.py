@@ -38,6 +38,8 @@ for s in args:
     for ci, cr in enumerate(S5['criterios']):
         if crit_so is not None and ci != crit_so: continue
         g, h, de, ate = cr['ganho'], cr['sessoes'], cr['teste']['de'], cr['teste']['ate']
+        if regra:   # 23/12/2026: a calculadora usa os 2 anos de teste de todos os critérios juntos (o de 30 sessões acaba antes)
+            de, ate = min(c['teste']['de'] for c in S5['criterios']), max(c['teste']['ate'] for c in S5['criterios'])
         orig = [k for k in range(N - 1) if de <= d[k] <= ate]
         if modelo:
             orig = [k for k in orig if d[k] in B and B[d[k]][ci, mi] != 255 and B[d[k]][ci, mi] >= pmin * 2]

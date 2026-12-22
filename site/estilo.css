@@ -801,3 +801,6 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 /* telemóvel: a linha Período / Quando compra / Probabilidade mínima em coluna, cada campo a toda a largura
    (em coluna o flex-basis de 280px virava altura e deixava um espaço vazio) */
 @media (max-width:640px){.ps-c5-f>.ps-calc-c,.ps-c5-f>.ps-c5-mod{flex:none;width:100%;min-width:0}}
+/* 23/12/2026: título da tabela dos modelos dentro da ação (o critério segue a calculadora) */
+.ps-s5-crit{margin:4px 20px 10px;font-size:13.5px;line-height:1.5}
+.ps-s5-crit .ps-small{margin-left:6px}
