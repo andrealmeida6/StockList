@@ -34,7 +34,10 @@ Lê acoes/<T>.parquet do Storage público (sem credenciais). Não escreve no Sup
 Uso:
   python scripts/semana5_treino.py parte <i> <n> <saida.npz>     parte i (0..n−1) das ações de site/dados/previsao.json
   python scripts/semana5_treino.py acoes <saida.npz> AAPL KO ...  só estas ações (teste)
-  python scripts/semana5_treino.py juntar <pasta_partes> [site/dados/semana5.json]
+  python scripts/semana5_treino.py juntar <pasta_partes> [site/dados/semana5.json] [pasta_por_acao]
+      pasta_por_acao (22/12/2026, pedido do André: a calculadora de cada ação compra só quando o modelo diz): um ficheiro
+      binário por ação com a probabilidade de subida de cada modelo em cada origem do teste (ver gravar_por_acao);
+      o workflow põe-nos no ramo dados-semana5, que o site lê em raw.githubusercontent.com.
 Variáveis: TESTE_DIAS (730), RECAL (21), RECAL_TREINO (126), PROCESSOS (núcleos).
 """
 import os
@@ -362,7 +365,33 @@ def calc_bins(p, r, rs, y):
             [round(float(v), 4) for v in np.bincount(k, weights=rs, minlength=101)]]
 
 
-def juntar(pasta, saida):
+def gravar_por_acao(pasta, A, D, P, corte):
+    """Um ficheiro <SIMB>.bin por ação com as probabilidades de subida de cada modelo em cada origem do teste.
+    P: lista por critério de matrizes (origens × MODELOS) uint8, 0..200 = probabilidade × 200 (passos de 0,5 p.p.), 255 = sem valor.
+    Formato (little-endian): b"S5P1", n (uint16), n.º de critérios (uint8), n.º de modelos (uint8), dia base (int32,
+    dias desde 1970-01-01), dias (uint16 × n, desde o dia base), probabilidades (uint8 × n × critérios × modelos).
+    Só as origens do teste (D ≥ corte) com valor em pelo menos um critério. Lido em site/app.js (c5Carregar)."""
+    os.makedirs(pasta, exist_ok=True)
+    te = D >= corte
+    Q = np.stack([p for p in P], 1)                       # (origens, critérios, modelos)
+    tem = te & (Q != 255).any((1, 2))
+    ordem = np.lexsort((D[tem], A[tem]))
+    idx = np.where(tem)[0][ordem]
+    simb = A[idx]
+    ini = np.r_[0, np.where(simb[1:] != simb[:-1])[0] + 1, len(idx)]
+    n_fich = 0
+    for a, b in zip(ini[:-1], ini[1:]):
+        rows = idx[a:b]
+        d = D[rows]
+        base = int(d.min())
+        cab = b"S5P1" + np.array([len(rows)], "<u2").tobytes() + bytes([len(P), len(MODELOS)]) + np.array([base], "<i4").tobytes()
+        with open(os.path.join(pasta, f"{simb[a]}.bin"), "wb") as f:
+            f.write(cab + (d - base).astype("<u2").tobytes() + Q[rows].astype("u1").tobytes())
+        n_fich += 1
+    print(f"Gravados {n_fich} ficheiros por ação em {pasta} ({sum(os.path.getsize(os.path.join(pasta, x)) for x in os.listdir(pasta)) / 1048576:.0f} MB)")
+
+
+def juntar(pasta, saida, pasta_acao=None):
     Xs, ys, rs, ds, As, hoje, erros = [], [], [], [], [], {}, {}
     for c in sorted(glob.glob(os.path.join(pasta, "*.npz"))):
         z = np.load(c, allow_pickle=False)
@@ -381,6 +410,7 @@ def juntar(pasta, saida):
            "escaloes": ESCALOES[:-1] + [1.0], "janela": JANELA, "recal": RECAL, "recal_treino": RECAL_TREINO,
            "passo_treino": PASSO_TREINO, "stop": STOP, "teste_dias": TESTE_DIAS, "criterios": []}
     W, CAL, FQM = {}, {}, {}
+    P_SOBE = []                                          # por critério: probabilidades de subida de cada modelo em cada origem (uint8)
     _, inv_a = np.unique(A, return_inverse=True)
     nomes_a = np.unique(A)
     por_acao = {}                                        # skill no teste por ação: [critério][sentido][modelo]
@@ -421,6 +451,10 @@ def juntar(pasta, saida):
                     cols += [B[:, k], prever(np.column_stack([np.ones(len(B)), logit(B[:, k]), logit(fq)]), cal[k])]
                 return np.column_stack(cols + [prever(Ztr_all[msk], w)])
             Ptr, Pte = tab(tr), tab(te)
+            if e == 0:
+                q = np.full((len(D), len(MODELOS)), 255, "u1")
+                q[te] = np.clip(np.rint(np.nan_to_num(Pte, nan=1.275) * 200), 0, 255).astype("u1")   # nan → 255
+                P_SOBE.append(q)
             ev = {"taxa_treino": round(float(y[tr].mean()), 5), "taxa_teste": round(float(y[te].mean()), 5),
                   "treino": score(Ptr, y[tr], A[tr]), "teste": score(Pte, y[te], A[te]),
                   "fiabilidade_teste": {m: fiabilidade(Pte[:, k], y[te]) for k, m in enumerate(MODELOS)},
@@ -442,6 +476,8 @@ def juntar(pasta, saida):
                 print(f"    {m:>8}: treino Brier {a['brier']:.5f} skill {a['skill']:+.4f} | teste Brier {b['brier']:.5f} "
                       f"skill {b['skill']:+.4f} ± {b['ep']:.4f}")
         res["criterios"].append(cr)
+    if pasta_acao:
+        gravar_por_acao(pasta_acao, A, D, P_SOBE, corte)
     hs = sorted(hoje)
     if hs:
         Xh = np.array([hoje[s]["x"] for s in hs], "f4")
@@ -508,7 +544,8 @@ def main():
     elif modo == "acoes":
         correr(sys.argv[3:], sys.argv[2])
     elif modo == "juntar":
-        juntar(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else os.path.join(RAIZ, "site", "dados", "semana5.json"))
+        juntar(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else os.path.join(RAIZ, "site", "dados", "semana5.json"),
+               sys.argv[4] if len(sys.argv) > 4 else None)
     else:
         sys.exit(__doc__)
 

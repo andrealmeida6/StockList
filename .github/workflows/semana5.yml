@@ -1,6 +1,9 @@
 # 5 sessões ±5% com base de treino e base de teste (scripts/semana5_treino.py; pedido do André, 18/12/2026):
 # treina uma regressão logística com todo o histórico e testa-a nos últimos 2 anos, contra a frequência da ação,
-# o Merton, o Variance Gamma, a Normal e o GJR-GARCH da Análise João. Grava site/dados/semana5.json.
+# o Merton, o Variance Gamma, a Normal e o GJR-GARCH da Análise João. Grava site/dados/semana5.json e, desde 22/12/2026,
+# um ficheiro por ação com a probabilidade de cada modelo em cada sessão do teste (≈ 120 MB), no ramo dados-semana5:
+# um ramo órfão com um único commit, substituído em cada execução (git push --force), para o histórico do main não
+# crescer. O site lê-os em raw.githubusercontent.com/andrealmeida6/StockList/dados-semana5/<SIMB>.bin.
 # Não usa secrets: lê o Storage público do Supabase (acoes/<T>.parquet) e não escreve nele.
 # Corre quando este ficheiro muda no main e a pedido (Actions -> "5 sessões ±5% (treino e teste)" -> Run workflow).
 name: 5 sessões ±5% (treino e teste)
@@ -76,7 +79,7 @@ jobs:
           merge-multiple: true
           run-id: ${{ inputs.partes_de || github.run_id }}
           github-token: ${{ github.token }}
-      - run: python scripts/semana5_treino.py juntar partes site/dados/semana5.json
+      - run: python scripts/semana5_treino.py juntar partes site/dados/semana5.json dados_acoes
       - name: Commit no main
         run: |
           git config user.name "github-actions[bot]"
@@ -89,3 +92,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || echo "O Pages publica no próximo commit"
+      - name: Ramo dados-semana5 (um só commit, substituído de cada vez)
+        run: |
+          cd dados_acoes
+          printf '%s\n' "# Probabilidades por sessão de cada ação" "" "Gerado por \`.github/workflows/semana5.yml\` (\`scripts/semana5_treino.py juntar\`, função \`gravar_por_acao\`): um \`<SIMB>.bin\` por ação com a probabilidade de subida de cada modelo em cada sessão dos 2 anos de teste. O site lê-os no separador Aplicação previsão de cada ação. Este ramo tem sempre um único commit, substituído em cada execução." > README.md
+          git init -q -b dados-semana5
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Probabilidades por sessão de cada ação (workflow semana5.yml)"
+          git push --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" dados-semana5
