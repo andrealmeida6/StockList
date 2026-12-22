@@ -809,3 +809,16 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-c5-k{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 4px 0 2px;vertical-align:baseline}
 .ps-c5-k.ok{background:var(--ok)}.ps-c5-k.no{background:var(--err)}.ps-c5-k.pa{background:var(--line)}
 .ps-c5-perw .ps-per-b{padding:0;border-radius:1px}
+/* Sinais consistentes (22/12/2026) */
+.ps-sn-r{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 24px;margin-bottom:14px}
+.ps-sn-r span{display:block;font-size:12.5px;font-weight:600;color:var(--muted)}
+.ps-sn-r b{display:block;font-size:14.5px;margin-top:2px}.ps-sn-r b::first-letter{text-transform:uppercase}
+.ps-sn-r small{color:var(--muted);font-size:12px}
+.ps-sn-kp{margin-bottom:14px}.ps-sn-kp .ps-kpi b{font-size:22px}
+.ps-sn-kp .ps-pos,.ps-sn-r .ps-pos{color:var(--ok)}.ps-sn-kp .ps-neg,.ps-sn-r .ps-neg{color:var(--err)}
+.ps-sn-leg{color:var(--muted)}
+.ps-sn-k{display:inline-block;width:16px;height:3px;border-radius:2px;background:#A9B6C9;margin:0 5px 0 10px;vertical-align:middle}
+.ps-sn-k:first-child{margin-left:0}.ps-sn-k.c{background:var(--ok)}.ps-sn-k.s{background:var(--err)}
+.gr-sn0{stroke:#A9B6C9;fill:none}.gr-snc{stroke:var(--ok);fill:none}.gr-sns{stroke:var(--err);fill:none}
+.gr-pt.gr-sn0{fill:#8A99B0}.gr-pt.gr-snc{fill:var(--ok)}.gr-pt.gr-sns{fill:var(--err)}
+.gr-linha.gr-snc,.gr-linha.gr-sns{stroke-width:2.6}

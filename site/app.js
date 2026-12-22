@@ -1023,6 +1023,7 @@
         '<section class="ps-card ps-mt" data-bloco="artigos"></section>' +
         (pv && pv.curva ? cartaoLiquidez(pv) : '') + '</div>' +
       '<div class="ps-painel" role="tabpanel" id="painel-am" aria-labelledby="tab-am" data-painel="am" hidden>' +
+        '<section class="ps-card ps-mt" data-bloco="sinais-acao" hidden></section>' +
         '<section class="ps-card ps-mt" data-bloco="s5-acao"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar…</div></section>' +
         '<section class="ps-card ps-mt" data-bloco="s5-calc"></section></div>' +
       '<div class="ps-painel" role="tabpanel" id="painel-joao" aria-labelledby="tab-joao" data-painel="joao" hidden>' +
@@ -1294,6 +1295,79 @@
       usd2(o.r, true) + ' em ' + num(o.n) + ' operaç' + (o.n === 1 ? 'ão' : 'ões') + ' (' + pOp(o.r, o.n) + ' por operação), dos quais dividendos ' + usd2(o.d, true) + '. Escolhido depois de ver o resultado: otimista.' + (bom ? '' : ' Nenhuma combinação dá lucro neste período.');
     return '<td data-l="Lucro em ' + OT26.ano + ' com o ótimo" class="dir"' + dn(o.r) + ' title="' + e(t) + '"><span class="ps-pv-a"><b class="' + (bom ? 'ps-pos' : 'ps-neg') + '">' + usd2(o.r, true) + '</b><small>' + pOp(o.r, o.n) + ' · ' + num(o.n) + ' operaç' + (o.n === 1 ? 'ão' : 'ões') + '</small></span></td>';
   };
+  /* --- Sinais consistentes (22/12/2026, pedido do André: "a ideia não é tocar 5%, é encontrar o ótimo, e o ótimo pode
+     também ser fazer short, mas com consistência nos 3 anos"). site/dados/sinais.json (scripts/sinal_consistente.py):
+     por ação, a regra escolhida só com 2016 a 2023 e o que deu em 2024, 2025 e 2026, com as operações. */
+  var SN = null, SN_ORD = { forte: 0, consistente: 1, falhou: 2 };
+  var SN_EST = { forte: ['ok', 'Indício forte'], consistente: ['warn', '3 anos, mas pode ser acaso'], falhou: ['', 'Não se repetiu'] };
+  var snRet = function (v) { return '<b class="' + (v > 0 ? 'ps-pos' : v < 0 ? 'ps-neg' : '') + '">' + pct(v, 1) + '</b>'; };
+  var snP = function (p) { return p < 0.001 ? 'menos de 0,1%' : (p * 100).toFixed(1).replace('.', ',') + '%'; };
+  var snLado = function (l) { return l > 0 ? 'Comprar' : 'Short'; };
+  var snAberta = function (a) { var o = a.ops && a.ops[a.ops.length - 1]; return o && o.tipo === 'aberta' ? o : null; };
+  var snMod = function (r) {
+    if (r.modelo === 'direcao') return 'Modelo de direção a ' + r.criterio + ' sessões';
+    return (S5_NOME[r.modelo] || (r.modelo === 'freq' ? 'Frequência da ação' : r.modelo)) + ' (' + ({ g5s5: '±5% em 5 sessões', g2s5: '±2,5% em 5 sessões', g5s30: '±5% em 30 sessões' }[r.criterio] || r.criterio) + ')';
+  };
+  var snQuando = function (r) {
+    var f = Math.round(r.forte * 100), l = [];
+    if (r.alto) l.push((r.alto > 0 ? 'compra' : 'short') + ' quando o sinal está nos ' + f + '% mais altos do último ano');
+    if (r.baixo) l.push((r.baixo > 0 ? 'compra' : 'short') + ' quando está nos ' + f + '% mais baixos');
+    return l.join('; ');
+  };
+  var snNiv = function (k, vol) { return pct(k * vol, 1).replace('+', ''); };
+  var snSaida = function (r, vol) { return (r.alvo == null ? 'sem alvo' : 'alvo ' + snNiv(r.alvo, vol)) + ', ' + (r.stop == null ? 'sem stop' : 'stop ' + snNiv(r.stop, vol)) + ', máximo ' + r.prazo + ' sessões'; };
+  var snChip = function (a) { var x = SN_EST[a.estado]; return '<span class="ps-chip ' + x[0] + '">' + x[1] + '</span>'; };
+  var snHoje = function (a) {
+    var o = snAberta(a);
+    if (a.estado === 'falhou') return '<span class="ps-mut">Não usar</span>';
+    if (a.estado !== 'forte') return '<span class="ps-mut">' + (o ? (o.lado > 0 ? 'Comprado' : 'Em short') + ', sem indício forte' : 'Esperar') + '</span>';
+    if (o) return (o.lado > 0 ? 'Comprado' : 'Em short') + '<small class="ps-mut"> desde ' + e(dataPT(o.entra)) + '</small>';
+    return a.hoje.lado ? '<b class="' + (a.hoje.lado > 0 ? 'ps-pos' : 'ps-neg') + '">' + snLado(a.hoje.lado) + '</b>' : '<span class="ps-mut">Esperar</span>';
+  };
+  var snCartao = function () {
+    if (!SN) return '';
+    var l = Object.keys(SN.acoes).map(function (s) { return [s, SN.acoes[s]]; }), com = l.filter(function (x) { return x[1].regra; }), sem = l.filter(function (x) { return !x[1].regra; });
+    com.sort(function (x, y) { return SN_ORD[x[1].estado] - SN_ORD[y[1].estado] || x[1].p - y[1].p; });
+    var nf = com.filter(function (x) { return x[1].estado === 'forte'; }).length, n3 = com.filter(function (x) { return x[1].anos_pos === 3; }).length, esp = com.reduce(function (s, x) { return s + x[1].acaso3; }, 0);
+    return '<section class="ps-card" data-bloco="sinais"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>O que cada ação faz depois do sinal</h2><span class="ps-mut ps-small">' + num(l.length) + ' maiores ações · dados até ' + e(fmt(deStr(SN.ate))) + '</span></div>' +
+      '<div class="ps-card-body"><p>Regra escolhida com ' + SN.escolha[0] + ' a ' + SN.escolha[1] + ' e medida depois, sem lhe mexer. <b>' + n3 + ' de ' + com.length + '</b> deram lucro nos 3 anos; com sinais ao acaso seriam cerca de ' + Math.round(esp) + '. <b>' + (nf ? nf + (nf === 1 ? ' tem' : ' têm') + ' indício forte.' : 'Nenhuma tem indício forte: por agora, o sinal não serve para decidir.') + '</b></p></div>' +
+      '<div class="ps-tw"><table class="ps-t ps-sn-t" data-tab="sinais"><thead><tr><th>Ação</th><th>Indício</th><th>Hoje</th>' + SN.teste.map(function (y) { return '<th class="dir">' + y + '</th>'; }).join('') + '<th class="dir">3 anos</th><th class="dir" title="Comprar no início de ' + SN.teste[0] + ' e guardar">Guardar</th><th class="dir" title="Probabilidade de sinais ao acaso, com a mesma regra, darem pelo menos este lucro. Quanto menor, melhor.">Acaso</th></tr></thead><tbody>' +
+      com.map(function (x) {
+        var s = x[0], a = x[1], g = SN.teste.reduce(function (q, y) { return q * (1 + a.guardar[y]); }, 1) - 1;
+        return '<tr class="liga" data-ir="acao/' + e(s) + '~am"><td data-l="Ação"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(s) + '~am') + '">' + e(s) + '</a></td><td data-l="Indício" data-v="' + SN_EST[a.estado][1] + '">' + snChip(a) + '</td><td data-l="Hoje">' + snHoje(a) + '</td>' +
+          SN.teste.map(function (y) { var v = a.teste[y]; return '<td data-l="' + y + '" class="dir" data-n="' + v[0] + '" title="' + v[1] + ' operações">' + snRet(v[0]) + '</td>'; }).join('') +
+          '<td data-l="3 anos" class="dir" data-n="' + a.total + '">' + snRet(a.total) + '</td><td data-l="Guardar" class="dir" data-n="' + g + '">' + pct(g, 1) + '</td><td data-l="Acaso" class="dir" data-n="' + a.p + '">' + snP(a.p) + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<div class="ps-card-body"><p class="ps-small ps-mut">Lucro com ' + pct(SN.custo, 1).replace('+', '') + ' de custo por operação, uma posição de cada vez.' + (sem.length ? ' Sem regra consistente até ' + SN.escolha[1] + ': ' + sem.map(function (x) { return e(x[0]); }).join(', ') + '.' : '') + '</p></div></section>';
+  };
+  var snAcao = function (sym) {
+    var a = SN && SN.acoes[sym], cab = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>O que ' + e(sym) + ' faz depois do sinal</h2>' + (a && a.regra ? snChip(a) : '') + '</div>';
+    if (!a) return '';
+    if (!a.regra) return cab + '<div class="ps-card-body"><p>Nenhuma das ' + num(SN.regras) + ' regras, comprar ou short, foi consistente nesta ação de ' + SN.escolha[0] + ' a ' + SN.escolha[1] + '. Não há sinal a seguir.</p></div>';
+    var r = a.regra, E = EST, ops = a.ops, S = E && E.sym === sym ? E.S : null, g = '', vol = a.hoje.vol;
+    if (S) {
+      var i0 = 0; while (i0 < S.n && S.d[i0] < SN.teste[0] + '-01-01') i0++;
+      var pos = {}, nn = S.n - i0, mk = function () { return new Array(nn).fill(null); }, cL = mk(), cS = mk(), y = Array.prototype.slice.call(S.c, i0);
+      for (var j = i0; j < S.n; j++) pos[S.d[j]] = j - i0;
+      ops.forEach(function (o) { var u = pos[o.entra], v = pos[o.sai]; if (u == null || v == null) return; for (var k = u; k <= v; k++) (o.lado > 0 ? cL : cS)[k] = y[k]; });
+      var em = function (i) { var d = S.d[i0 + i]; return ops.filter(function (o) { return o.entra <= d && d <= o.sai; })[0]; };
+      g = '<p class="ps-sn-leg ps-small"><span class="ps-sn-k"></span>sem posição <span class="ps-sn-k c"></span>comprado <span class="ps-sn-k s"></span>em short</p>' + grafico('sinais', {
+        n: nn, alto: 260, largura: larguraGraf('sinais-acao'), aria: 'Preço de ' + sym + ' com as posições da regra',
+        series: [{ cls: 'gr-sn0', y: y }, { cls: 'gr-snc', y: cL }, { cls: 'gr-sns', y: cS }], xRotulo: function (i) { return dataPT(S.d[i0 + i], true); },
+        tooltip: function (i) { var o = em(i); return '<div class="ps-tip-d">' + e(dataPT(S.d[i0 + i])) + '</div>' + preco(y[i]) + ' USD' + (o ? '<div class="ps-tip-x">' + (o.lado > 0 ? 'Compra' : 'Short') + ' a ' + preco(o.pe) + '<br>Saída a ' + preco(o.ps) + ': ' + pct(o.ret, 1) + '</div>' : ''); }
+      });
+    }
+    var TP = { alvo: 'Alvo', stop: 'Stop', prazo: 'Prazo', aberta: 'Aberta' }, ab = snAberta(a), agora = ab ? 'Posição ' + (ab.lado > 0 ? 'comprada' : 'em short') + ' desde ' + dataPT(ab.entra) + ' (' + pct(ab.ret, 1) + ').' : a.hoje.lado ? 'Sinal de ' + (a.hoje.lado > 0 ? 'compra' : 'short') + ' para a abertura da próxima sessão.' : 'Sem sinal hoje: esperar.';
+    return cab + '<div class="ps-card-body"><div class="ps-sn-r"><div><span>Quando</span><b>' + e(snQuando(r)) + '</b><small>' + e(snMod(r)) + '</small></div><div><span>Saída, com a volatilidade de hoje</span><b>' + e(snSaida(r, vol)) + '</b></div><div><span>Em ' + e(dataPT(SN.ate)) + '</span><b>' + e(a.estado === 'falhou' ? 'Não usar: a regra não deu lucro nos 3 anos.' : a.estado !== 'forte' ? agora + ' Sem indício forte.' : agora) + '</b></div></div>' +
+      '<div class="ps-kpis ps-sn-kp">' + SN.teste.map(function (y) { var v = a.teste[y]; return '<div class="ps-kpi"><span>' + y + '</span>' + snRet(v[0]) + '<small>' + num(v[1]) + ' operações · guardar ' + pct(a.guardar[y], 1) + '</small></div>'; }).join('') +
+      '<div class="ps-kpi"><span>3 anos</span>' + snRet(a.total) + '<small>ao acaso: ' + snP(a.p) + ' de hipóteses de dar isto ou mais</small></div></div>' + g +
+      '<details class="ps-det"><summary>Ver as ' + num(ops.length) + ' operações</summary><div class="ps-tw"><table class="ps-t" data-tab="sinais-ops"><thead><tr><th>Entrada</th><th>Lado</th><th class="dir">Preço</th><th>Saída</th><th class="dir">Preço</th><th>Motivo</th><th class="dir">Resultado</th></tr></thead><tbody>' +
+      ops.slice().reverse().map(function (o) { return '<tr><td data-l="Entrada">' + e(dataPT(o.entra)) + '</td><td data-l="Lado">' + (o.lado > 0 ? 'Compra' : 'Short') + '</td><td data-l="Preço" class="dir">' + preco(o.pe) + '</td><td data-l="Saída">' + (o.tipo === 'aberta' ? '—' : e(dataPT(o.sai))) + '</td><td data-l="Preço" class="dir">' + preco(o.ps) + '</td><td data-l="Motivo">' + TP[o.tipo] + '</td><td data-l="Resultado" class="dir" data-n="' + o.ret + '">' + snRet(o.ret) + '</td></tr>'; }).join('') +
+      '</tbody></table></div></details>' +
+      '<details class="ps-det"><summary>Anos em que a regra foi escolhida</summary><p class="ps-small">' + Object.keys(a.escolha).map(function (y) { return y + ': ' + pct(a.escolha[y][0], 1); }).join(' · ') + '</p></details></div>';
+  };
+  var desenharSinais = function (sym) { var b = bloco('sinais-acao'); if (!b) return; b.hidden = false; /* visível antes de desenhar, para medir a largura do gráfico */ var h = snAcao(sym); b.hidden = !h; b.innerHTML = h; };
+
   /* filtro do market cap na Previsão (22/12/2026, pedido do André): o mesmo cursor duplo das Oportunidades (escala
      logarítmica de 1 M a 1 000 mM USD, posições 0..60), com o market cap de hoje (AllSTK.xlsx, previsao.json "mc").
      Fora do intervalo completo, as ações sem market cap ficam de fora. */
@@ -1831,6 +1905,7 @@
   };
   var iniciarS5Acao = function () {
     var E = EST, b = bloco('s5-acao');
+    if (E) desenharSinais(E.sym);
     if (!E || !b) return;
     s5aCarregar().then(function () { if (EST !== E) return; var x = bloco('s5-acao'); if (x) x.innerHTML = s5AcaoHtml(E.sym); c5Iniciar(); })
       .catch(function (x) { if (EST !== E) return; var y = bloco('s5-acao'); if (y) y.innerHTML = '<div class="ps-card-body ps-vazio">' + (x.message === '404' ? 'O cálculo ainda não foi feito (workflow semana5.yml).' : 'Não foi possível ler os dados (' + e(x.message) + ').') + '</div>'; });
@@ -2407,7 +2482,7 @@
           '<li><b>Fecho</b>: o último fecho.</li></ul>' +
           '<p>Os indicadores de quão bem os modelos de Lévy previram (skill Brier, skill CRPS, MAPE, U de Theil, cobertura de 90%) e o skill da Análise João estão na página de cada ação, separadores Análise empírica e Análise João. ' + (OT26 ? num(Object.keys(OT26I).length) + ' ações com ótimo, cálculo de ' + e(fmt(deStr(OT26.gerado))) + ' (workflow otimo_previsao.yml).' : 'O ótimo por ação ainda não foi calculado (workflow otimo_previsao.yml): até lá, a coluna fica com "—".') + '</p></div></details>' +
       '</header>' +
-      '<section class="ps-card"><div class="ps-filtros ps-pv-f"><input class="ps-in" id="ps-pq" type="search" placeholder="Pesquisar ação, empresa ou indústria" aria-label="Pesquisar" data-f="pq" value="' + e(U.pq) + '">' + pvMcSlider() + '</div>' +
+      snCartao() + '<section class="ps-card' + (SN ? ' ps-mt' : '') + '"><div class="ps-filtros ps-pv-f"><input class="ps-in" id="ps-pq" type="search" placeholder="Pesquisar ação, empresa ou indústria" aria-label="Pesquisar" data-f="pq" value="' + e(U.pq) + '">' + pvMcSlider() + '</div>' +
       '<div class="ps-tw"><table class="ps-t ps-pv-t" data-tab="prev" data-parcial><thead><tr><th>Ação</th><th>Indústria</th><th class="dir" title="Análise João: score do painel (0 a 100) com a previsão de hoje a 21 sessões">Score João</th><th class="dir" title="Modelo treinado (regressão logística): 1 − Brier ÷ Brier da frequência histórica nos 2 anos de teste, no critério do modelo do ótimo">Score do modelo treinado</th><th class="dir" title="Lucro com 1 USD por compra, sem custos, com o ótimo da Aplicação previsão em ' + (OT26 ? OT26.ano : '2026') + '">Lucro em ' + (OT26 ? OT26.ano : '2026') + ' com o ótimo</th><th class="dir" title="Fecho de ' + e(fmt(deStr(PV.data))) + '">Fecho</th></tr></thead>' +
       '<tbody data-corpo-prev>' + linhasPrev() + '</tbody></table></div></section></div>';
   };
@@ -3758,7 +3833,7 @@
       return;
     }
     GER++; EST = null; GRAF = {};
-    var sym = pag === 'acao' ? String(r[1] || '').toUpperCase() : '';
+    var partes = pag === 'acao' ? String(r[1] || '').split('~') : [''], sym = partes[0].toUpperCase();   // #acao-<ação>~am abre na Aplicação previsão
     main.innerHTML = Paginas[pag](pag === 'acao' ? sym : (r[1] || ''));
     var ativo = pag === 'acao' ? ({ oportunidades: 1, previsao: 1, inicio: 1, pesquisa: 1 }[ANTERIOR] ? ANTERIOR : 'pesquisa') : pag;
     document.querySelectorAll('[data-nav]').forEach(function (a) {
@@ -3769,7 +3844,7 @@
     document.querySelector('[data-cabecalho]').classList.remove('open');
     if (pag === 'demo' && window.SLDemo) window.SLDemo.montar(main, String(r[1] || '').toUpperCase());
     document.title = { inicio: 'StockList', demo: 'Demo Money · StockList', pesquisa: 'Pesquisa · StockList', oportunidades: 'Oportunidades · StockList', previsao: 'Previsão · StockList', acao: sym + ' · StockList', metodo: 'Método · StockList', referencias: 'Referências · StockList' }[pag];
-    if (pag === 'acao') { if (SIMB_I[sym] || D.acoes[sym] || PVI[sym]) montarAcao(sym, GER); } else ANTERIOR = pag;
+    if (pag === 'acao') { if (SIMB_I[sym] || D.acoes[sym] || PVI[sym]) { montarAcao(sym, GER); if (partes[1] === 'am') mostrarTab('am', false); } } else ANTERIOR = pag;
   };
   var renderCal = function () { var b = main.querySelector('[data-bloco="calendario"]'); if (b) b.innerHTML = calendario(); };
 
@@ -4024,7 +4099,7 @@
     if (D) { render(); return; }
     main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio">A carregar…</div></div>';
     var ler = function (u) { return fetch(u, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); };
-    Promise.all([ler('site/dados/oportunidades.json'), ler('site/dados/previsao.json').catch(function () { return null; }), ler('site/dados/score_previsao.json').catch(function () { return null; }), ler('site/dados/joao.json').catch(function () { return null; }), ler('site/dados/oportunidades_passado.json').catch(function () { return null; }), ler('site/dados/otimo_2026.json').catch(function () { return null; })]).then(function (res) {
+    Promise.all([ler('site/dados/oportunidades.json'), ler('site/dados/previsao.json').catch(function () { return null; }), ler('site/dados/score_previsao.json').catch(function () { return null; }), ler('site/dados/joao.json').catch(function () { return null; }), ler('site/dados/oportunidades_passado.json').catch(function () { return null; }), ler('site/dados/otimo_2026.json').catch(function () { return null; }), ler('site/dados/sinais.json').catch(function () { return null; })]).then(function (res) {
       D = res[0]; PV = res[1]; SC = res[2] && res[2].acoes && Object.keys(res[2].acoes).length ? res[2] : null;   // o ficheiro vazio quer dizer que ainda não correu
       PS = res[4] && res[4].entradas ? res[4] : null;
       JO = res[3] && res[3].acoes && Object.keys(res[3].acoes).length ? res[3] : null;
@@ -4033,6 +4108,7 @@
       D.oportunidades.forEach(function (o) { (IDX[o.w + '-' + o.d] = IDX[o.w + '-' + o.d] || []).push(o); IDX_S[o.s] = true; });
       Object.keys(IDX).forEach(function (k) { IDX[k].sort(function (a, b) { return b.anos - a.anos || b.gmin - a.gmin; }); });
       if (PV) PV.acoes.forEach(function (x) { PVI[x.s] = x; });
+      SN = res[6] && res[6].acoes ? res[6] : null;
       OT26 = res[5] && res[5].acoes && res[5].colunas ? res[5] : null;
       if (OT26) Object.keys(OT26.acoes).forEach(function (s) { var o = {}; OT26.colunas.forEach(function (c, i) { o[c] = OT26.acoes[s][i]; }); OT26I[s] = o; });
       render();

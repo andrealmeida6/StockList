@@ -60,3 +60,50 @@ Pedido do André: 3 anos de teste, lucro separado por ano, o ótimo de cada aç�
 ## Refazer
 
 pip install numba (além do requirements.txt); python scripts/otimo_anual.py dados <pasta> (≈ 15 a 25 min com 4 processos) e python scripts/otimo_anual.py estudo <pasta> docs/otimo-anual.json (≈ 10 s).
+
+
+## Sinais consistentes: comprar ou short, com o mesmo resultado nos 3 anos (22/12/2026)
+
+Pedido do André: "a ideia não é tocar 5%, é encontrar o ótimo, e o ótimo pode também ser fazer short, mas temos de ter
+consistência nos 3 anos para que haja indícios fortes". Script: `scripts/sinal_consistente.py` (o método está no cabeçalho).
+Está no site: quadro na página Previsão e bloco no separador Aplicação previsão das 20 ações (`site/dados/sinais.json`).
+
+- **Sinal**: para que lado o modelo se inclina, P(subir) contra P(descer), ou um modelo de direção novo (ridge), pela posição no último ano da ação.
+- **Regra por ação**: comprar, short ou os dois, a favor ou contra o sinal, com alvo e stop em múltiplos da volatilidade e prazo de 3 a 20 sessões. 31 104 regras.
+- **Escolha**: só com 2016 a 2023, com lucro e vantagem sobre a tendência em pelo menos 6 dos 8 anos. **Teste**: 2024, 2025 e 2026, sem mexer.
+- **Indício forte**: lucro nos 3 anos e, no máximo, 5% de hipóteses de sinais ao acaso darem o mesmo (2 000 deslocações dos sinais no tempo).
+
+**Resultado: nenhuma das 20 tem indício forte.** 3 (V, WMT e AVGO) deram lucro nos 3 anos; ao acaso esperavam-se 4,9. Média: +8,9% em
+2024, +16,4% em 2025 e −0,3% em 2026; +24,2% nos 3 anos, contra +26,6% com sinais ao acaso. Todas as regras tinham passado em pelo
+menos 6 dos 8 anos de escolha: com tantas regras, há sempre algumas consistentes por sorte. Só TSM, TSLA e LLY escolheram short.
+
+| Ação | Regra | 2024 | 2025 | 2026 | 3 anos | Acaso (p) |
+| --- | --- | --- | --- | --- | --- | --- |
+| TSLA | direcao 20: alto short, baixo nada | +0,0% | +20,5% | +6,9% | +28,9% | 0,06 |
+| V | direcao 10: alto compra, baixo nada | +15,8% | +15,8% | +8,8% | +46,0% | 0,23 |
+| AMD | garch g5s5: alto nada, baixo compra | +0,0% | +50,0% | +7,8% | +61,8% | 0,26 |
+| AMZN | vg g2s5: alto compra, baixo nada | +50,0% | −15,0% | +0,5% | +28,2% | 0,39 |
+| JPM | direcao 20: alto compra, baixo nada | +18,4% | +19,1% | −6,6% | +31,8% | 0,39 |
+| MSFT | direcao 5: alto compra, baixo nada | +11,6% | +7,3% | −7,3% | +10,9% | 0,44 |
+| COST | garch g5s5: alto nada, baixo compra | +13,1% | −2,1% | +12,3% | +24,4% | 0,45 |
+| WMT | freq g2s5: alto nada, baixo compra | +23,0% | +26,7% | +0,8% | +57,1% | 0,49 |
+| LLY | garch g5s5: alto short, baixo compra | −14,8% | +40,4% | −5,1% | +13,5% | 0,51 |
+| NVDA | direcao 10: alto compra, baixo nada | +24,5% | +32,8% | −15,3% | +40,0% | 0,52 |
+| ASML | direcao 5: alto compra, baixo nada | −3,1% | +15,2% | +16,7% | +30,3% | 0,54 |
+| TSM | treinado g5s5: alto short, baixo compra | −46,7% | +33,7% | −14,8% | −39,2% | 0,63 |
+| MA | garch g5s30: alto nada, baixo compra | +0,0% | +15,2% | +1,5% | +17,0% | 0,63 |
+| AVGO | garch g5s5: alto nada, baixo compra | +21,8% | +28,9% | +16,3% | +82,7% | 0,64 |
+| AAPL | merton g5s30: alto compra, baixo nada | +5,5% | +12,4% | −4,6% | +13,1% | 0,68 |
+| GOOGL | direcao 5: alto compra, baixo nada | +36,2% | −7,2% | −6,7% | +17,8% | 0,71 |
+| XOM | vg g5s5: alto nada, baixo compra | −11,3% | +7,9% | +16,1% | +11,1% | 0,74 |
+| JNJ | normal g5s5: alto nada, baixo compra | −1,4% | +0,0% | −1,4% | −2,7% | 0,76 |
+| MU | direcao 20: alto compra, baixo nada | +31,3% | +30,0% | −38,6% | +4,8% | 0,87 |
+| BRK-B | treinado g5s5: alto compra, baixo nada | +4,3% | −4,0% | +6,1% | +6,3% | 0,93 |
+
+Limites: as 20 maiores de hoje (enviesamento de sobrevivência); custo 0,1% por operação e juro de 0,5% ao ano no short, sem mais
+custos de empréstimo; uma regra não se deve afinar olhando para 2024 a 2026, senão deixam de servir de teste.
+Conferência: 690 operações refeitas só a partir dos preços, 0 erradas. Página: `scripts/testar_sinais.js`.
+
+**Os dados do site não se atualizam sozinhos** (são de 21/12/2026). Para refazer: os `.parquet` das ações e `python scripts/otimo_anual.py dados <pasta>`;
+o mesmo numa cópia com `ATE = "2021-12-31"` e `TESTE_DIAS=2500 RECAL=63`, para `<pasta>/antes` (cerca de 25 minutos com 4 núcleos);
+`python scripts/sinal_consistente.py cauda <pasta> <AÇÃO>` em cada ação; e `python scripts/sinal_consistente.py estudo <pasta> site/dados/sinais.json`.
