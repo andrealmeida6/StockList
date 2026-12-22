@@ -12,6 +12,8 @@ import sys, json, io, urllib.request, struct
 import numpy as np, pyarrow.parquet as pq
 S5 = json.load(urllib.request.urlopen('https://andrealmeida6.github.io/StockList/site/dados/semana5.json'))
 args = sys.argv[1:]; modelo = pmin = regra = None; crit_so = None
+meses = None   # 23/12/2026: --meses AAAA-MM:AAAA-MM (o período da linha do tempo da calculadora; a seguir a --regra)
+if '--meses' in args: k = args.index('--meses'); meses = args[k + 1].split(':'); del args[k:k + 2]
 if args and args[0] == '--modelo': modelo, pmin, args = args[1], float(args[3]), args[4:]
 if args and args[0] == '--crit': crit_so, regra, args = int(args[1]), [float(x) for x in args[3].split(',')], args[4:]
 def ler_bin(s):
@@ -40,6 +42,7 @@ for s in args:
         g, h, de, ate = cr['ganho'], cr['sessoes'], cr['teste']['de'], cr['teste']['ate']
         if regra:   # 23/12/2026: a calculadora usa os 2 anos de teste de todos os critérios juntos (o de 30 sessões acaba antes)
             de, ate = min(c['teste']['de'] for c in S5['criterios']), max(c['teste']['ate'] for c in S5['criterios'])
+            if meses: de, ate = meses[0] + '-01', meses[1] + '-31'
         orig = [k for k in range(N - 1) if de <= d[k] <= ate]
         if modelo:
             orig = [k for k in orig if d[k] in B and B[d[k]][ci, mi] != 255 and B[d[k]][ci, mi] >= pmin * 2]

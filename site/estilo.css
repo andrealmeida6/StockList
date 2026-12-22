@@ -804,3 +804,8 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 /* 23/12/2026: título da tabela dos modelos dentro da ação (o critério segue a calculadora) */
 .ps-s5-crit{margin:4px 20px 10px;font-size:13.5px;line-height:1.5}
 .ps-s5-crit .ps-small{margin-left:6px}
+/* 23/12/2026: linha do tempo do período na calculadora por ação (as mesmas peças da das Oportunidades) */
+.ps-c5-perw{margin:14px 0 10px}
+.ps-c5-k{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 4px 0 2px;vertical-align:baseline}
+.ps-c5-k.ok{background:var(--ok)}.ps-c5-k.no{background:var(--err)}.ps-c5-k.pa{background:var(--line)}
+.ps-c5-perw .ps-per-b{padding:0;border-radius:1px}

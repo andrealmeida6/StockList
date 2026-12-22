@@ -23,6 +23,14 @@ const [base, local, sym, pasta] = process.argv.slice(2);
     await p.goto(base + '#acao-' + sym, { waitUntil: 'networkidle' });
     await p.click('#tab-am');
     await p.waitForSelector('[data-c5-tab]', { timeout: 120000 });
+    // 23/12/2026: linha do tempo do período; por omissão o ano do último dado (2026)
+    const per0 = await p.$eval('[data-c5per-txt]', x => x.innerText);
+    console.log('período por omissão: ' + per0);
+    const ano = await p.$eval('[data-c5per] .ps-per-at button[aria-pressed="true"]', x => x.innerText);
+    if (!/^20\d\d$/.test(ano) || !/janeiro|jan/i.test(per0)) throw new Error('período por omissão não é o ano: ' + ano + ' / ' + per0);
+    const nb = await p.$$eval('[data-c5per] .ps-per-b', a => [a.length, a.filter(b => !b.classList.contains('fora')).length]);
+    console.log('meses na linha do tempo: ' + nb[0] + ', no período: ' + nb[1]);
+    await p.click('[data-a="c5pm"][data-v^="t:"]'); await p.waitForTimeout(800); await p.waitForSelector('[data-c5-tab]');
     const J = await p.evaluate(() => fetch('site/dados/semana5_acoes.json').then(r => r.json()));
     const A = J.acoes[sym];
     const S5C = (await p.evaluate(() => fetch('site/dados/semana5.json').then(r => r.json()))).criterios;
@@ -122,10 +130,19 @@ const [base, local, sym, pasta] = process.argv.slice(2);
     ok(await p.$eval('[data-c5="g1"]', x => x.classList.contains('ps-calc-err')), 'alvo 0,3 inválido');
     await p.click('[data-a="c5Repor"]'); await p.waitForTimeout(300);
     // período: tudo tem mais sessões
-    await p.click('[data-a="c5per"][data-v="tudo"]'); await p.waitForTimeout(600); await p.waitForSelector('[data-c5-tab]');
+    await p.click('[data-a="c5pm"][data-v="tudo"]'); await p.waitForTimeout(1200); await p.waitForSelector('[data-c5-tab]');
     const nt = num((await p.$eval('[data-c5-tab] + p', x => x.innerText)).match(/Acertou .* de (\S+) compras/)[1]);
     ok(nt > A.n[0], 'período "Tudo" tem mais sessões: ' + nt);
-    await p.click('[data-a="c5per"][data-v="teste"]'); await p.waitForTimeout(600);
+    // um mês clicado na linha do tempo: só as compras desse mês; o cursor também muda o período
+    const nm = await p.$$eval('[data-c5per] .ps-per-b', a => a.length);
+    // (no telemóvel cada mês tem ~1,5 px: o clique vai pelo DOM; aí usa-se o ano ou os cursores)
+    await p.$eval('[data-c5per] .ps-per-b:nth-child(' + (nm - 3) + ')', x => x.click()); await p.waitForTimeout(800);
+    const um = await p.$eval('[data-c5per-txt]', x => x.innerText); ok(/\(1 mês\)/.test(um), 'clicar num mês: ' + um);
+    const n1m = num((await p.$eval('[data-c5-tab] + p', x => x.innerText)).match(/Acertou .* de (\S+) compras/)[1]); ok(n1m > 0 && n1m <= 23, 'compras num mês: ' + n1m);
+    await p.$eval('[data-c5pm="0"]', x => { x.value = 0; x.dispatchEvent(new Event('input', { bubbles: true })); }); await p.waitForTimeout(1200);
+    const nc0 = num((await p.$eval('[data-c5-tab] + p', x => x.innerText)).match(/Acertou .* de (\S+) compras/)[1]); ok(nc0 > n1m, 'cursor inicial ao princípio: ' + nc0);
+    await p.click('[data-a="c5pm"][data-v=""]'); await p.waitForTimeout(800);
+    ok((await p.$eval('[data-c5per-txt]', x => x.innerText)) === per0, 'atalho do ano volta ao padrão');
     // dica da linha do tempo
     const g = await p.$('[data-graf="c5"] svg'); await g.scrollIntoViewIfNeeded(); const bb = await g.boundingBox();
     await p.mouse.move(bb.x + bb.width * 0.5, bb.y + bb.height * 0.4); await p.waitForTimeout(150);
