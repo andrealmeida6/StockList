@@ -28,7 +28,7 @@ const [base, local, sym, pasta] = process.argv.slice(2);
     for (let c = 0; c < 3; c++) {
       if (c) { await p.click('[data-a="s5critA"][data-v="' + c + '"]'); await p.waitForTimeout(400); await p.waitForSelector('[data-bloco="s5-calc"] [data-c5-tab]'); }
       const txt = await p.$eval('[data-bloco="s5-calc"] [data-c5-tab] + p', x => x.innerText.replace(/\s+/g, ' '));
-      const m = txt.match(/em (\S+) de (\S+) sessões/), ac = num(m[1]), n = num(m[2]);
+      const m = txt.match(/Acertou .* em (\S+) de (\S+) compras/), ac = num(m[1]), n = num(m[2]);
       const taxa = A.taxa[c * 2] / 1000, dif = Math.abs(ac / n - taxa);
       console.log('critério ' + J.criterios[c] + ': ' + ac + ' de ' + n + ' (' + (ac / n * 100).toFixed(2) + '%) · ficheiro: n ' + A.n[c] + ', taxa ' + (taxa * 100).toFixed(1) + '%');
       // o ficheiro salta os blocos de 21 sessões em que o Merton/VG não calibrou (lev = None em semana5_treino.py), por isso n pode ser menor
@@ -39,11 +39,32 @@ const [base, local, sym, pasta] = process.argv.slice(2);
       ok(barras === ac, 'barras = acertos: ' + barras + ' contra ' + ac);
     }
     await p.click('[data-a="s5critA"][data-v="0"]'); await p.waitForTimeout(400); await p.waitForSelector('[data-bloco="s5-calc"] [data-c5-tab]');
+    // 22/12/2026: o modelo decide quando compra (probabilidades por sessão do ramo dados-semana5)
+    const temP = await p.$eval('[data-c5="modelo"]', x => !x.disabled && x.options.length > 1);
+    console.log('probabilidades por sessão: ' + (temP ? 'sim (' + await p.$eval('[data-c5="modelo"]', x => x.options.length - 1) + ' modelos)' : 'não'));
+    if (temP) {
+      await p.selectOption('[data-c5="modelo"]', 'treinado'); await p.fill('[data-c5="pmin"]', '40'); await p.waitForTimeout(500);
+      let pm = 40;
+      if (!(await p.$('[data-bloco="s5-calc"] [data-c5-tab]'))) {   // ações com probabilidades baixas (AAPL): nunca compra a 40%
+        ok(/Nenhuma compra/.test(await p.$eval('[data-bloco="s5-calc"] .ps-vazio', x => x.innerText)), 'aviso de nenhuma compra a 40%');
+        pm = 10; await p.fill('[data-c5="pmin"]', '10'); await p.waitForTimeout(500);
+      }
+      const cab = await p.$eval('[data-bloco="s5-calc"] h2', x => x.innerText), txt = await p.$eval('[data-bloco="s5-calc"] [data-c5-tab] + p', x => x.innerText.replace(/\s+/g, ' '));
+      ok(new RegExp('regressão logística.*≥ ' + pm + '%').test(cab), 'título com o modelo e o mínimo: ' + cab);
+      const mc = txt.match(/Comprou em (\S+) de (\S+) sessões/), nc = num(mc[1]), ns = num(mc[2]);
+      const ac = num(txt.match(/Acertou .* em (\S+) de/)[1]), tot = await p.$eval('[data-c5-tab] tr.ps-regra-tot', tr => [...tr.children].map(td => td.innerText.replace(/\s+/g, ' ').trim()));
+      console.log('treinado ≥ ' + pm + '%: comprou ' + nc + ' de ' + ns + ' sessões, acertou ' + ac + ' · total: ' + tot.join(' | '));
+      ok(nc > 0 && nc < ns && num(tot[1]) === nc, 'compra só numa parte das sessões');
+      const b2 = await p.$$eval('[data-graf="c5"] rect.c5-hit', a => a.length); ok(b2 === ac, 'barras = acertos das compras: ' + b2 + ' contra ' + ac);
+      const leg = await p.$eval('[data-graf="c5"]', x => x.previousElementSibling.innerText.replace(/\s+/g, ' ')); ok(new RegExp(ac + ' de ' + nc + ' compras').test(leg), 'legenda: ' + leg);
+      await p.click('[data-a="c5Repor"]'); await p.waitForTimeout(300);
+      ok(await p.$eval('[data-c5="modelo"]', x => x.value === ''), 'repor tira o modelo');
+    }
     // ótimo: espera e aplica; a tabela tem de dar o mesmo lucro
     // a calculadora está no topo do separador (antes da tabela dos modelos), aberta, com um ótimo por baixo de cada campo
     ok(await p.$eval('[data-bloco="s5-acao"] [data-c5-calc]', x => !!x.querySelector('[data-c5="g1"]') && !!(x.compareDocumentPosition(document.querySelector('[data-bloco="s5-acao"] table.ps-s5m')) & 4)), 'calculadora no topo, antes da tabela dos modelos');
     ok(await p.$eval('[data-c5="g1"]', x => x.offsetParent !== null), 'calculadora aberta');
-    ok(await p.$$eval('[data-c5-calc] [data-c5-o]', a => a.length) === 5, 'ótimo por baixo de 5 campos');
+    ok(await p.$$eval('[data-c5-calc] [data-c5-o]', a => a.length) === 7, 'ótimo por baixo de 7 campos');
     ok(!/hoje/.test(await p.$eval('table.ps-s5m thead', x => x.innerText)), 'cabeçalho sem "hoje"');
     ok(await p.$$eval('table.ps-s5m tbody tr', a => a.length) === 16 && await p.$$eval('table.ps-s5m tbody tr.ps-s5-cal', a => a.length) === 7, '16 modelos, 7 adaptados');
     // explicação do modelo treinado (21/12/2026): o botão "?" abre um diálogo e "Fechar" fecha-o
@@ -89,7 +110,7 @@ const [base, local, sym, pasta] = process.argv.slice(2);
     await p.click('[data-a="c5Repor"]'); await p.waitForTimeout(300);
     // período: tudo tem mais sessões
     await p.click('[data-a="c5per"][data-v="tudo"]'); await p.waitForTimeout(600); await p.waitForSelector('[data-bloco="s5-calc"] [data-c5-tab]');
-    const nt = num((await p.$eval('[data-bloco="s5-calc"] [data-c5-tab] + p', x => x.innerText)).match(/de (\S+) sessões/)[1]);
+    const nt = num((await p.$eval('[data-bloco="s5-calc"] [data-c5-tab] + p', x => x.innerText)).match(/Acertou .* de (\S+) compras/)[1]);
     ok(nt > A.n[0], 'período "Tudo" tem mais sessões: ' + nt);
     await p.click('[data-a="c5per"][data-v="teste"]'); await p.waitForTimeout(600);
     // dica da linha do tempo
