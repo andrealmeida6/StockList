@@ -593,3 +593,10 @@ Pedido do André: a tabela das Oportunidades ("Fechou a +5% até à 5.ª sessão
 - **Verificação:** `scripts/verificar_semana5_acao.py --modelo treinado --pmin 40 TSLA` lê o `.bin` e o Parquet e dá 84 de 152 compras, +1,65 USD, igual à página; AAPL com ≥ 10 %: 71 de 425, +1,98 USD, igual. A 34,5 % (o limiar do ótimo da TSLA) dá 394 compras, o n do ótimo. `scripts/testar_semana5_acao.js`: TSLA e AAPL TUDO OK (computador e telemóvel). Probabilidades adaptadas de 21/12 continuam a bater.
 - **Exemplos:** TSLA, +5% em 5 sessões, ótimo = Modelo treinado ≥ 34,5 %, alvo +10 %, prazo 63 sessões: +17,36 USD em 394 operações (+4,4 %), contra +11,25 USD sem modelo. AAPL: VG (deriva da ação) ≥ 12,5 %, +24,12 USD em 413 (+5,8 %).
 - A janela do "?" tem a secção "A calculadora com os modelos".
+
+## Previsão: sem scroll horizontal, sem "Prob. +5% hoje" e com o filtro do market cap (22/12/2026)
+
+Pedido do André: "não gosto de termos na tabela também o scroll horizontal, acho que também não faz sentido ter a coluna de 5% hoje" e "coloca também nessa página da previsão o filtro do market cap".
+- **Colunas (10 em vez de 13):** a "Prob. +5% hoje" saiu; Empresa, Mercado e market cap passaram para uma segunda linha pequena na coluna Ação; ficam Indústria, Skill Brier, Skill CRPS, MAPE, U de Theil, Cobertura 90%, Skill João, Score João e Fecho. Cabeçalhos podem partir em duas linhas. Sem scroll a 1366 e 1024 px; no telemóvel continua em cartões.
+- **Market cap:** o mesmo cursor duplo das Oportunidades (1 M a 1 000 mM USD, escala logarítmica), com o market cap de hoje do `previsao.json`; mostra quantas ações ficam. Fora do intervalo completo, as ações sem market cap saem.
+- **Teste:** `scripts/testar_previsao_pagina.js` (colunas, sem scroll em 3 larguras, e "a partir de 10 mM USD" = 901 ações, igual à contagem direta no `previsao.json`): TUDO OK.

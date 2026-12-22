@@ -10,7 +10,7 @@
 (function () {
   'use strict';
 
-  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, pq: '', plim: 100, aq: '', am: 'l', alim: 200, tlp: null, pa: false, mc: '0', per: null };
+  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, pq: '', plim: 100, pmc0: 0, pmc1: 60, aq: '', am: 'l', alim: 200, tlp: null, pa: false, mc: '0', per: null };
   var PS = null;   // site/dados/oportunidades_passado.json: as oportunidades de há um ano e o que aconteceu
   var HS = null, HS_EST = '';   // site/dados/oportunidades_historico.json: as mesmas desde 2020 (só ao abrir o bloco)
   var main = document.getElementById('conteudo');
@@ -1230,27 +1230,40 @@
     return '<td data-l="Skill João" class="dir' + (v == null ? '' : v > 0 ? ' ps-pos' : ' ps-neg') + '"' + dn(v == null ? null : v * 100) + ' title="' + e(t) + '">' + (v == null ? '—' : pct(v, 1)) + '</td>' +
       '<td data-l="Score João" class="dir"' + dn(sc) + (t2 ? ' title="' + e(t2) + '"' : '') + '>' + (sc == null ? '—' : fmtN(sc, 1)) + '</td>';
   };
+  /* filtro do market cap na Previsão (22/12/2026, pedido do André): o mesmo cursor duplo das Oportunidades (escala
+     logarítmica de 1 M a 1 000 mM USD, posições 0..60), com o market cap de hoje (AllSTK.xlsx, previsao.json "mc").
+     Fora do intervalo completo, as ações sem market cap ficam de fora. */
+  var pvMcTodo = function () { return U.pmc0 <= 0 && U.pmc1 >= MC_P; };
+  var pvMcDentro = function (v) { if (pvMcTodo()) return true; if (!v) return false; return (U.pmc0 <= 0 || v >= mcDe(U.pmc0)) && (U.pmc1 >= MC_P || v <= mcDe(U.pmc1)); };
+  var pvMcTxt = function () { return otIntervalo(U.pmc0, U.pmc1); };
+  var pvMcSlider = function () {
+    return '<div class="ps-calc-mc ps-pv-mc"><div class="ps-calc-mc-cab"><span class="ps-calc-l">Market cap</span><b data-pmc-txt>' + pvMcTxt() + '</b><small>de hoje; escala logarítmica · <span data-pv-n>' + num(PV.acoes.filter(function (x) { return pvMcDentro(x.mc); }).length) + ' de ' + num(PV.acoes.length) + ' ações</span></small></div>' +
+      '<div class="ps-dr"><span class="ps-dr-t"></span><span class="ps-dr-f" data-pmc-f style="left:' + (U.pmc0 / MC_P * 100) + '%;right:' + (100 - U.pmc1 / MC_P * 100) + '%"></span>' +
+      '<input type="range" min="0" max="' + MC_P + '" step="1" value="' + U.pmc0 + '" data-pmc="0"' + (U.pmc0 > MC_P / 2 ? ' class="ps-cima"' : '') + ' aria-label="Market cap mínimo">' +
+      '<input type="range" min="0" max="' + MC_P + '" step="1" value="' + U.pmc1 + '" data-pmc="1" aria-label="Market cap máximo"></div>' +
+      '<div class="ps-dr-esc" aria-hidden="true">' + ['1 M', '10 M', '100 M', '1 mM', '10 mM', '100 mM', '1 000 mM'].map(function (t, i) { return '<span style="left:' + (i / 6 * 100).toFixed(4) + '%">' + t + '</span>'; }).join('') + '</div></div>';
+  };
   var linhasPrev = function () {
     var q = U.pq.trim().toLowerCase(), k = PV.horizonte - 1;
-    var l = PV.acoes.filter(function (x) { return !q || (x.s + ' ' + (x.nome || '') + ' ' + (x.ind || '')).toLowerCase().indexOf(q) >= 0; });
+    var l = PV.acoes.filter(function (x) { return (!q || (x.s + ' ' + (x.nome || '') + ' ' + (x.ind || '')).toLowerCase().indexOf(q) >= 0) && pvMcDentro(x.mc); });
     var sc = function (x) { var o = SCI[x.s]; return o && o.score != null ? o.score : -Infinity; };
     l.sort(function (a, b) { return sc(b) - sc(a) || b.p[k] - a.p[k]; });
     var total = l.length;
     if (!(window.TABELAS && TABELAS.precisaTodas('prev'))) l = l.slice(0, U.plim);   // com filtros do cabeçalho, todas as linhas
-    if (!total) return '<tr><td colspan="13" class="ps-vazio">Nenhuma ação com esta pesquisa.</td></tr>';
+    var nt = main.querySelector('[data-pv-n]'); if (nt) nt.textContent = num(total) + ' de ' + num(PV.acoes.length) + ' ações';
+    if (!total) return '<tr><td colspan="10" class="ps-vazio">Nenhuma ação com esta pesquisa e este market cap.</td></tr>';
     return l.map(function (x) {
       var o = SCI[x.s], s = o && o.score != null ? o.score : null;
-      return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Ação"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a>' + (IDX_S[x.s] ? ' <span class="ps-chip rev" title="Também tem oportunidades sazonais">sazonal</span>' : '') + '</td>' +
-        '<td data-l="Empresa">' + e(x.nome || x.s) + '</td><td data-l="Indústria">' + e(industriaDe(x.s, x.ind)) + '</td><td data-l="Mercado">' + e(mercadoDe(x.s)) + '</td>' +
+      return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Ação"><span class="ps-pv-a"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a>' + (IDX_S[x.s] ? ' <span class="ps-chip rev" title="Também tem oportunidades sazonais">sazonal</span>' : '') + '<small>' + e(x.nome || x.s) + ' · ' + e(mercadoDe(x.s)) + (x.mc ? ' · ' + mcap(x.mc) : '') + '</small></span></td>' +
+        '<td data-l="Indústria">' + e(industriaDe(x.s, x.ind)) + '</td>' +
         '<td data-l="Skill Brier" class="dir' + (s == null ? '' : s > 0 ? ' ps-pos' : ' ps-neg') + '"' + dn(s == null ? null : s * 100) + ' title="' + e(tipScore(o, x.s)) + '">' + (s == null ? '—' : pct(s, 1)) + '</td>' +
         celInd(o, 'crps_skill', 'Skill CRPS', function (v) { return pct(v, 1); }, true) +
         celInd(o, 'mape', 'MAPE', function (v) { return fP(v, 1); }) +
         celInd(o, 'theil_u', 'U de Theil', function (v) { return fmtN(v, 3); }) +
         celInd(o, 'cob90', 'Cobertura 90%', function (v) { return fP(v, 0); }) +
         celJoao(x.s) +
-        '<td data-l="Prob. +' + Math.round(PV.alvo * 100) + '% hoje" class="dir"' + dn(x.p[k] * 100) + '>' + pp(x.p[k]) + '</td>' +
         '<td data-l="Fecho" class="dir"' + dn(x.fecho) + '>' + preco(x.fecho) + '</td></tr>';
-    }).join('') + (total > l.length ? '<tr><td colspan="13" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisPrev">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
+    }).join('') + (total > l.length ? '<tr><td colspan="10" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisPrev">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
   };
 
   /* --- Amanhã ±5% (17/12/2026, pedido do André) ------------------------------------------------------------
@@ -2177,8 +2190,8 @@
           '<li><b>Score João</b>: o score do painel da especificação de João (0 a 100), que junta a previsão de hoje a 21 sessões: retorno esperado, probabilidade de subida, de superar custos e de tocar −10%, expected shortfall e custo. Ordena as ações pela previsão de hoje; não mede a qualidade do modelo.</li></ul>' +
           '<p>Na página de cada ação, separador Análise empírica, estão todos os indicadores, as definições e o RMSE, o Brier, a AUC e o teste de Diebold–Mariano. ' + (SC ? num(nsc) + ' ações têm indicadores (são precisas ' + SC.min_testes + ' previsões). Cálculo de ' + e(fmt(deStr(SC.gerado))) + '.' : 'O backtest ainda não foi calculado: até lá, as colunas ficam vazias e a tabela ordena pela probabilidade de hoje.') + '</p></div></details>' +
       '</header>' +
-      '<section class="ps-card"><div class="ps-filtros"><input class="ps-in" id="ps-pq" type="search" placeholder="Pesquisar ação, empresa ou indústria" aria-label="Pesquisar" data-f="pq" value="' + e(U.pq) + '"></div>' +
-      '<div class="ps-tw"><table class="ps-t" data-tab="prev" data-parcial><thead><tr><th>Ação</th><th>Empresa</th><th>Indústria</th><th>Mercado</th><th class="dir" title="1 − Brier do modelo ÷ Brier da frequência histórica (probabilidade de +' + a + '%)">Skill Brier</th><th class="dir" title="1 − CRPS do modelo ÷ CRPS da normal (distribuição do preço a ' + PV.horizonte + ' sessões)">Skill CRPS</th><th class="dir" title="Erro absoluto médio da mediana prevista, em % do preço real">MAPE</th><th class="dir" title="Erro da mediana prevista ÷ erro do passeio aleatório; abaixo de 1 é melhor">U de Theil</th><th class="dir" title="Fração das vezes em que o preço real caiu no intervalo de 90%">Cobertura 90%</th><th class="dir" title="Análise João: 1 − CRPS do modelo ÷ CRPS do passeio aleatório normal, a 21 sessões. Mede quão bem a ação se ajusta ao modelo">Skill João</th><th class="dir" title="Análise João: score do painel (0 a 100) com a previsão de hoje a 21 sessões">Score João</th><th class="dir" title="Probabilidade de chegar a +' + a + '% em até ' + PV.horizonte + ' sessões, a partir do fecho de ' + e(fmt(deStr(PV.data))) + '">Prob. +' + a + '% hoje</th><th class="dir">Fecho</th></tr></thead>' +
+      '<section class="ps-card"><div class="ps-filtros ps-pv-f"><input class="ps-in" id="ps-pq" type="search" placeholder="Pesquisar ação, empresa ou indústria" aria-label="Pesquisar" data-f="pq" value="' + e(U.pq) + '">' + pvMcSlider() + '</div>' +
+      '<div class="ps-tw"><table class="ps-t ps-pv-t" data-tab="prev" data-parcial><thead><tr><th>Ação</th><th>Indústria</th><th class="dir" title="1 − Brier do modelo ÷ Brier da frequência histórica (probabilidade de +' + a + '%)">Skill Brier</th><th class="dir" title="1 − CRPS do modelo ÷ CRPS da normal (distribuição do preço a ' + PV.horizonte + ' sessões)">Skill CRPS</th><th class="dir" title="Erro absoluto médio da mediana prevista, em % do preço real">MAPE</th><th class="dir" title="Erro da mediana prevista ÷ erro do passeio aleatório; abaixo de 1 é melhor">U de Theil</th><th class="dir" title="Fração das vezes em que o preço real caiu no intervalo de 90%">Cobertura 90%</th><th class="dir" title="Análise João: 1 − CRPS do modelo ÷ CRPS do passeio aleatório normal, a 21 sessões. Mede quão bem a ação se ajusta ao modelo">Skill João</th><th class="dir" title="Análise João: score do painel (0 a 100) com a previsão de hoje a 21 sessões">Score João</th><th class="dir" title="Fecho de ' + e(fmt(deStr(PV.data))) + '">Fecho</th></tr></thead>' +
       '<tbody data-corpo-prev>' + linhasPrev() + '</tbody></table></div></section></div>';
   };
 
@@ -3707,6 +3720,17 @@
       ev.target.classList.toggle('ps-calc-err', !calcLer(cf, ev.target.value));
       if (cf === 'mc0' || cf === 'mc1') ev.target.value = CALC[cf];   // os dois cursores não se cruzam
       calcRedesenhar();
+      return;
+    }
+    var pmc = ev.target.getAttribute && ev.target.getAttribute('data-pmc');
+    if (pmc) {
+      var xv = +ev.target.value;
+      if (pmc === '0') U.pmc0 = Math.min(xv, U.pmc1); else U.pmc1 = Math.max(xv, U.pmc0);
+      ev.target.value = pmc === '0' ? U.pmc0 : U.pmc1;
+      ev.target.classList.toggle('ps-cima', pmc === '0' && U.pmc0 > MC_P / 2);
+      var tx = main.querySelector('[data-pmc-txt]'); if (tx) tx.textContent = pvMcTxt();
+      var fl = main.querySelector('[data-pmc-f]'); if (fl) fl.style.cssText = 'left:' + (U.pmc0 / MC_P * 100) + '%;right:' + (100 - U.pmc1 / MC_P * 100) + '%';
+      U.plim = 100; var cp0 = main.querySelector('[data-corpo-prev]'); if (cp0) cp0.innerHTML = linhasPrev();
       return;
     }
     var f = ev.target.getAttribute && ev.target.getAttribute('data-f');
