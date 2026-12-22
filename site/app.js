@@ -110,27 +110,57 @@
   var Paginas = {};
 
   /* Início (04/12/2026, pedido do André): visão geral de todas as análises, e não só das oportunidades sazonais;
-     o calendário das oportunidades fica à direita. */
+     o calendário das oportunidades fica à direita.
+     23/12/2026 (pedido do André: "com base nisto que agora temos, atualizar a home"): as análises de hoje (Oportunidades
+     com a calculadora, a Visão macro e o ótimo; Previsão com os indicadores e a Análise João; 5 sessões ±5% com os
+     modelos treinados e testados; Aplicação previsão em cada ação) e o ranking dos modelos das 5 sessões (semana5.json,
+     lido depois de a página aparecer). Saiu o "Mais prováveis de +5%", como saiu a coluna "Prob. +5% hoje" da Previsão. */
+  var analiseIni = function (ic, titulo, txt, num1, leg1, href, cta, attr) {
+    return '<a class="ps-an" href="' + href + '"' + (attr || '') + '><span class="ps-ic">' + ic + '</span><div class="ps-an-txt"><b>' + titulo + '</b><span>' + txt + '</span></div>' +
+      '<div class="ps-an-num"><b>' + num1 + '</b><small>' + leg1 + '</small></div><span class="ps-an-cta">' + cta + ' →</span></a>';
+  };
+  var iniCrits = function () { return S5 ? S5.criterios.map(s5crit).join(', ') : ''; };
+  var iniAnS5 = function () {
+    return analiseIni(ICONES.alvo, '5 sessões (±5%): modelos treinados e testados', 'Os modelos dos artigos, as versões adaptadas à frequência de cada ação e um modelo treinado (regressão logística), com a probabilidade de subir e de descer' +
+      (S5 ? ' em ' + S5.criterios.length + ' critérios (' + iniCrits() + '), testados de ' + fmt(deStr(S5.criterios[0].teste.de)) + ' a ' + fmt(deStr(S5.criterios[0].teste.ate)) + ', um período que não viram no treino.' : ', testados em 2 anos que não viram no treino.'),
+      S5 ? String(S5.modelos.length) : '…', 'modelos', '#previsao-semana', 'Ver os modelos', ' data-ini-s5a');
+  };
+  var iniAnApl = function () {
+    return analiseIni(ICONES.cal, 'Aplicação previsão, em cada ação', 'A calculadora das Oportunidades aplicada a uma ação: um dos modelos das 5 sessões decide quando comprar (probabilidade mínima), com o alvo, o prazo, o stop e os custos, a Visão macro com os dividendos, a linha do tempo e o ótimo.',
+      S5 ? String(S5.modelos.length * S5.criterios.length + 1) : '…', 'formas de comprar no ótimo', rota('pesquisa'), 'Escolher uma ação', ' data-ini-apl');
+  };
+  /* ranking dos modelos das 5 sessões: a mesma "Média" do "Quais são os melhores" da página 5 sessões (±5%) */
+  var iniS5 = function () {
+    var cab = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Os modelos que acertam mais em 5 sessões</h2><a class="ps-btn" href="#previsao-semana">Ver todos</a></div>';
+    if (!S5) return cab + '<div class="ps-card-body ps-vazio">' + (S5_EST ? (S5_EST === '404' ? 'O treino ainda não foi feito.' : 'Não foi possível ler os dados (' + e(S5_EST) + ').') : '<span class="ps-spin" aria-hidden="true"></span>A carregar…') + '</div>';
+    var cols = [];
+    S5.criterios.forEach(function (c) { ['sobe', 'desce'].forEach(function (ev) { cols.push(c.eventos[ev].teste); }); });
+    var best = cols.map(function (t) { var b = 0; t.forEach(function (y, i) { if (y.skill > t[b].skill) b = i; }); return b; });
+    var rows = S5.modelos.map(function (m, i) {
+      return { m: m, med: cols.reduce(function (s, t) { return s + t[i].skill; }, 0) / cols.length, vit: best.filter(function (b) { return b === i; }).length };
+    }).sort(function (a, b) { return b.med - a.med; });
+    return cab + '<ul class="ps-list">' + rows.slice(0, 5).map(function (r, pos) {
+      return '<li><a class="ps-row" href="#previsao-semana"><span class="ps-row-ico"><b>' + (pos + 1) + 'º</b><small>lugar</small></span>' +
+        '<div class="ps-row-txt"><b>' + e(S5_NOME[r.m] || r.m) + '</b><span>Score médio ' + s5pc(r.med) + ' contra a frequência da ação' + (r.vit ? ' · o melhor em ' + r.vit + ' de ' + cols.length + ' colunas' : '') + '</span></div></a></li>';
+    }).join('') + '</ul><p class="ps-mut ps-small ps-ini-nota">Score no teste (' + e(fmt(deStr(S5.criterios[0].teste.de))) + ' a ' + e(fmt(deStr(S5.criterios[0].teste.ate))) + '), média dos ' + S5.criterios.length + ' critérios (' + iniCrits() + '), a subir e a descer. Acima de 0: melhor do que a frequência da ação.</p>';
+  };
+  var iniS5Preencher = function () {
+    var b = main.querySelector('[data-bloco="ini-s5"]'); if (!b) return;
+    b.innerHTML = iniS5();
+    var a = main.querySelector('[data-ini-s5a]'); if (a) a.outerHTML = iniAnS5();
+    var c = main.querySelector('[data-ini-apl]'); if (c) c.outerHTML = iniAnApl();
+  };
   Paginas.inicio = function () {
     var h = hoje(), prox = proximas(6), p0 = prox[0];
-    var k = PV ? PV.horizonte - 1 : 0, alvo = PV ? Math.round(PV.alvo * 100) : 5;
-    var nPrev = PV ? PV.acoes.length : 0, n50 = PV ? PV.acoes.filter(function (x) { return x.p[k] >= 0.5; }).length : 0;
     var comScore = Object.keys(SCI).filter(function (s) { return SCI[s].score != null; });
+    var nJoao = Object.keys(JOI).filter(function (s) { return JOI[s].b21_crps_skill != null; }).length;
     var nAcoes = SIMB ? SIMB.length : D.resumo.acoes_total;
-    var analise = function (ic, titulo, txt, num1, leg1, href, cta) {
-      return '<a class="ps-an" href="' + href + '"><span class="ps-ic">' + ic + '</span><div class="ps-an-txt"><b>' + titulo + '</b><span>' + txt + '</span></div>' +
-        '<div class="ps-an-num"><b>' + num1 + '</b><small>' + leg1 + '</small></div><span class="ps-an-cta">' + cta + ' →</span></a>';
-    };
-    var maisProvaveis = PV ? '<section class="ps-card"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Mais prováveis de +' + alvo + '% em ' + PV.horizonte + ' sessões <small class="ps-mut ps-small">preço ≥ 1 USD</small></h2><a class="ps-btn" href="' + rota('previsao') + '">Ver previsão</a></div>' +
-      '<ul class="ps-list">' + PV.acoes.filter(function (x) { return x.fecho >= 1; }).slice().sort(function (a, b) { return b.p[k] - a.p[k]; }).slice(0, 6).map(function (x) {
-        return '<li><a class="ps-row" href="' + rota('acao/' + encodeURIComponent(x.s)) + '"><span class="ps-row-ico"><b>' + Math.round(x.p[k] * 100) + '</b><small>%</small></span>' +
-          '<div class="ps-row-txt"><b><i class="ps-mono ps-sym">' + e(x.s) + '</i> · ' + e(x.nome || x.s) + '</b><span>Fecho ' + preco(x.fecho) + ' USD → alvo ' + preco(x.alvo) + ' USD · ' + pp(x.p[4]) + ' em 5 sessões · volatilidade ' + pp(x.vol) + '</span></div></a></li>';
-      }).join('') + '</ul><p class="ps-mut ps-small ps-ini-nota">Probabilidade de o máximo tocar o alvo, não uma previsão de subida: as ações mais prováveis de tocar +' + alvo + '% são, pela mesma razão (a volatilidade), as mais prováveis de tocar −' + alvo + '%.</p></section>' : '';
-    var melhorPrevistas = comScore.length ? '<section class="ps-card"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>Onde o modelo previu melhor</h2><a class="ps-btn" href="' + rota('previsao') + '">Ver todas</a></div>' +
-      '<ul class="ps-list">' + comScore.sort(function (a, b) { return SCI[b].score - SCI[a].score; }).slice(0, 6).map(function (sym) {
+    if (!S5) s5Carregar().then(iniS5Preencher);
+    var melhorPrevistas = comScore.length ? '<section class="ps-card"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>Onde os modelos de Lévy previram melhor</h2><a class="ps-btn" href="' + rota('previsao') + '">Ver todas</a></div>' +
+      '<ul class="ps-list">' + comScore.sort(function (a, b) { return SCI[b].score - SCI[a].score; }).slice(0, 5).map(function (sym) {
         var o = SCI[sym], x = PVI[sym];
         return '<li><a class="ps-row" href="' + rota('acao/' + encodeURIComponent(sym)) + '" title="' + e(tipScore(o, sym)) + '"><span class="ps-row-ico"><b>' + Math.round(o.score * 100) + '</b><small>score</small></span>' +
-          '<div class="ps-row-txt"><b><i class="ps-mono ps-sym">' + e(sym) + '</i> · ' + e(x && x.nome || nome(sym)) + '</b><span>Brier ' + fmtN(o.brier, 3) + ' contra ' + fmtN(o.brier_freq, 3) + ' da frequência histórica · ' + o.n + ' previsões testadas' + (x ? ' · hoje ' + pp(x.p[k]) : '') + '</span></div></a></li>';
+          '<div class="ps-row-txt"><b><i class="ps-mono ps-sym">' + e(sym) + '</i> · ' + e(x && x.nome || nome(sym)) + '</b><span>Brier ' + fmtN(o.brier, 3) + ' contra ' + fmtN(o.brier_freq, 3) + ' da frequência histórica · ' + o.n + ' previsões testadas</span></div></a></li>';
       }).join('') + '</ul></section>' : '';
     var proximasOps = '<section class="ps-card"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>Próximas oportunidades sazonais</h2><a class="ps-btn" href="' + rota('oportunidades') + '">Ver todas</a></div>' +
       (prox.length ? '<ul class="ps-list">' + prox.map(function (p) {
@@ -143,24 +173,26 @@
       '<svg class="ps-hero-fx" aria-hidden="true"><defs><pattern id="ps-grelha" width="64" height="64" patternUnits="userSpaceOnUse"><rect x="6" y="6" width="52" height="52" rx="8"/></pattern></defs><rect width="100%" height="100%" fill="url(#ps-grelha)"/></svg>' +
       '<div class="ps-hero-in"><div>' +
         '<h1>StockList</h1>' +
-        '<div class="ps-hero-ola">O histórico diário das ações dos EUA desde 2010, lido de duas formas: a estatística descritiva, o que se repetiu no passado, e os modelos de Lévy (Merton e Variance Gamma), a probabilidade do que pode acontecer nas próximas ' + (PV ? PV.horizonte : 10) + ' sessões, com todos os cálculos à vista.</div>' +
+        '<div class="ps-hero-ola">O histórico diário das ações dos EUA desde 2010: o que se repetiu no passado (as oportunidades sazonais), a probabilidade do que pode acontecer (os modelos de Lévy, a Análise João e os modelos das 5 sessões, testados num período que não viram) e quanto teria dado aplicar cada critério, com a calculadora, a Visão macro e o ótimo. Todos os cálculos à vista.</div>' +
         '<span class="ps-hero-ciclo">Dados até ' + e(fmt(deStr(D.dados_ate))) + ' · ' + num(nAcoes) + ' ações</span>' +
       '</div><div class="ps-glass">' +
         '<a class="ps-gk ps-gk-ok" href="' + rota('pesquisa') + '"><div class="ps-gk-l"><i></i>Ações com histórico</div><div class="ps-gk-v">' + num(nAcoes) + '</div></a>' +
-        (PV ? '<a class="ps-gk ps-gk-rev" href="' + rota('previsao') + '"><div class="ps-gk-l"><i></i>Com previsão hoje</div><div class="ps-gk-v">' + num(nPrev) + '</div></a>' +
-          '<a class="ps-gk" href="' + rota('previsao') + '"><div class="ps-gk-l"><i></i>Prob. +' + alvo + '% ≥ 50% em ' + PV.horizonte + ' sessões</div><div class="ps-gk-v">' + num(n50) + '<small>ações</small></div></a>' : '') +
+        (comScore.length ? '<a class="ps-gk ps-gk-rev" href="' + rota('previsao') + '"><div class="ps-gk-l"><i></i>Com indicadores de previsão</div><div class="ps-gk-v">' + num(comScore.length) + '<small>ações</small></div></a>' : '') +
+        (nJoao ? '<a class="ps-gk" href="' + rota('previsao') + '"><div class="ps-gk-l"><i></i>Com a Análise João validada</div><div class="ps-gk-v">' + num(nJoao) + '<small>ações</small></div></a>' : '') +
         '<a class="ps-gk ps-gk-err" href="' + rota('oportunidades') + '"><div class="ps-gk-l"><i></i>Oportunidades sazonais</div><div class="ps-gk-v">' + D.resumo.combinacoes + '<small>em ' + D.resumo.acoes + ' ações</small></div></a>' +
         (p0 ? '<a class="ps-gk dest" href="#" data-a="irDia" data-v="' + isoStr(p0.dt) + '"><div><div class="ps-gk-l"><i></i>Próxima oportunidade sazonal</div><div class="ps-gk-v dia">' + e(fmt(p0.dt, { weekday: 'long', day: 'numeric', month: 'long' })) + '</div>' +
           '<div class="ps-small" style="margin-top:6px;opacity:.85">' + p0.ops.map(function (o) { return e(o.s); }).join(', ') + '</div></div><span class="ps-gk-cta">Ver no calendário</span></a>' : '') +
       '</div></div></section>' +
       '<div class="ps-wrap"><div class="ps-ini"><div class="ps-ini-esq">' +
         '<section class="ps-card dock"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>As análises</h2></div><div class="ps-an-g">' +
-          analise(ICONES.gota, 'Pesquisa e página de cada ação', 'Qualquer ação pelo símbolo ou pelo nome: a série diária, a estatística descritiva por semana e dia, e a previsão contra o real a partir de qualquer data, com os cálculos.', num(nAcoes), 'ações', rota('pesquisa'), 'Pesquisar') +
-          (PV ? analise(ICONES.alvo, 'Previsão com modelos de Lévy', 'Probabilidade de tocar +' + alvo + '% em até ' + PV.horizonte + ' sessões, pela média de Merton e Variance Gamma calibrados nos últimos 250 dias, e o score de quão bem o modelo previu cada ação.', num(nPrev), 'ações hoje', rota('previsao'), 'Ver a previsão') : '') +
-          analise(ICONES.cal, 'Oportunidades sazonais', 'Semanas do ano em que a ação subiu +' + Math.round(D.criterios.ganho * 100) + '% sobre a abertura em menos de ' + D.criterios.sessoes + ' sessões, em todos os anos do histórico, sem exceções.', String(D.resumo.combinacoes), 'combinações', rota('oportunidades'), 'Ver as oportunidades') +
-          analise(ICONES.estrela, 'Método e validação', 'As fórmulas, os artigos aplicados, o backtest da previsão (Brier) e a verificação matemática independente de cada número.', PV && PV.backtest ? num(PV.backtest.amostras) : '—', 'previsões no backtest', rota('metodo'), 'Ler o método') +
+          analiseIni(ICONES.gota, 'Pesquisa e página de cada ação', 'Qualquer ação pelo símbolo ou pelo nome: a série diária e quatro separadores, a estatística descritiva, a análise empírica com os modelos de Lévy, a Análise João e a Aplicação previsão.', num(nAcoes), 'ações', rota('pesquisa'), 'Pesquisar') +
+          analiseIni(ICONES.cal, 'Oportunidades sazonais', 'Semanas do ano em que a ação chegou a +' + Math.round(D.criterios.ganho * 100) + '% em ' + D.criterios.sessoes + ' sessões em todos os anos do histórico, sem exceções. Com a calculadora (alvo, prazo, stop e custos), a Visão macro, o filtro do market cap, o período alargável e o ótimo.', String(D.resumo.combinacoes), 'combinações', rota('oportunidades'), 'Ver as oportunidades') +
+          analiseIni(ICONES.alvo, 'Previsão: quão bem os modelos previram', 'Por ação, o skill Brier e o skill CRPS dos modelos de Lévy (Merton e Variance Gamma), o MAPE, o U de Theil e a cobertura de 90%, e o skill e o score da Análise João (VECM, GJR-GARCH e simulação), com o filtro do market cap.', num(comScore.length), 'ações com indicadores', rota('previsao'), 'Ver a previsão') +
+          iniAnS5() + iniAnApl() +
+          analiseIni(ICONES.estrela, 'Método e validação', 'As fórmulas, os artigos aplicados, o backtest da previsão (Brier) e a verificação matemática independente de cada número; as fontes em Referências.', PV && PV.backtest ? num(PV.backtest.amostras) : '—', 'previsões no backtest', rota('metodo'), 'Ler o método') +
         '</div></section>' +
-        maisProvaveis + melhorPrevistas + proximasOps +
+        '<section class="ps-card" data-bloco="ini-s5">' + iniS5() + '</section>' +
+        melhorPrevistas + proximasOps +
       '</div><div data-bloco="calendario">' + calendario() + '</div></div></div>';
   };
 
