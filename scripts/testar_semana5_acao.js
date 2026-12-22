@@ -22,12 +22,12 @@ const [base, local, sym, pasta] = process.argv.slice(2);
     p.on('pageerror', x => erros.push(String(x))); p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) erros.push(m.text()); });
     await p.goto(base + '#acao-' + sym, { waitUntil: 'networkidle' });
     await p.click('#tab-am');
-    await p.waitForSelector('[data-bloco="s5-calc"] [data-c5-tab]', { timeout: 120000 });
+    await p.waitForSelector('[data-c5-tab]', { timeout: 120000 });
     const J = await p.evaluate(() => fetch('site/dados/semana5_acoes.json').then(r => r.json()));
     const A = J.acoes[sym];
     for (let c = 0; c < 3; c++) {
-      if (c) { await p.click('[data-a="s5critA"][data-v="' + c + '"]'); await p.waitForTimeout(400); await p.waitForSelector('[data-bloco="s5-calc"] [data-c5-tab]'); }
-      const txt = await p.$eval('[data-bloco="s5-calc"] [data-c5-tab] + p', x => x.innerText.replace(/\s+/g, ' '));
+      if (c) { await p.click('[data-a="s5critA"][data-v="' + c + '"]'); await p.waitForTimeout(400); await p.waitForSelector('[data-c5-tab]'); }
+      const txt = await p.$eval('[data-c5-tab] + p', x => x.innerText.replace(/\s+/g, ' '));
       const m = txt.match(/Acertou .* em (\S+) de (\S+) compras/), ac = num(m[1]), n = num(m[2]);
       const taxa = A.taxa[c * 2] / 1000, dif = Math.abs(ac / n - taxa);
       console.log('critério ' + J.criterios[c] + ': ' + ac + ' de ' + n + ' (' + (ac / n * 100).toFixed(2) + '%) · ficheiro: n ' + A.n[c] + ', taxa ' + (taxa * 100).toFixed(1) + '%');
@@ -38,18 +38,18 @@ const [base, local, sym, pasta] = process.argv.slice(2);
       const barras = await p.$$eval('[data-graf="c5"] rect.c5-hit', a => a.length);
       ok(barras === ac, 'barras = acertos: ' + barras + ' contra ' + ac);
     }
-    await p.click('[data-a="s5critA"][data-v="0"]'); await p.waitForTimeout(400); await p.waitForSelector('[data-bloco="s5-calc"] [data-c5-tab]');
+    await p.click('[data-a="s5critA"][data-v="0"]'); await p.waitForTimeout(400); await p.waitForSelector('[data-c5-tab]');
     // 22/12/2026: o modelo decide quando compra (probabilidades por sessão do ramo dados-semana5)
     const temP = await p.$eval('[data-c5="modelo"]', x => !x.disabled && x.options.length > 1);
     console.log('probabilidades por sessão: ' + (temP ? 'sim (' + await p.$eval('[data-c5="modelo"]', x => x.options.length - 1) + ' modelos)' : 'não'));
     if (temP) {
       await p.selectOption('[data-c5="modelo"]', 'treinado'); await p.fill('[data-c5="pmin"]', '40'); await p.waitForTimeout(500);
       let pm = 40;
-      if (!(await p.$('[data-bloco="s5-calc"] [data-c5-tab]'))) {   // ações com probabilidades baixas (AAPL): nunca compra a 40%
-        ok(/Nenhuma compra/.test(await p.$eval('[data-bloco="s5-calc"] .ps-vazio', x => x.innerText)), 'aviso de nenhuma compra a 40%');
+      if (!(await p.$('[data-c5-tab]'))) {   // ações com probabilidades baixas (AAPL): nunca compra a 40%
+        ok(/Nenhuma compra/.test(await p.$eval('[data-c5-tw] .ps-vazio', x => x.innerText)), 'aviso de nenhuma compra a 40%');
         pm = 10; await p.fill('[data-c5="pmin"]', '10'); await p.waitForTimeout(500);
       }
-      const cab = await p.$eval('[data-bloco="s5-calc"] h2', x => x.innerText), txt = await p.$eval('[data-bloco="s5-calc"] [data-c5-tab] + p', x => x.innerText.replace(/\s+/g, ' '));
+      const cab = await p.$eval('[data-bloco="s5-calc"] h2', x => x.innerText), txt = await p.$eval('[data-c5-tab] + p', x => x.innerText.replace(/\s+/g, ' '));
       ok(new RegExp('regressão logística.*≥ ' + pm + '%').test(cab), 'título com o modelo e o mínimo: ' + cab);
       const mc = txt.match(/Comprou em (\S+) de (\S+) sessões/), nc = num(mc[1]), ns = num(mc[2]);
       const ac = num(txt.match(/Acertou .* em (\S+) de/)[1]), tot = await p.$eval('[data-c5-tab] tr.ps-regra-tot', tr => [...tr.children].map(td => td.innerText.replace(/\s+/g, ' ').trim()));
@@ -59,6 +59,12 @@ const [base, local, sym, pasta] = process.argv.slice(2);
       const leg = await p.$eval('[data-graf="c5"]', x => x.previousElementSibling.innerText.replace(/\s+/g, ' ')); ok(new RegExp(ac + ' de ' + nc + ' compras').test(leg), 'legenda: ' + leg);
       await p.click('[data-a="c5Repor"]'); await p.waitForTimeout(300);
       ok(await p.$eval('[data-c5="modelo"]', x => x.value === ''), 'repor tira o modelo');
+      // 23/12/2026: prazo 0 = sem prazo (como nas Oportunidades), com a linha "Ainda não chegou" e os dividendos
+      await p.fill('[data-c5="nmax"]', '0'); await p.waitForTimeout(500);
+      const sp = await p.$$eval('[data-c5-tab] tbody tr', a => a.map(r => [...r.children].map(td => td.innerText.replace(/\s+/g, ' ').trim()).join(' | ')));
+      console.log('sem prazo: ' + sp.join(' || '));
+      ok(/Total/.test(sp[sp.length - 1]) && !sp.some(x => /Vendida no fecho/.test(x)), 'sem prazo: sem vendas no fecho do prazo');
+      await p.click('[data-a="c5Repor"]'); await p.waitForTimeout(300);
     }
     // ótimo: espera e aplica; a tabela tem de dar o mesmo lucro
     // a calculadora está no topo do separador (antes da tabela dos modelos), aberta, com um ótimo por baixo de cada campo
@@ -109,8 +115,8 @@ const [base, local, sym, pasta] = process.argv.slice(2);
     ok(await p.$eval('[data-c5="g1"]', x => x.classList.contains('ps-calc-err')), 'alvo 0,3 inválido');
     await p.click('[data-a="c5Repor"]'); await p.waitForTimeout(300);
     // período: tudo tem mais sessões
-    await p.click('[data-a="c5per"][data-v="tudo"]'); await p.waitForTimeout(600); await p.waitForSelector('[data-bloco="s5-calc"] [data-c5-tab]');
-    const nt = num((await p.$eval('[data-bloco="s5-calc"] [data-c5-tab] + p', x => x.innerText)).match(/Acertou .* de (\S+) compras/)[1]);
+    await p.click('[data-a="c5per"][data-v="tudo"]'); await p.waitForTimeout(600); await p.waitForSelector('[data-c5-tab]');
+    const nt = num((await p.$eval('[data-c5-tab] + p', x => x.innerText)).match(/Acertou .* de (\S+) compras/)[1]);
     ok(nt > A.n[0], 'período "Tudo" tem mais sessões: ' + nt);
     await p.click('[data-a="c5per"][data-v="teste"]'); await p.waitForTimeout(600);
     // dica da linha do tempo

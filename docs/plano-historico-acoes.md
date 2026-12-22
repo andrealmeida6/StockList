@@ -600,3 +600,12 @@ Pedido do André: "não gosto de termos na tabela também o scroll horizontal, a
 - **Colunas (10 em vez de 13):** a "Prob. +5% hoje" saiu; Empresa, Mercado e market cap passaram para uma segunda linha pequena na coluna Ação; ficam Indústria, Skill Brier, Skill CRPS, MAPE, U de Theil, Cobertura 90%, Skill João, Score João e Fecho. Cabeçalhos podem partir em duas linhas. Sem scroll a 1366 e 1024 px; no telemóvel continua em cartões.
 - **Market cap:** o mesmo cursor duplo das Oportunidades (1 M a 1 000 mM USD, escala logarítmica), com o market cap de hoje do `previsao.json`; mostra quantas ações ficam. Fora do intervalo completo, as ações sem market cap saem.
 - **Teste:** `scripts/testar_previsao_pagina.js` (colunas, sem scroll em 3 larguras, e "a partir de 10 mM USD" = 901 ações, igual à contagem direta no `previsao.json`): TUDO OK.
+
+## Aplicação previsão: calculadora e "Visão macro" no formato das Oportunidades (22/12/2026)
+
+Pedido do André: dentro de cada ação, no separador "Aplicação previsão", exatamente a calculadora e a tabela das Oportunidades, só com o que faz sentido numa ação (sem market cap nem anos mínimos).
+- **Calculadora:** "Calculadora: mudar os critérios" com Valor por compra, Alvo inicial, Alvo inicial até à sessão, Alvo depois, Prazo máximo (0 = sem prazo), Stop e Custos; numa segunda linha Período, Quando compra e Probabilidade mínima; o ótimo por baixo de cada campo; "Limites do ótimo" (alvo e prazo máximos, o ótimo tem sempre prazo) e "Repor os valores de origem".
+- **Visão macro:** por baixo da calculadora, com as colunas das Oportunidades (Critério, Operações, Total colocado, Lucro, Dos quais dividendos) e as linhas "Fechou a +X% até à N.ª sessão", "Fechou a +Y% a partir da…", "Fechou no stop", "Vendida no fecho da N.ª sessão", "Ainda não chegou: avaliada ao fecho de…" e Total.
+- **Novo:** dividendos (tirados do adj close, contados quando a data ex cai dentro da operação, como nas Oportunidades) e "sem prazo" (a operação fica aberta até ao alvo ou ao stop; as que não chegaram são avaliadas ao último fecho).
+- **Linha do tempo:** fica no bloco "Quando acertou", sem a tabela.
+- **Verificação:** `scripts/verificar_semana5_acao.py --modelo vg_deriva --pmin 12.5 --crit ... --regra 10,0,10,63,0 AAPL`: 413 compras, +24,47 USD, dividendos +0,20, igual à página; regra de origem 5,5,5,5,0: +1,16 USD (dividendos 0,03); sem prazo 5,5,5,0,0: +22,53 USD, dividendos 0,21, 35 abertas, iguais. `scripts/testar_semana5_acao.js`: AAPL TUDO OK.
