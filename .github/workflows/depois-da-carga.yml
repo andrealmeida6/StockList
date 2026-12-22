@@ -24,12 +24,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           R: ${{ github.repository }}
         run: |
-          hoje=$(date -u +%Y-%m-%d)
+          # a carga desta noite (agendada para as 22:30 UTC): criada depois das 20:00 UTC de hoje; a da noite anterior pode
+          # ter sido criada já hoje de madrugada (o GitHub atrasa os agendamentos), por isso não basta a data
+          desde="$(date -u +%Y-%m-%d)T20:00:00Z"
           for i in $(seq 1 46); do
-            l=$(gh run list -R "$R" -w precos.yml --event schedule -L 1 --json createdAt,status,conclusion --jq '.[0] | "\(.createdAt[0:10]) \(.status) \(.conclusion)"')
+            l=$(gh run list -R "$R" -w precos.yml --event schedule -L 1 --json createdAt,status,conclusion --jq '.[0] | "\(.createdAt) \(.status) \(.conclusion)"')
             echo "$(date -u +%H:%M) $l"
             set -- $l
-            if [ "$1" = "$hoje" ] && [ "$2" = "completed" ]; then
+            if [[ "$1" > "$desde" ]] && [ "$2" = "completed" ]; then
               if [ "$3" != "success" ]; then echo "::error::A carga de hoje acabou com $3: não lanço nada."; exit 1; fi
               gh workflow run joao.yml -R "$R"
               gh workflow run score.yml -R "$R"
