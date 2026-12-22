@@ -1,6 +1,7 @@
 # Análise João: índice de mercado, previsão de hoje e validação walk-forward por ação (scripts/joao.py).
 #   site/dados/indice_mercado.json e site/dados/joao.json.
-# Não usa secrets: lê o Storage público do Supabase (anos/*.parquet e acoes/<T>.parquet) e não escreve nele.
+# Não usa secrets nem o Supabase: desde 22/12/2026 lê anos/*.parquet e acoes/<T>.parquet do artefacto "parquets" da
+# última carga do precos.yml (para não gastar o egress mensal do Supabase, partilhado com o SABI e o Portal BASE).
 # Corre sozinho quando este ficheiro é alterado no main, e a pedido (Actions -> "Análise João" -> Run workflow).
 #   indice: refaz o índice de mercado (≈ 2 min);
 #   parte:  20 partes em paralelo (≈ 45 s de CPU por ação: 121 origens com 10 000 trajetórias cada; ≈ 50 min por parte);
@@ -16,6 +17,7 @@ on:
 permissions:
   contents: write
   pages: write
+  actions: read
 
 concurrency:
   group: analise-joao
@@ -41,7 +43,21 @@ jobs:
           cache: pip
           cache-dependency-path: scripts/requirements.txt
       - run: pip install -r scripts/requirements.txt
-      - run: python scripts/indice_mercado.py site/dados/indice_mercado.json
+      - name: Última carga de preços com o artefacto "parquets"
+        id: carga
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=parquets&per_page=1" --jq '.artifacts[0] | select(.expired == false) | .workflow_run.id')
+          if [ -z "$id" ]; then echo "::error::Sem artefacto parquets válido: corra o precos.yml (completo) primeiro."; exit 1; fi
+          echo "run=$id" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          name: parquets
+          path: dados
+          run-id: ${{ steps.carga.outputs.run }}
+          github-token: ${{ github.token }}
+      - run: python scripts/indice_mercado.py site/dados/indice_mercado.json dados/anos
       - uses: actions/upload-artifact@v7
         with:
           name: indice
@@ -68,7 +84,23 @@ jobs:
         with:
           name: indice
           path: site/dados
+      - name: Última carga de preços com o artefacto "parquets"
+        id: carga
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=parquets&per_page=1" --jq '.artifacts[0] | select(.expired == false) | .workflow_run.id')
+          if [ -z "$id" ]; then echo "::error::Sem artefacto parquets válido: corra o precos.yml (completo) primeiro."; exit 1; fi
+          echo "run=$id" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          name: parquets
+          path: dados
+          run-id: ${{ steps.carga.outputs.run }}
+          github-token: ${{ github.token }}
       - run: python scripts/joao_score.py parte ${{ matrix.i }} 20 parte_${{ matrix.i }}.json
+        env:
+          DADOS_LOCAIS: dados
       - uses: actions/upload-artifact@v7
         with:
           name: parte-${{ matrix.i }}

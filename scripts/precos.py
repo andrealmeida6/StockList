@@ -48,6 +48,7 @@ MB = 1024 * 1024
 LIMITE_DB = float(os.environ.get("LIMITE_DB_MB", 450))
 LIMITE_SL = float(os.environ.get("LIMITE_STOCKLIST_MB", 50))
 LIMITE_ST = float(os.environ.get("LIMITE_STORAGE_MB", 900))
+COPIA_LOCAL = os.environ.get("COPIA_LOCAL", "")              # pasta com uma cópia de acoes/ e anos/ (artefacto do precos.yml)
 RPS = float(os.environ.get("YAHOO_RPS", 3))           # pedidos por segundo ao Yahoo
 WORKERS = int(os.environ.get("WORKERS", 4))
 MAX_ERROS = float(os.environ.get("MAX_ERROS", 0.05))  # acima disto não refaz anos/ nem precos_recentes
@@ -188,7 +189,14 @@ class Storage:
         self.limite_atingido = False
 
     def enviar(self, caminho, dados):
-        """Envia se o conteúdo mudou e se não passar o limite de Storage. Devolve 'enviado' ou 'igual'."""
+        """Envia se o conteúdo mudou e se não passar o limite de Storage. Devolve 'enviado' ou 'igual'.
+        Com COPIA_LOCAL=<pasta> (22/12/2026) grava também uma cópia de todos os ficheiros, mudados ou não, nessa pasta:
+        o precos.yml publica-a como artefacto e os workflows pesados leem dali, sem gastar o egress do Supabase."""
+        if COPIA_LOCAL and not caminho.startswith("teste/"):
+            c = os.path.join(COPIA_LOCAL, caminho)
+            os.makedirs(os.path.dirname(c), exist_ok=True)
+            with open(c, "wb") as f:
+                f.write(dados)
         md5 = hashlib.md5(dados).hexdigest()
         with self.lock:
             antigo = self.objetos.get(caminho, ("", 0))

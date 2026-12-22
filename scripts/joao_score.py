@@ -41,6 +41,8 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 RAIZ = os.path.dirname(AQUI)
 STORAGE = "https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/"
+# DADOS_LOCAIS (22/12/2026): pasta com acoes/<T>.parquet (artefacto "parquets" do precos.yml); com ela não lê o Storage
+LOCAL = os.path.join(os.environ["DADOS_LOCAIS"], "acoes") if os.environ.get("DADOS_LOCAIS") else ""
 ANOS = float(os.environ.get("ANOS_JOAO", 10))
 PASSO = int(os.environ.get("PASSO_JOAO", 21))
 MIN_TESTES = int(os.environ.get("MIN_TESTES", 30))
@@ -67,7 +69,13 @@ def serie(sym):
     import numpy as np
     import pyarrow.parquet as pq
     url = STORAGE + urllib.request.quote(sym) + ".parquet"
-    for tentativa in range(4):
+    if LOCAL:                                    # cópia do artefacto "parquets" do precos.yml: não usa o egress do Supabase
+        c = os.path.join(LOCAL, sym + ".parquet")
+        if not os.path.exists(c):
+            raise FileNotFoundError(f"{sym}: sem cópia local em {LOCAL}")
+        with open(c, "rb") as f:
+            dados = f.read()
+    for tentativa in range(0 if LOCAL else 4):
         try:
             with urllib.request.urlopen(url, timeout=60) as r:
                 dados = r.read()

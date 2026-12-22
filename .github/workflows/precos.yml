@@ -40,6 +40,7 @@ jobs:
       SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
       SUPABASE_URL: https://liaaiosykesmmfrvausv.supabase.co
       MODO: ${{ inputs.modo || 'completo' }}
+      COPIA_LOCAL: copia                 # cópia de acoes/ e anos/ para o artefacto "parquets" (22/12/2026)
       N: ${{ inputs.n || '20' }}
     steps:
       # numa máquina que esteve desligada, a carga agendada pode arrancar no dia seguinte com a bolsa aberta: aí não carrega
@@ -61,3 +62,12 @@ jobs:
       - name: Descarregar preços e gravar no Supabase
         if: steps.hora.outputs.ok == '1'
         run: python scripts/precos.py --modo "$MODO" --n "$N"
+      # 22/12/2026: os workflows pesados (joao.yml) leem os Parquet deste artefacto em vez do Storage do Supabase, para
+      # não gastar o egress mensal (5 GB para toda a organização, partilhado com o SABI e o Portal BASE)
+      - uses: actions/upload-artifact@v7
+        if: steps.hora.outputs.ok == '1' && env.MODO == 'completo'
+        with:
+          name: parquets
+          path: copia/
+          retention-days: 5
+          compression-level: 0
