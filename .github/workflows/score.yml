@@ -18,6 +18,7 @@ on:
 permissions:
   contents: write
   pages: write
+  actions: read
 
 concurrency:
   group: score-previsao
@@ -43,9 +44,24 @@ jobs:
           cache: pip
           cache-dependency-path: scripts/requirements.txt
       - run: pip install -r scripts/requirements.txt
-      - run: python scripts/baixar_anos.py anos
-      - run: python scripts/previsao_5pct.py backtest anos site/dados/backtest_previsao.json
-      - run: python scripts/previsao_5pct.py previsao anos site/dados/previsao.json site/dados/backtest_previsao.json
+      # 22/12/2026: os Parquet vêm do artefacto "parquets" da última carga do precos.yml, não do Storage do Supabase
+      # (o egress mensal de 5 GB é partilhado com o SABI e o Portal BASE)
+      - name: Última carga de preços com o artefacto "parquets"
+        id: carga
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=parquets&per_page=1" --jq '.artifacts[0] | select(.expired == false) | .workflow_run.id')
+          if [ -z "$id" ]; then echo "::error::Sem artefacto parquets válido: corra o precos.yml (completo) primeiro."; exit 1; fi
+          echo "run=$id" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          name: parquets
+          path: dados
+          run-id: ${{ steps.carga.outputs.run }}
+          github-token: ${{ github.token }}
+      - run: python scripts/previsao_5pct.py backtest dados/anos site/dados/backtest_previsao.json
+      - run: python scripts/previsao_5pct.py previsao dados/anos site/dados/previsao.json site/dados/backtest_previsao.json
       - uses: actions/upload-artifact@v7
         with:
           name: previsao
@@ -69,7 +85,23 @@ jobs:
           cache: pip
           cache-dependency-path: scripts/requirements.txt
       - run: pip install -r scripts/requirements.txt
+      - name: Última carga de preços com o artefacto "parquets"
+        id: carga
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=parquets&per_page=1" --jq '.artifacts[0] | select(.expired == false) | .workflow_run.id')
+          if [ -z "$id" ]; then echo "::error::Sem artefacto parquets válido: corra o precos.yml (completo) primeiro."; exit 1; fi
+          echo "run=$id" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          name: parquets
+          path: dados
+          run-id: ${{ steps.carga.outputs.run }}
+          github-token: ${{ github.token }}
       - run: python scripts/score_previsao.py parte ${{ matrix.i }} 20 parte_${{ matrix.i }}.json
+        env:
+          DADOS_LOCAIS: dados
       - uses: actions/upload-artifact@v7
         with:
           name: parte-${{ matrix.i }}
