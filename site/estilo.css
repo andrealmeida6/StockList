@@ -798,3 +798,6 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-c5-f>.ps-c5-mod{flex:1 1 280px;grid-column:auto}
 .ps-c5-per .ps-seg{margin:2px 0 4px}
 .ps-c5-per small{display:block;font-size:11.5px;color:var(--muted)}
+/* telemóvel: a linha Período / Quando compra / Probabilidade mínima em coluna, cada campo a toda a largura
+   (em coluna o flex-basis de 280px virava altura e deixava um espaço vazio) */
+@media (max-width:640px){.ps-c5-f>.ps-calc-c,.ps-c5-f>.ps-c5-mod{flex:none;width:100%;min-width:0}}
