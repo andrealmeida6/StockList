@@ -81,7 +81,7 @@ correr() { gh workflow run "$1" -R $R; sleep 20; id=$(gh run list -R $R -w "$1" 
 correr oportunidades.yml     # poucos minutos
 correr score.yml             # ≈ 2 h (a última execução, de 04/12, falhou na junção; a correção nunca correu no Actions)
 correr semana5.yml           # ≈ 1 h 45
-correr joao.yml
+correr joao.yml              # desde 22/12/2026 lê o artefacto "parquets" da última carga de preços (sem tráfego do Supabase)
 correr otimo.yml
 ```
 
@@ -150,10 +150,10 @@ Com `[skip actions]` na mensagem, o push não dispara nada (decisão de 20/12/20
 | 3 oportunidades | 2026-12-20 12:50 | run 50627067305 · sucesso · dados até 2026-12-18 (o `oportunidades.json` ficou em dia às 16:34, run 50650753319) |
 | 3 score | 2026-12-20 15:17 | run 50627425465 · sucesso · dados até 2026-12-18 |
 | 3 semana5 | 2026-12-20 17:45 | run 50642845698 · sucesso · dados até 2026-12-18 |
-| 3 joao | | |
+| 3 joao | 2026-12-22 | já não espera por 10/01: joao.yml e score.yml leem o artefacto "parquets" da carga de preços; lançados sozinhos pelo depois-da-carga.yml quando a carga agendada de 22/12 (22:30 UTC) acabar. Apagar esse workflow depois de 23/12 |
 | 3 otimo | 2026-12-20 17:58 | run 50658675625 · sucesso · artefactos `otimo-regra` e `estudo-5anos` (expiram a 2027-03-20) |
 | 3 verificação das datas | 2026-12-20 18:00 | oportunidades, previsao, score_previsao e semana5 no site com dados até 2026-12-18; falta o joao (em espera até 2027-01-10 pelo tráfego do Supabase) |
-| 4 branch | | |
+| 4 branch | 2026-12-22 15:20 | `claude/gifted-dirac-ywo6kd` apagado (só tinha os PDFs e docs antigos); ficam `main` e `dados-semana5` |
 | 5 testar_site.js | 2026-12-20 09:55 | seletor removido (4 linhas); teste não corrido: a máquina não tem node |
 | 6 Amanhã | 2026-12-20 17:23 | ficheiros apagados e CLAUDE.md atualizado |
 | 7 actions | 2026-12-20 17:23 | checkout v7, setup-python v7, upload-artifact v7, download-artifact v8; push com [skip actions]; testadas com sucesso no otimo.yml (run 50658675625) |
