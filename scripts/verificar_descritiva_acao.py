@@ -1,58 +1,56 @@
-"""Verificação independente da «Visão macro» do separador Estatística descritiva da ação (24/12/2026).
-Cenário: subida de pelo menos G% (máximo face à abertura do dia de entrada) em K sessões, a contar com a de entrada.
-Em cada ano, entra-se na abertura do dia (semana ISO, dia da semana) se esse cenário tinha acontecido em TODOS os anos
-anteriores do histórico (A ou mais; um ano anterior em que o dia existia no calendário mas não houve cotação conta
-como falha). O próprio ano não conta para a escolha. Venda: regra g1,n1,g2,nmax,stop (como as Oportunidades).
-A subida é comparada em passos de 0,5% (arredondada para baixo), como na página.
-uso: python verificar_descritiva_acao.py SIMB G K A g1,n1,g2,nmax,stop [custo em %]
-Imprime também o lucro por sessão investida, as sessões em aberto e a média por sessão de comprar e manter."""
-import sys, io, math, urllib.request, datetime as dt
+"""Verificação independente do separador Estatística descritiva da ação (24/12/2026: situações fixas).
+Situação: semana ISO + dia de entrada; compra na abertura e vende ao alvo G na 1.ª sessão em que o máximo lá chega.
+G = maior múltiplo de 0,5% atingido em TODOS os anos do histórico em até KMAX sessões; K = menor prazo que o consegue.
+Ano sem cotação nesse dia = falha; ano com a janela por acabar não conta; A anos ou mais.
+Imprime as situações, a Visão macro (1 USD por situação e ano), a soma por ano e o que aconteceu no ano seguinte quando
+a situação é fixada só com os anos anteriores (falhas vendidas no fecho do prazo). Imprime JSON na última linha.
+uso: python verificar_descritiva_acao.py SIMB [KMAX=5] [GMIN=1] [A=10] [CUSTO%=0.2]"""
+import sys, io, json, urllib.request, datetime as dt
 import numpy as np, pyarrow.parquet as pq
-s, G, K, A = sys.argv[1], float(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
-g1, n1, g2, nmax, stop = [float(x) for x in sys.argv[5].split(',')]; g1 /= 100; g2 /= 100; stop /= 100; n1 = int(n1); nmax = int(nmax); custo = float(sys.argv[6]) / 100 if len(sys.argv) > 6 else 0.0
+s = sys.argv[1]; KM, GM, A, CU = [f(sys.argv[i]) if len(sys.argv) > i else d for i, f, d in ((2, int, 5), (3, float, 1), (4, int, 10), (5, float, .2))]
 t = pq.read_table(io.BytesIO(urllib.request.urlopen('https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s).read())).to_pydict()
 ok = [i for i in range(len(t['close'])) if all((t[c][i] or 0) > 0 for c in ('open', 'high', 'low', 'close'))]
-D = [dt.date.fromisoformat(str(t['data'][i])[:10]) for i in ok]
-O, H, L, C = (np.array([t[c][i] for i in ok], float) for c in ('open', 'high', 'low', 'close'))
-AJ = np.array([t['adj_close'][i] or 0 for i in ok], float); N = len(C); DV = np.zeros(N)
+D = [dt.date.fromisoformat(str(t['data'][i])[:10]) for i in ok]; N = len(D); pos = {d: i for i, d in enumerate(D)}
+O, H, C = (np.array([t[c][i] for i in ok], float) for c in ('open', 'high', 'close')); AJ = np.array([t['adj_close'][i] or 0 for i in ok], float)
+DV = np.zeros(N)
 for i in range(1, N):
     if AJ[i] > 0 and AJ[i - 1] > 0:
         q = 1 - (AJ[i - 1] / C[i - 1]) / (AJ[i] / C[i])
         if 1e-4 < q < 0.5: DV[i] = C[i - 1] * q
-pos = {d: i for i, d in enumerate(D)}
-def subiu(i):   # None se a janela de K sessões ainda não está completa
-    if i + K > N: return None
-    v = H[i:i + K].max() / O[i] - 1
-    return math.floor(v * 200 + 1e-9) >= round(G * 2) if v >= 0 else False
-ent = []
+meio = lambda v: int(np.floor(v * 200 + 1e-9)) if v >= 0 else -1      # em meios pontos percentuais
+def escolher(l):
+    if len(l) < A or any(i is None for _, i in l): return None
+    m = None
+    for k in range(1, KM + 1):
+        v = [meio(H[i:i + k].max() / O[i] - 1) for _, i in l if i + k <= N]
+        if len(v) < A: break
+        if min(v) >= round(GM * 2) and (m is None or min(v) > m[0]): m = (min(v), k)
+    return m
+def chega(i, g, k): return next((q + 1 for q in range(k) if i + q < N and meio(H[i + q] / O[i] - 1) >= g), 0)
+sit = []; ano = {}; n = tot = div = 0; seg = [0, 0, 0.0]
 for w in range(1, 54):
-    for wd in range(1, 6):
-        np_ = 0; sempre = True
+    for d in range(1, 6):
+        l = []
         for y in range(D[0].isocalendar()[0], D[-1].isocalendar()[0] + 1):
-            try: x = dt.date.fromisocalendar(y, w, wd)
+            try: x = dt.date.fromisocalendar(y, w, d)
             except ValueError: continue
-            if x < D[0]: continue
-            i = pos.get(x)
-            if i is not None and i >= 1 and np_ >= A and sempre: ent.append(i)
-            np_ += 1
-            if i is None: sempre = False
-            else:
-                r = subiu(i)
-                if r is False: sempre = False
-ses = []; ent.sort(); tot = div = 0.0; sai = {}; ano = {}
-for e0 in ent:
-    p0 = O[e0]; fim = N if nmax == 0 else min(e0 + nmax, N); res = None; d = 0.0
-    for j in range(e0, fim):
-        k = j - e0
-        if k >= 1: d += DV[j] / p0
-        alvo = g1 if k < n1 else g2
-        if stop > 0 and L[j] / p0 - 1 <= -stop: res = (min(-stop, O[j] / p0 - 1), 'stop'); break
-        if H[j] / p0 - 1 >= alvo: res = (alvo, 'g1' if k < n1 else 'g2'); break
-    if res is None: res = (C[fim - 1] / p0 - 1, 'fim' if nmax and e0 + nmax <= N else 'aberta')
-    res = (res[0] - custo, res[1]); ses.append(j - e0 + 1); tot += res[0] + d; div += d; sai[res[1]] = sai.get(res[1], 0) + 1
-    a = ano.setdefault(D[e0].year, [0, 0, 0.0]); a[0] += 1; a[1] += res[1] in ('g1', 'g2'); a[2] += res[0] + d
-print('%s +%g%% em %d sessões, %d anos, regra %s: %d entradas, lucro %+.2f USD, dividendos %+.2f USD · %s' % (s, G, K, A, sys.argv[5], len(ent), tot, div, sai))
-for y in sorted(ano): print('  %d: %d entradas, %d no alvo, %+.2f USD' % (y, ano[y][0], ano[y][1], ano[y][2]))
-if ent:
-    i0 = ent[0]; ant = np.concatenate([[O[i0]], C[i0:-1]]); bh = ((C[i0:] + np.where(np.arange(i0, N) > i0, DV[i0:], 0)) / ant - 1).mean()
-    print('  por sessão investida %+.3f%% · sessões em aberto: mediana %g, máx. %d · comprar e manter desde %s: %+.3f%% por sessão, 1 USD valia %.2f USD' % (100 * tot / sum(ses), np.median(ses), max(ses), D[i0], 100 * bh, C[-1] / O[i0]))
+            if D[0] <= x <= D[-1]: l.append((y, pos.get(x)))
+        m = escolher(l)
+        if m:
+            g, k = m; anos = [(y, i) for y, i in l if i + k <= N]; sit.append([w, d, g / 2, k, len(anos)])
+            for y, i in anos:
+                h = chega(i, g, k); assert h; dd = DV[i + 1:i + h].sum() / O[i]; r = g / 200 + dd - CU / 100
+                n += 1; tot += r; div += dd; a = ano.setdefault(y, [0, 0.0]); a[0] += 1; a[1] += r
+        for q in range(A, len(l)):
+            y, i = l[q]
+            if i is None: break
+            m = escolher(l[:q])
+            if not m or i + m[1] > N: continue
+            g, k = m; h = chega(i, g, k); seg[0] += 1; seg[1] += h > 0
+            seg[2] += (g / 200 if h else C[i + k - 1] / O[i] - 1) + DV[i + 1:i + (h or k)].sum() / O[i] - CU / 100
+sit.sort(key=lambda x: (-x[2], x[3], -x[4]))
+print('%s, até %d sessões, alvo ≥ %g%%, %d anos ou mais, custos %g%%: %d situações, %d operações, lucro %+.2f USD (dividendos %+.2f)' % (s, KM, GM, A, CU, len(sit), n, tot, div))
+for x in sit[:12]: print('  semana %d %s: +%g%% em %d sessões, %d em %d anos' % (x[0], ' seg ter qua qui sex'.split(' ')[x[1]], x[2], x[3], x[4], x[4]))
+print('  por ano:', {y: (ano[y][0], round(ano[y][1], 2)) for y in sorted(ano)})
+print('  ano seguinte: %d de %d no alvo, %+.2f USD' % (seg[1], seg[0], seg[2]))
+print(json.dumps({'sit': len(sit), 'n': n, 'r': round(tot, 4), 'seg': [seg[1], seg[0], round(seg[2], 4)], 'top': sit[0] if sit else None}))
