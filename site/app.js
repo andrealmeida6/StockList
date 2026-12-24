@@ -221,6 +221,17 @@
   };
   var MESES_C = ['jan.', 'fev.', 'mar.', 'abr.', 'mai.', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.'];
   var MESES_L = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  /* dias em que a bolsa de Nova Iorque fecha (feriados fixos com a regra do fim de semana, e os móveis) */
+  var fechada = function (dt) {
+    var y = dt.getUTCFullYear(), m = dt.getUTCMonth(), d = dt.getUTCDate(), w = dt.getUTCDay(), v = isoStr(dt);
+    var fixo = function (mm, dd) { var f = utc(y, mm, dd), k = f.getUTCDay(); return isoStr(k === 6 ? (mm === 0 ? f : soma(f, -1)) : k === 0 ? soma(f, 1) : f); };
+    if (w === 0 || w === 6 || [fixo(0, 1), fixo(5, 19), fixo(6, 4), fixo(11, 25)].indexOf(v) >= 0) return true;
+    if (w === 1 && ((m === 0 && d > 14 && d < 22) || (m === 1 && d > 14 && d < 22) || (m === 4 && d > 24) || (m === 8 && d < 8))) return true;
+    if (w === 4 && m === 10 && d > 21 && d < 29) return true;
+    var a = y % 19, b = Math.floor(y / 100), c = y % 100, q = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30,
+      l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - q - (c % 4)) % 7, z = Math.floor((a + 11 * q + 22 * l) / 451), n = q + l - 7 * z + 114;
+    return v === isoStr(soma(utc(y, Math.floor(n / 31) - 1, n % 31 + 1), -2));                         // Sexta-Feira Santa
+  };
   var intervaloTl = function (a, b) {
     return a.getUTCMonth() === b.getUTCMonth() ? a.getUTCDate() + ' a ' + fmt(b) : fmt(a, { day: 'numeric', month: 'short' }) + ' a ' + fmt(b);
   };
@@ -1063,7 +1074,7 @@
       for (var y = a0; y <= aU; y++) { var x = dataDe(y, w, d); if (!x || x < dP || x > dU) continue; k = pos[isoStr(x)]; l.push({ y: y, j: k == null ? -1 : k }); }
       comb.push({ w: w, d: d, l: l });
     }
-    S.dsb = { N: N, M: M, dv: dv, comb: comb, R: R };
+    S.dsb = { N: N, M: M, dv: dv, comb: comb, pos: pos, R: R };
     return S.dsb;
   };
   /* alvo e prazo que uma lista de anos cumpriu sempre: { g, k } ou null */
@@ -1101,6 +1112,8 @@
   };
   /* da melhor para a pior: maior alvo, menor prazo, mais anos, maior média */
   var ordDesc = function (a, b) { return (b.todos - a.todos) || (a.todos ? (b.g - a.g) || (a.k - b.k) : (b.cons - a.cons)) || (b.esp - a.esp) || ((b.gmed || 0) - (a.gmed || 0)) || (a.w - b.w) || (a.d - b.d); };
+  /* próxima entrada de uma situação num dia em que a bolsa abre */
+  var dsProx = function (c, desde) { for (var d = desde, i = 0; i < 4; i++) { var p = proxima(c, d); if (!p) return null; if (!fechada(p)) return p; d = soma(p, 1); } return null; };
   var dsSit = function (R) { return R.lista.filter(function (c) { return c.todos; }).sort(ordDesc); };
   var dsCampo = function (k, rot, un, passo, min, max, nota, dica) {
     return '<label class="ps-calc-c" title="' + e(dica) + '"><span class="ps-calc-l">' + rot + '</span><span class="ps-calc-i"><input type="number" inputmode="decimal" data-ds="' + k + '" value="' + DS[k] + '" step="' + passo + '" min="' + min + '"' + (max != null ? ' max="' + max + '"' : '') + '><em>' + un + '</em></span><small>' + nota + '</small></label>';
@@ -1148,13 +1161,35 @@
       '<table class="ps-sim ps-regra ps-ds-anos" data-ds-anos><caption>Por ano</caption><thead><tr><th scope="col">Ano</th><th scope="col">Operações</th><th scope="col">Lucro</th></tr></thead><tbody>' +
       ys.reverse().map(function (y) { return '<tr><th scope="row">' + y + '</th><td>' + num(an[y].n) + '</td>' + luc(an[y]) + '</tr>'; }).join('') + '</tbody></table>';
   };
+  /* semana atual (ao fim de semana, a seguinte): há alguma entrada nesta ação, com as situações apuradas? */
+  var dsSemana = function (R) {
+    var h = hoje(), fds = isoDia(h) > 5, ref = fds ? soma(h, 8 - isoDia(h)) : h, i = isoSemana(ref), B = dsBase(EST.S), ent = [], dias = '', d;
+    var dd = function (x) { return e(fmt(x, { day: 'numeric', month: 'short' })); };
+    for (d = 1; d <= 5; d++) {
+      var c = R.lista[(i.sem - 1) * 5 + d - 1], x = dataDe(i.ano, i.sem, d), fe = fechada(x), sit = c.todos && !fe;
+      if (sit) ent.push({ c: c, x: x });
+      dias += '<button type="button" class="ps-btn ps-btn-s' + (sit ? ' todos' : '') + (+x === +h ? ' hoje' : '') + '" data-a="combo" data-v="' + i.sem + '-' + d + '|v"' + (+x === +h ? ' aria-current="date"' : '') + (c.esp ? '' : ' disabled') + ' title="' + e(resumoCombo(c)) + '">' + DIAS[d] + ' ' + dd(x) + ' <small>' +
+        (fe ? 'bolsa fechada' : sit ? 'entrada +' + cG(c) + '%' : c.esp ? c.acertos + ' de ' + c.esp + ' anos' : '—') + '</small></button>';
+    }
+    var est = function (o) {
+      if (+o.x > +h) return 'compra na abertura de ' + DIAS[o.c.d] + ', ' + dd(o.x);
+      if (+o.x === +h) return '<b>é hoje</b>, na abertura';
+      var k = B.pos[isoStr(o.x)]; if (k == null) return 'a entrada foi a ' + dd(o.x) + '; cotação ainda por carregar';
+      var q = dsHit(B, k, o.c.g, o.c.k); return 'a entrada foi a ' + dd(o.x) + (q ? '; já chegou ao alvo, na ' + q + '.ª sessão' : '; ainda não chegou ao alvo');
+    };
+    var px = null; dsSit(R).forEach(function (c) { var p = dsProx(c, soma(ref, 6 - isoDia(ref))); if (p && (!px || p < px.p)) px = { p: p, c: c }; });
+    return '<div class="ps-ds-sem' + (ent.length ? ' ha' : '') + '"><h3>' + (fds ? 'Próxima semana' : 'Semana atual') + ': ' + e(intervaloTl(dataDe(i.ano, i.sem, 1), dataDe(i.ano, i.sem, 5))) + ' <span class="ps-mut">(semana ' + i.sem + ')</span></h3>' +
+      '<p data-ds-ab>' + (ent.length ? '<b class="ps-pos">Há ' + ent.length + (ent.length === 1 ? ' entrada' : ' entradas') + ' em ' + e(EST.sym) + '.</b> ' + ent.map(function (o) { return 'Alvo de +' + cG(o.c) + '% em ' + dsSes(o.c.k) + ' (' + o.c.acertos + ' em ' + o.c.esp + ' anos): ' + est(o) + '.'; }).join(' ') :
+        '<b>Sem entradas em ' + e(EST.sym) + '.</b> ' + (R.hist < dsA() ? 'A ação tem ' + String(R.hist.toFixed(1)).replace('.', ',') + ' anos de histórico e são precisos ' + dsA() : 'Nenhum dia desta semana chegou a +' + pctN(DS.gm) + '% em ' + dsSes(DS.k) + ' em todos os anos') + (px ? '. A entrada seguinte é a ' + e(fmt(px.p)) + ' (' + DIAS[px.c.d] + '), com alvo de +' + cG(px.c) + '% em ' + dsSes(px.c.k) : '') + '.') + '</p>' +
+      '<div class="ps-dtl-dias" role="group" aria-label="Dias da semana">' + dias + '</div></div>';
+  };
   /* depois de mudar um campo: tudo menos os campos (para não perder o cursor) */
   var dsPintar = function () {
     var E = EST, R = E && E.desc; if (!R) return;
     var L = dsSit(R), at = comboDe(E.combo), m = L[0] || R.lista.filter(function (c) { return c.esp; }).sort(ordDesc)[0];
     if (m && !(at && at.todos)) E.combo = m.w + '-' + m.d;
     var p = function (s, h) { var x = main.querySelector(s); if (x) x.innerHTML = h; };
-    p('[data-ds-kpis]', dsKpis(R)); p('[data-ds-tw]', dsTabela(R));
+    p('[data-ds-kpis]', dsKpis(R)); p('[data-ds-sem]', dsSemana(R)); p('[data-ds-tw]', dsTabela(R));
     desenharMapa(); desenharCombo(); desenharTabelaDesc();
   };
   var dsRedesenhar = function () { var E = EST; if (!E || !E.S || !E.desc) return; E.desc = descritiva(E.S); dsPintar(); };
@@ -1202,32 +1237,24 @@
   var desenharMapa = function () {
     var alvo = main.querySelector('[data-mapa]'); if (!alvo || !EST || !EST.desc) return;
     var sc = alvo.querySelector('.ps-tl-scroll'), x = sc ? sc.scrollLeft : 0;
-    alvo.innerHTML = mapaDesc(EST.desc, EST.combo);
+    alvo.innerHTML = mapaDesc(EST.desc, EST.dsAb ? EST.combo : null);
     sc = alvo.querySelector('.ps-tl-scroll'); if (sc) sc.scrollLeft = x;
   };
   var cartaoCombo = function (c) {
     var h = hoje(), p = proxima(c, h), G = cG(c), K = cK(c);
     var dia = function (v) { return v ? e(fmt(deStr(v), { weekday: 'short', day: 'numeric', month: 'short' })) : '—'; };
     var linhas = c.det.map(function (x) { return { ano: x[0], x: x }; }).concat(c.semCot.map(function (y) { return { ano: y, x: null }; })).sort(function (a, b) { return b.ano - a.ano; });
-    // verificação independente do calendário: a semana ISO e o dia da semana calculados a partir de cada data de entrada
-    var semDia = function (v) { var dt = deStr(v), i = isoSemana(dt); return { sem: i.sem, ano: i.ano, dia: isoDia(dt) }; };
-    var certas = c.det.filter(function (x) { var q = semDia(x[1]); return q.sem === c.w && q.dia === c.d && q.ano === x[0]; }).length, todasCertas = certas === c.det.length;
-    var datas = c.det.map(function (x) { return x[1]; }).sort(function (a, b) { return a.slice(5) < b.slice(5) ? -1 : a.slice(5) > b.slice(5) ? 1 : 0; });   // por mês e dia, para o intervalo do calendário
-    return '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>' + e(nomeCombo(c)) + '</h2>' +
-      '<div class="ps-sp"><span class="ps-chip ' + (c.todos ? 'ok' : 'info') + '">' + c.acertos + '/' + c.esp + ' anos' + (c.todos ? ' · em todos os anos' : '') + '</span><span class="ps-chip ' + (c.todos ? 'ok' : 'info') + '">alvo +' + G + '% em ' + dsSes(K) + '</span>' +
-      (c.det.length ? '<span class="ps-chip ' + (todasCertas ? 'ok' : 'warn') + '" title="Semana ISO e dia da semana calculados a partir de cada data de entrada">' + (todasCertas ? 'sempre semana ' + c.w + ' · ' + DIAS[c.d] : certas + ' de ' + c.det.length + ' na semana ' + c.w + ' · ' + DIAS[c.d]) + '</span>' : '') +
+    return '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>O que aconteceu em cada ano</h2>' +
+      '<div class="ps-sp"><span class="ps-chip info">semana ' + c.w + ' · ' + DIAS[c.d] + '</span><span class="ps-chip ' + (c.todos ? 'ok' : 'info') + '">' + c.acertos + '/' + c.esp + ' anos' + (c.todos ? ' · em todos os anos' : '') + '</span><span class="ps-chip ' + (c.todos ? 'ok' : 'info') + '">alvo +' + G + '% em ' + dsSes(K) + '</span>' +
       (c.det.length ? '<span class="ps-chip info">pior ' + pct(c.gmin) + '</span><span class="ps-chip rev">média ' + pct(c.gmed) + '</span>' : '') +
-      (p ? '<a class="ps-btn" href="#" data-a="irDia" data-v="' + isoStr(p) + '" title="Próxima entrada: abrir no calendário do Início">' + e(fmt(p)) + '</a>' : '') + '</div></div>' +
+      (p ? '<a class="ps-btn" href="#" data-a="irDia" data-v="' + isoStr(p) + '" title="Próxima entrada: abrir no calendário do Início">' + e(fmt(p)) + '</a>' : '') + (c.g != null ? '<button type="button" class="ps-btn" data-a="dsFechar">Fechar</button>' : '') + '</div></div>' +
+      '<div class="ps-card-body"><p class="ps-small ps-mut">O que teria acontecido em cada ano a quem comprasse na abertura desta semana e deste dia: até onde subiu o preço dentro do prazo e em que sessão chegou ao alvo.</p></div>' +
       (c.det.length ? '<div class="ps-card-body ps-op-barras">' + barras(c.det, c.g != null ? c.g / 100 : D.criterios.ganho) + '<p class="ps-mut ps-small">Ganho máximo (high ÷ open − 1) em ' + dsSes(K) + ' a partir da entrada, em cada ano com cotação nesse dia. A linha vermelha marca o alvo de +' + G + '%.</p></div>' : '') +
-      (c.det.length ? '<div class="ps-card-body"><p class="ps-small' + (todasCertas ? ' ps-mut' : ' ps-neg') + '"><b>Semana ' + c.w + ', sempre à ' + DIAS[c.d] + '.</b> ' + (todasCertas ? 'Verificado nas ' + c.det.length + ' entradas: ' : 'Atenção: só ' + certas + ' das ' + c.det.length + ' entradas estão nesta semana e dia: ') +
-        'a semana ISO e o dia da semana de cada data da tabela, calculados de novo a partir da data, são a semana ' + c.w + ' e ' + DIAS[c.d] + (c.d < 6 ? '-feira' : '') + '. A data muda de ano para ano (entre ' + e(fmt(deStr(datas[0]), { day: 'numeric', month: 'long' })) + ' e ' + e(fmt(deStr(datas[datas.length - 1]), { day: 'numeric', month: 'long' })) + ', conforme o ano) porque o que fica fixo é a semana e o dia da semana, e não o dia do mês. ' +
-        'Semanas ISO 8601: de segunda a domingo, e a semana 1 é a que contém a primeira quinta-feira do ano.</p></div>' : '') +
-      '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Ano</th><th class="dir">Semana</th><th>Dia</th><th>Entrada</th><th class="dir">Valor de entrada (USD)</th><th>Saída (dia do máximo)</th><th class="dir">Valor de saída (USD)</th><th class="dir">Ganho máximo</th><th class="dir">Sessão do +' + G + '%</th></tr></thead><tbody>' +
+      '<div class="ps-tw"><table class="ps-t"><thead><tr><th>Ano</th><th>Entrada</th><th class="dir">Valor de entrada (USD)</th><th>Saída (dia do máximo)</th><th class="dir">Valor de saída (USD)</th><th class="dir">Ganho máximo</th><th class="dir">Sessão do +' + G + '%</th></tr></thead><tbody>' +
       linhas.map(function (l) {
         var x = l.x;
-        if (!x) { var dsc = dataDe(l.ano, c.w, c.d); return '<tr><td data-l="Ano">' + l.ano + '</td><td data-l="Semana" class="dir">' + c.w + '</td><td data-l="Dia">' + DIAS[c.d] + '</td><td data-l="Entrada" colspan="6" class="ps-mut">' + (dsc ? dia(isoStr(dsc)) + ': s' : 'S') + 'em cotação nesse dia (bolsa fechada ou ação sem negócio): conta como falha</td></tr>'; }
-        var q = semDia(x[1]), bate = q.sem === c.w && q.dia === c.d;
-        return '<tr><td data-l="Ano">' + x[0] + '</td><td data-l="Semana" class="dir' + (bate ? '' : ' ps-neg') + '">' + q.sem + '</td><td data-l="Dia"' + (bate ? '' : ' class="ps-neg"') + '>' + DIAS[q.dia] + '</td><td data-l="Entrada">' + dia(x[1]) + '</td>' +
+        if (!x) { var dsc = dataDe(l.ano, c.w, c.d); return '<tr><td data-l="Ano">' + l.ano + '</td><td data-l="Entrada" colspan="6" class="ps-mut">' + (dsc ? dia(isoStr(dsc)) + ': s' : 'S') + 'em cotação nesse dia (bolsa fechada ou ação sem negócio): conta como falha</td></tr>'; }
+        return '<tr><td data-l="Ano">' + x[0] + '</td><td data-l="Entrada">' + dia(x[1]) + '</td>' +
           '<td data-l="Valor de entrada (USD)" class="dir"' + dn(x[4]) + '><span class="ps-mono">' + preco(x[4]) + '</span></td>' +
           '<td data-l="Saída (dia do máximo)">' + dia(x[6]) + '</td>' +
           '<td data-l="Valor de saída (USD)" class="dir"' + dn(x[5]) + '><span class="ps-mono">' + preco(x[5]) + '</span></td>' +
@@ -1238,7 +1265,7 @@
   };
   var desenharCombo = function () {
     var b = bloco('combo'), c = comboDe(EST && EST.combo); if (!b) return;
-    if (!c) { b.hidden = true; return; }
+    if (!c || !EST.dsAb) { b.hidden = true; b.innerHTML = ''; return; }
     b.hidden = false; b.innerHTML = cartaoCombo(c);
   };
   var linhasDesc = function () {
@@ -1246,8 +1273,8 @@
     var l = dsSit(R), total = l.length, h = hoje();
     if (!(window.TABELAS && TABELAS.precisaTodas('desc'))) l = l.slice(0, EST.descLim);
     return l.map(function (c) {
-      var v = c.w + '-' + c.d, p = proxima(c, h);
-      return '<tr class="liga' + (v === EST.combo ? ' ps-sel' : '') + '" data-a="combo" data-v="' + v + '|t" title="Ver cada ano"><td data-l="Semana" class="dir">' + c.w + '</td><td data-l="Entrada">' + DIAS[c.d] + '</td>' +
+      var v = c.w + '-' + c.d, p = dsProx(c, h);
+      return '<tr class="liga' + (EST.dsAb && v === EST.combo ? ' ps-sel' : '') + '" data-a="combo" data-v="' + v + '|t" title="Ver cada ano"><td data-l="Semana" class="dir">' + c.w + '</td><td data-l="Entrada">' + DIAS[c.d] + '</td>' +
         '<td data-l="Alvo" class="dir ps-pos"' + dn(c.g) + '>+' + cG(c) + '%</td>' +
         '<td data-l="Prazo (sessões)" class="dir"' + dn(c.k) + '>' + c.k + '</td>' +
         '<td data-l="Anos certos" class="dir"' + dn(c.acertos) + '>' + c.acertos + ' em ' + c.esp + '</td>' +
@@ -1268,9 +1295,9 @@
   var corpoDesc = function () { var c = main.querySelector('[data-corpo-desc]'); if (c) c.innerHTML = linhasDesc(); };
   var dsKpis = function (R) {
     var L = dsSit(R), m = L[0], h = hoje(), px = null, n = R.lista.filter(function (c) { return c.esp >= dsA(); }).length;
-    L.forEach(function (c) { var p = proxima(c, h); if (p && (!px || p < px.p)) px = { p: p, c: c }; });
+    L.forEach(function (c) { var p = dsProx(c, h); if (p && (!px || p < px.p)) px = { p: p, c: c }; });
     var kpi = function (t, v, s) { return '<div class="ps-kpi"><span>' + t + '</span><b>' + v + '</b><small>' + s + '</small></div>'; };
-    var lk = function (c) { return '<a href="#" data-a="combo" data-v="' + c.w + '-' + c.d + '">semana ' + c.w + ' · ' + DIAS[c.d] + '</a>'; };
+    var lk = function (c) { return '<a href="#" data-a="combo" data-v="' + c.w + '-' + c.d + '|v">semana ' + c.w + ' · ' + DIAS[c.d] + '</a>'; };
     return kpi('Histórico', e(R.ini.slice(0, 4)) + ' – ' + e(R.fim.slice(0, 4)), String(R.hist.toFixed(1)).replace('.', ',') + ' anos · ' + num(R.sessoes) + ' sessões') +
       kpi('Situações em todos os anos', num(L.length), 'em ' + num(n) + ' combinações de semana e dia') +
       (m ? kpi('Melhor situação', '+' + cG(m) + '% em ' + dsSes(m.k), lk(m) + ', ' + m.acertos + ' em ' + m.esp + ' anos') : '') +
@@ -1282,7 +1309,7 @@
     var R = E.desc = descritiva(E.S);
     if (!R) { b.innerHTML = '<div class="ps-card-body ps-vazio">O histórico desta ação é curto demais para esta análise.</div>'; return; }
     b.innerHTML = '<div class="ps-card-head"><h2 data-ds-tit><span class="ps-ic">' + ICONES.cal + '</span>O que aconteceu em todos os anos</h2><span class="ps-small ps-mut">A mesma semana, o mesmo dia de entrada e o mesmo alvo</span></div>' +
-      '<div class="ps-card-body"><div class="ps-kpis" data-ds-kpis></div><div class="ps-tl ps-dtl" data-mapa></div>' + dsCalcHtml() + '<div data-ds-tw></div></div>';
+      '<div class="ps-card-body"><div class="ps-kpis" data-ds-kpis></div><div data-ds-sem></div><div class="ps-tl ps-dtl" data-mapa></div>' + dsCalcHtml() + '<div data-ds-tw></div></div>';
     dsPintar();
   };
   /* valores de origem; se a ação não tiver nenhuma situação em 5 sessões, o prazo alarga-se até haver (10, 20, 30, 63) */
@@ -3977,12 +4004,15 @@
     tabAcao: function (v) { mostrarTab(v, false); },
     combo: function (v) {
       var p = String(v).split('|'); if (!comboDe(p[0])) return;
+      EST.dsAb = !(p[1] === 't' && EST.dsAb && EST.combo === p[0]);                       // clicar outra vez na mesma linha fecha
       EST.combo = p[0]; desenharMapa(); desenharCombo(); corpoDesc();
+      if (!EST.dsAb) return;
       var cel = main.querySelector('[data-dia="' + p[0] + '"]');
-      if (p[1] === 't') { var b = bloco('combo'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      if (p[1]) { var b = bloco('combo'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       else if (cel) cel.focus({ preventScroll: true });
     },
     maisDesc: function () { if (EST) { EST.descLim = 1e9; corpoDesc(); } },
+    dsFechar: function () { if (!EST) return; EST.dsAb = false; desenharMapa(); desenharCombo(); corpoDesc(); var b = bloco('desc-tab'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
     dsRepor: function () { if (!EST || !EST.S) return; dsOrigem(); dsPorCampos(); dsRedesenhar(); },
     tl: function (v) {
       U.tl = v && v !== U.tl ? v : null;

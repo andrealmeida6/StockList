@@ -691,3 +691,10 @@ Pedido do André: «situações que tenham ocorrido todos os anos e sempre com o
 - **Resultados de origem:** TSLA 15 situações (acaso 19,1; 14 a 26), 248 operações, +2,48 USD; ano seguinte 158 de 204 no alvo (77%, dia qualquer 80%), −0,75 USD. KO (10 sessões) 4 situações (acaso 1,5; 0 a 4), ano seguinte −0,11 USD. AAPL 3 (acaso 1,8; 0 a 4), ano seguinte −0,04 USD. Nestas três, não há mais situações do que o acaso explica.
 - **Verificação:** `scripts/verificar_descritiva_acao.py SIMB [prazo] [alvo] [anos] [custo]` (Python independente) dá os mesmos números que a página em TSLA (2 configurações), KO e AAPL. `scripts/testar_descritiva.js` refeito: TSLA 1366, KO 390, AAPL 320 e ARM (sem histórico) TUDO OK.
 - **24/12/2026, mais tarde:** o quadro «Quanto disto pode ser sorte» saiu da página a pedido do André. Os resultados acima ficam aqui e o ano seguinte continua a sair no `verificar_descritiva_acao.py`.
+
+## Estatística descritiva: semana atual e detalhe só ao clicar (24/12/2026)
+
+- **Semana atual** (ao fim de semana, a seguinte): diz se há entradas nesta ação com as situações apuradas, em que dia, com que alvo e prazo, e se já passaram e chegaram ao alvo. Os cinco dias mostram em quantos anos cada um chegou ao alvo mínimo. Sem entradas, indica a seguinte.
+- **Feriados da bolsa:** `fechada()` calcula os da NYSE; a próxima entrada salta os dias em que a bolsa fecha (ex.: 18/06/2027). Comparada com os dias sem cotação da TSLA desde 2010: só faltam os fechos extraordinários (furacão de 2012, lutos de 2018 e 2025), e o 19 de junho só é feriado desde 2022 (só se usa para datas futuras).
+- **Detalhe da situação:** título genérico «O que aconteceu em cada ano» com uma frase a explicar; só aparece ao clicar, com «Fechar»; sem as colunas semana e dia nem o parágrafo das semanas ISO.
+- **Teste:** `testar_descritiva.js` aceita um dia simulado; TSLA a 24/12/2026, 4/11/2026 (2 entradas, uma no próprio dia), 7/11/2026 (sábado) e 16/06/2027 (feriado na sexta), KO e ARM: TUDO OK.

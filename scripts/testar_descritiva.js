@@ -1,9 +1,9 @@
 /* Teste do separador «Estatística descritiva» (24/12/2026: situações fixas).
-   uso: node testar_descritiva.js <base> <pasta local|-> <SIMB> <largura> ["k,gm,anos,custo=JSON do verificador|..."]
+   uso: node testar_descritiva.js <base> <pasta local|-> <SIMB> <largura> ["k,gm,anos,custo=JSON do verificador|..."] [AAAA-MM-DD: finge que hoje é este dia]
    Os valores esperados são a última linha do verificar_descritiva_acao.py (cálculo independente em Python). */
 const { chromium } = require('playwright'), path = require('path');
 (async () => {
-  const [base, pasta, sym, w0, esp] = process.argv.slice(2), w = +(w0 || 1366); let mau = 0;
+  const [base, pasta, sym, w0, esp, dia] = process.argv.slice(2), w = +(w0 || 1366); let mau = 0;
   const ok = (c, t) => { console.log((c ? 'ok   ' : 'FALHA ') + t); if (!c) mau++; };
   const b = await chromium.launch({ args: ['--disable-gpu', '--js-flags=--max-old-space-size=384', '--disable-dev-shm-usage'] });
   const ctx = await b.newContext({ viewport: { width: w, height: 900 }, locale: 'pt-PT' }); await ctx.addInitScript(() => localStorage.setItem('stocklist.sessao', 'jose.cruz'));
@@ -13,6 +13,7 @@ const { chromium } = require('playwright'), path = require('path');
     await ctx.route('**/site/app.js*', f('site/app.js', 'application/javascript')); await ctx.route('**/site/estilo.css*', f('site/estilo.css', 'text/css'));
   }
   const p = await ctx.newPage(), erros = []; p.on('pageerror', x => erros.push(String(x)));
+  if (dia) await p.clock.setFixedTime(new Date(dia + 'T12:00:00Z'));
   const t0 = Date.now(); await p.goto(base + '#acao-' + sym); await p.waitForSelector('[data-ds-tab],[data-ds-vazio]', { timeout: 40000 }); console.log('     pronto em ' + (Date.now() - t0) + ' ms');
   const tx = s => p.$eval(s, x => x.innerText.replace(/\s+/g, ' ').trim()).catch(() => ''), num = s => parseFloat(String(s).replace(/[^\d,.−-]/g, '').replace('−', '-').replace(',', '.'));
   const ler = async () => {
@@ -21,17 +22,20 @@ const { chromium } = require('playwright'), path = require('path');
     return { sit: num((await tx('[data-ds-tab] .ps-regra-crit')).split(' situaç')[0]), n: +(c[1] || 0), r: c[3] ? num(c[3].split(' USD')[0]) : null, top: l[0], anos: y };
   };
   console.log('     ' + (await tx('[data-ds-kpis]')).slice(0, 260)); ok(!/pode ser sorte/i.test(await tx('[data-painel="desc"]')), 'sem o quadro da sorte');
+  console.log('     ' + await tx('[data-ds-sem]')); ok(await p.$$eval('[data-ds-sem] button', a => a.length) === 5 && /Há \d+ entrada|Sem entradas/.test(await tx('[data-ds-ab]')), 'semana atual com os cinco dias e a resposta');
   if (await p.$('[data-ds-vazio]')) ok((await tx('[data-ds-vazio]')).length > 20 && !(await p.isVisible('[data-bloco="desc-tab"]')), 'sem situações: a página explica: ' + await tx('[data-ds-vazio]'));
   else {
     const X = await ler();
     ok(X.top[4].split(' em ')[0] === X.top[4].split(' em ')[1], 'melhor situação: ' + X.top.join(' | '));
     ok(X.anos.reduce((s, x) => s + x[0], 0) === X.n && X.anos.every(x => x[1]), 'lucro em todos os ' + X.anos.length + ' anos e a soma das operações bate (' + X.n + ')');
     ok(await p.$$eval('[data-mapa] .ps-dtl-b.todos', a => a.length) > 0, 'linha do tempo com situações');
-    ok(/em todos os anos/.test(await tx('[data-bloco="combo"]')), 'detalhe da situação escolhida');
+    ok(!(await p.isVisible('[data-bloco="combo"]')), 'o detalhe não aparece sem clicar');
     const bar = p.locator('[data-mapa] .ps-dtl-b.todos').first(); await bar.scrollIntoViewIfNeeded(); const bb = await bar.boundingBox();
     await p.evaluate(() => { window.__h = 0; const el = document.documentElement; let u = el.scrollHeight; window.__iv = setInterval(() => { if (el.scrollHeight !== u) { u = el.scrollHeight; window.__h++; } }, 10); });
     await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height - 3); await p.waitForTimeout(500); const h = await p.evaluate(() => { clearInterval(window.__iv); return window.__h; }); ok(h <= 2, 'página estável com o rato numa barra (' + h + ')');
-    await p.locator('[data-corpo-desc] tr[data-v]').last().click(); ok(erros.length === 0, 'clicar numa situação abre o detalhe: ' + (await tx('[data-bloco="combo"] h2')));
+    const lin = p.locator('[data-corpo-desc] tr[data-v]').last(); await lin.click(); const det = await tx('[data-bloco="combo"]');
+    ok(/^O que aconteceu em cada ano/.test(det) && !/ISO/.test(det), 'clicar abre o detalhe com título genérico: ' + det.slice(0, 120));
+    await lin.click(); ok(!(await p.isVisible('[data-bloco="combo"]')), 'clicar outra vez fecha'); await lin.click(); await p.waitForTimeout(700);
   }
   const larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); ok(larg[0] <= larg[1], 'sem scroll horizontal: ' + larg);
   await p.locator('[data-painel="desc"]').screenshot({ path: 'desc_' + sym + '_' + w + '.png' });

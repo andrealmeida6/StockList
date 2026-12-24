@@ -829,3 +829,9 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-ds-sm{display:none}
 @media (max-width:640px){.ps-regra th:nth-child(6),.ps-regra td:nth-child(6){display:none}.ps-ds-sm{display:block;font-weight:400;font-size:11px;color:var(--muted)}}
 @media (max-width:350px){.ps-tabs{gap:0}.ps-tab{padding:9px 4px 10px}.ps-tab b{font-size:12px}}
+.ps-ds-sem{margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px}
+.ps-ds-sem.ha{border-color:var(--ok);background:var(--ok-50)}
+.ps-ds-sem h3{margin:0;font-size:14.5px}
+.ps-ds-sem h3 span{font-weight:500;font-size:12.5px}
+.ps-ds-sem p{margin:4px 0 0;font-size:13px}
+.ps-ds-sem .ps-btn.hoje{box-shadow:inset 0 -3px 0 var(--primary)}
