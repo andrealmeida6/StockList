@@ -51,8 +51,11 @@ const { chromium } = require('playwright'), path = require('path');
     ok(X && X.n === en && Math.abs(X.r - er) < 0.011, 'cenário ' + c + ': página ' + JSON.stringify(X) + ' = Python ' + en + ' entradas, ' + er + ' USD');
   }
   if (esp) { const o2 = await tx('[data-ds-ot]'); ok(!/· aplicado/.test(o2), 'depois de mudar os campos o ótimo deixa de estar «aplicado»'); }
+  // «Aplicar tudo»: o ótimo depende dos anos mínimos, por isso lê-se outra vez a linha do ótimo
+  await p.waitForFunction(() => !/procurar|calcular/.test(document.querySelector('[data-ds-ot]').innerText), null, { timeout: 80000 });
   await p.click('[data-a="dsOtTudo"]').catch(() => {}); await p.waitForTimeout(500);
-  const T2 = await total(); ok(T && T2 && T2.n === T.n && Math.abs(T2.r - T.r) < 0.011, 'usar o ótimo repõe o resultado do ótimo');
+  const o3 = await tx('[data-ds-ot]'), m3 = o3.match(/([+−-][\d.,]+) USD em (\d+) operações/), T2 = await total();
+  ok(/· aplicado/.test(o3) && m3 && T2 && T2.n === +m3[2] && Math.abs(T2.r - num(m3[1])) < 0.011, '«Aplicar tudo» põe na Visão macro o resultado do ótimo: ' + JSON.stringify(T2));
   // os outros separadores continuam a abrir
   ok(erros.length === 0, 'sem erros de JavaScript' + (erros.length ? ': ' + erros.join(' / ').slice(0, 300) : ''));
   await p.locator('[data-bloco="desc"]').screenshot({ path: 'desc_' + sym + '_' + w + '.png' });
