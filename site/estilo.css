@@ -835,3 +835,20 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-ds-sem h3 span{font-weight:500;font-size:12.5px}
 .ps-ds-sem p{margin:4px 0 0;font-size:13px}
 .ps-ds-sem .ps-btn.hoje{box-shadow:inset 0 -3px 0 var(--primary)}
+/* 24/12/2026: linhas da Visão macro que abrem com as operações */
+.ps-ds-ab{cursor:pointer}
+.ps-ds-ab:hover>*{background:var(--primary-50)}
+.ps-ds-abb{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+.ps-ds-abb::before{content:'';display:inline-block;width:6px;height:6px;margin-right:9px;border:solid var(--primary);border-width:0 2px 2px 0;transform:translateY(-1px) rotate(-45deg)}
+.ps-ds-abb[aria-expanded="true"]::before{transform:translateY(-3px) rotate(45deg)}
+.ps-ds-abb:focus-visible{outline:2px solid var(--secondary);outline-offset:3px;border-radius:3px}
+.ps-regra .ps-ds-opr>td{padding:0 0 12px;text-align:left}
+.ps-ds-ops{max-height:380px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.ps-ds-opt{width:100%;border-collapse:collapse}
+.ps-regra .ps-ds-opt td:nth-child(n){display:table-cell;padding:7px 12px;font-size:12.5px;text-align:right;border-bottom:1px solid var(--line-soft)}
+.ps-regra .ps-ds-opt td:first-child{text-align:left}
+.ps-regra .ps-ds-opt tbody tr:last-child td{border-bottom:0}
+.ps-regra .ps-ds-opt thead td:nth-child(n){position:sticky;top:0;background:var(--primary-50);color:var(--muted);font-weight:600;font-size:12px}
+.ps-ds-opt small{display:block;color:var(--muted);font-size:11.5px}
+@media (max-width:640px){.ps-regra .ps-ds-opt td:nth-child(n){padding:6px 5px;font-size:11.5px}.ps-regra .ps-ds-opt td:first-child{white-space:normal}.ps-ds-opt small{font-size:10.5px}}
+@media (max-width:350px){.ps-regra .ps-ds-opt td:nth-child(n){padding:6px 3px;font-size:11px}.ps-regra .ps-ds-opt td:nth-child(4){display:none}}

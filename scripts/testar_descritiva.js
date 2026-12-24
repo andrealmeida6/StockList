@@ -46,6 +46,19 @@ const { chromium } = require('playwright'), path = require('path');
     await p.waitForTimeout(300); const X = await ler();
     ok(X.sit === E.sit && X.n === E.n && Math.abs(X.r - E.r) < 0.006, c + ': página = Python: ' + X.sit + ' situações, ' + X.n + ' operações, ' + X.r + ' USD' + (X.r === E.r ? '' : ' (Python ' + j + ')'));
   }
+  // abrir cada alvo da Visão macro: as operações têm de somar o total e, com o JSON do Python (--ops), ser as mesmas
+  if (await p.$('[data-ds-tab]')) {
+    const E = esp && esp.includes('"ops": [[') ? JSON.parse(esp.split('|').pop().split('=').slice(1).join('=')).ops : null, X = await ler(), gs = await p.$$eval('[data-ds-g]', a => a.map(x => x.dataset.dsG)); let n = 0, l = 0, dif = 0;
+    for (const g of gs) {
+      await p.click('[data-ds-g="' + g + '"]');
+      const o = await p.$$eval('.ps-ds-opt tbody tr', a => a.map(r => [...r.children].map(c => c.innerText.trim()))); n += o.length; l += o.reduce((s, r) => s + num(r[4].split(' USD')[0]), 0);
+      if (E) { const pt = d => d.split('-').reverse().map((x, i) => i ? x : String(+x)).join('/'), DI = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'];
+        const a = o.map(r => [r[0].replace('\n', ', '), r[1].split('\n')[0], r[2].split('\n')[0], r[3]].join('|')).sort(), b = E.filter(x => x[0] === +g).map(x => ['Semana ' + x[1] + ', ' + DI[x[2]], pt(x[3]), pt(x[4]), x[5]].join('|')).sort(); if (a.length !== b.length) dif++; a.forEach((x, i) => { if (x !== b[i]) { if (!dif) console.log('     ' + x + ' <> ' + b[i]); dif++; } }); }
+      if (g === gs[0]) { await p.locator('[data-ds-tab]').screenshot({ path: 'ops_' + sym + '_' + w + '.png' }); console.log('     ' + o[0].join(' | ').replace(/\n/g, ' ')); const L = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]), I = await p.$eval('.ps-ds-ops', x => [x.scrollWidth, x.clientWidth]); ok(L[0] <= L[1] && I[0] <= I[1] + 1, 'aberto sem scroll horizontal: ' + L + ' / ' + I); }
+      await p.click('[data-ds-g="' + g + '"]');
+    }
+    ok(n === X.n && Math.abs(l - X.r) < 0.02 && !(await p.$('.ps-ds-opt')), 'as ' + n + ' operações abertas somam o total (' + l.toFixed(3) + ' USD) e fecham outra vez'); if (E) ok(dif === 0, 'as operações são as mesmas do Python (' + dif + ' diferenças em ' + E.length + ')');
+  }
   await p.click('[data-a="dsRepor"]'); await p.waitForTimeout(200);
   ok(erros.length === 0, 'sem erros de JavaScript ' + erros.join(' / ').slice(0, 300)); console.log(mau ? mau + ' FALHAS' : 'TUDO OK'); await b.close(); process.exit(mau ? 1 : 0);
 })().catch(e => { console.log('FALHA ' + String(e).slice(0, 500)); process.exit(1); });
