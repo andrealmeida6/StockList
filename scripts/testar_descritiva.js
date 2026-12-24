@@ -20,7 +20,7 @@ const { chromium } = require('playwright'), path = require('path');
   const tOt = Date.now() - t0; await p.waitForTimeout(400);
   const tx = s => p.$eval(s, x => x.innerText.replace(/\s+/g, ' ')).catch(() => '');
   const num = s => parseFloat(s.replace(/\s/g, '').replace('−', '-').replace(',', '.'));
-  const total = async () => { const s = await tx('[data-ds-tab] tr.ps-regra-tot'); const m = s.match(/Total (\d+) [\d\s.,]+USD ([+−-][\d\s.,]+) USD/); return m ? { n: +m[1], r: num(m[2]) } : null; };
+  const total = async () => { const c = await p.$$eval('[data-ds-tab] tr.ps-regra-tot > *', a => a.map(x => x.innerText.replace(/\s+/g, ' '))).catch(() => []); return c.length ? { n: +c[1], r: num(c[3].split(' USD')[0]) } : null; };
   const ot = await tx('[data-ds-ot]'); console.log('     ' + ot.slice(0, 230));
   ok(tOt < 30000, 'ótimo encontrado em ' + tOt + ' ms');
   if (/^Nenhum cenário/.test(ot)) {   // histórico curto: não há ótimo; a página tem de o dizer e não dar erro
@@ -34,7 +34,12 @@ const { chromium } = require('playwright'), path = require('path');
   ok(/aconteceu sempre: \+[\d,]+% em \d+ sess/.test(await tx('[data-ds-tit]')), 'título com o cenário: ' + await tx('[data-ds-tit]'));
   const nb = await p.$$eval('[data-mapa] .ps-dtl-b.todos', a => a.length); ok(nb > 0, nb + ' semanas na linha do tempo em que aconteceu sempre');
   const cab = await p.$$eval('[data-ds-tab] thead th', a => a.map(x => x.innerText.trim()).join('|'));
-  ok(/^Critério\|(Operações|N\.º)\|Total colocado\|Lucro\|Dos quais dividendos$/.test(cab), 'colunas da Visão macro: ' + cab);
+  ok(/^Critério\|(Operações|N\.º)\|Total colocado\|Lucro\|Dos quais dividendos(\|Sessões em aberto)?$/.test(cab), 'colunas da Visão macro: ' + cab);
+  const mc = ot.match(/lucro em (?:todos os anos, (\d+) em (\d+)|(\d+) de (\d+) anos)/), cl = (await tx('[data-ds-cl]')).match(/Lucro em (\d+) de (\d+) anos/);
+  const pos = await p.$$eval('[data-ds-anos] tbody tr', a => [a.filter(r => r.children[3].classList.contains('ps-pos')).length, a.length]);
+  ok(mc && cl && +(mc[1] || mc[3]) === +cl[1] && +(mc[2] || mc[4]) === +cl[2] && pos[0] === +cl[1] && pos[1] === +cl[2], 'consistência: a linha do ótimo e a tabela por ano dizem o mesmo (' + (cl && cl[0]) + ')');
+  ok(/rendeu mais|rendeu menos/.test(await tx('[data-ds-cmp]')), 'comparação com comprar e manter: ' + await tx('[data-ds-ps]') + ' vs ' + await tx('[data-ds-bh]'));
+  await p.waitForSelector('[data-ds-pt]', { timeout: 60000 }).catch(() => {}); ok(/medido no ano seguinte/.test(await tx('[data-ds-pt]')), 'prova com escolha anterior: ' + (await tx('[data-ds-pt]')).slice(34, 190));
   const anos = await p.$$eval('[data-ds-anos] tbody tr', a => a.map(r => +r.children[1].innerText)); ok(anos.length > 0 && T && anos.reduce((x, y) => x + y, 0) === T.n, 'a tabela por ano soma o total (' + anos.length + ' anos)');
   const larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); ok(larg[0] <= larg[1], 'sem scroll horizontal a ' + w + ' px: ' + larg);
   // a página não treme ao passar o rato na linha do tempo
@@ -44,7 +49,7 @@ const { chromium } = require('playwright'), path = require('path');
   const mud = await p.evaluate(() => { clearInterval(window.__iv); return window.__h.length; }); ok(mud <= 2, 'altura da página estável com o rato numa barra (' + mud + ' mudanças)');
   // cenários com valores esperados (Python)
   for (const e of (esp || '').split(';').filter(Boolean)) {
-    const [c, r] = e.split('='), v = c.split(','), [en, er] = r.split(':').map(Number), K = ['g', 'k', 'anos', 'g1', 'n1', 'g2', 'nmax', 'stop'];
+    const [c, r] = e.split('='), v = c.split(',').concat('0'), [en, er] = r.split(':').map(Number), K = ['g', 'k', 'anos', 'g1', 'n1', 'g2', 'nmax', 'stop', 'custo'];
     await p.evaluate(() => { const d = document.querySelector('.ps-calc details, details.ps-calc, [data-ds-calc]'); if (d && 'open' in d) d.open = true; });
     for (let i = 0; i < K.length; i++) await p.$eval('[data-ds="' + K[i] + '"]', (x, val) => { x.value = val; x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); }, v[i]);
     await p.waitForTimeout(500); const X = await total();
