@@ -1456,7 +1456,7 @@
       '<div class="ps-tw"><table class="ps-t ps-sn-t" data-tab="sinais"><thead><tr><th>Ação</th><th>Indício</th><th>Hoje</th>' + SN.teste.map(function (y) { return '<th class="dir">' + y + '</th>'; }).join('') + '<th class="dir">3 anos</th><th class="dir" title="Comprar no início de ' + SN.teste[0] + ' e guardar">Guardar</th><th class="dir" title="Probabilidade de sinais ao acaso, com a mesma regra, darem pelo menos este lucro. Quanto menor, melhor.">Acaso</th></tr></thead><tbody>' +
       com.map(function (x) {
         var s = x[0], a = x[1], g = SN.teste.reduce(function (q, y) { return q * (1 + a.guardar[y]); }, 1) - 1;
-        return '<tr class="liga" data-ir="acao/' + e(s) + '~am"><td data-l="Ação"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(s) + '~am') + '">' + e(s) + '</a></td><td data-l="Indício" data-v="' + SN_EST[a.estado][1] + '">' + snChip(a) + '</td><td data-l="Hoje">' + snHoje(a) + '</td>' +
+        return '<tr class="liga" data-ir="acao/' + e(s) + '"><td data-l="Ação"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(s)) + '">' + e(s) + '</a></td><td data-l="Indício" data-v="' + SN_EST[a.estado][1] + '">' + snChip(a) + '</td><td data-l="Hoje">' + snHoje(a) + '</td>' +
           SN.teste.map(function (y) { var v = a.teste[y]; return '<td data-l="' + y + '" class="dir" data-n="' + v[0] + '" title="' + v[1] + ' operações">' + snRet(v[0]) + '</td>'; }).join('') +
           '<td data-l="3 anos" class="dir" data-n="' + a.total + '">' + snRet(a.total) + '</td><td data-l="Guardar" class="dir" data-n="' + g + '">' + pct(g, 1) + '</td><td data-l="Acaso" class="dir" data-n="' + a.p + '">' + snP(a.p) + '</td></tr>';
       }).join('') + '</tbody></table></div>' +
@@ -3955,7 +3955,7 @@
       return;
     }
     GER++; EST = null; GRAF = {};
-    var partes = pag === 'acao' ? String(r[1] || '').split('~') : [''], sym = partes[0].toUpperCase();   // #acao-<ação>~am abre na Aplicação previsão
+    var partes = pag === 'acao' ? String(r[1] || '').split('~') : [''], sym = partes[0].toUpperCase();   // a ação abre sempre na Estatística descritiva; o ~am de endereços antigos é ignorado (24/12/2026)
     main.innerHTML = Paginas[pag](pag === 'acao' ? sym : (r[1] || ''));
     var ativo = pag === 'acao' ? ({ oportunidades: 1, previsao: 1, inicio: 1, pesquisa: 1 }[ANTERIOR] ? ANTERIOR : 'pesquisa') : pag;
     document.querySelectorAll('[data-nav]').forEach(function (a) {
@@ -3966,7 +3966,7 @@
     document.querySelector('[data-cabecalho]').classList.remove('open');
     if (pag === 'demo' && window.SLDemo) window.SLDemo.montar(main, String(r[1] || '').toUpperCase());
     document.title = { inicio: 'StockList', demo: 'Demo Money · StockList', pesquisa: 'Pesquisa · StockList', oportunidades: 'Oportunidades · StockList', previsao: 'Previsão · StockList', acao: sym + ' · StockList', metodo: 'Método · StockList', referencias: 'Referências · StockList' }[pag];
-    if (pag === 'acao') { if (SIMB_I[sym] || D.acoes[sym] || PVI[sym]) { montarAcao(sym, GER); if (partes[1] === 'am') mostrarTab('am', false); } } else ANTERIOR = pag;
+    if (pag === 'acao') { if (SIMB_I[sym] || D.acoes[sym] || PVI[sym]) montarAcao(sym, GER); } else ANTERIOR = pag;
   };
   var renderCal = function () { var b = main.querySelector('[data-bloco="calendario"]'); if (b) b.innerHTML = calendario(); };
 
