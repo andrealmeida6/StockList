@@ -1139,12 +1139,41 @@
       '</div><div class="ps-calc-a"><small class="ps-calc-an">O alvo de cada situação é o maior que se atingiu em todos os anos dentro do prazo máximo.</small><button type="button" class="ps-btn ps-btn-s" data-a="dsRepor">Repor os valores de origem</button></div></div></details></div>';
   };
   /* Visão macro no formato das Oportunidades: todas as situações, em todos os anos do histórico */
+  /* "i" da compra e da venda (24/12/2026, pedido do André): dica ao passar o rato ou com o teclado, explicação completa ao clicar */
+  var DS_DICA = { compra: 'Preço de abertura da ação no dia de entrada. Clique para saber mais.', venda: 'Preço do alvo. Conta como vendida no dia em que o máximo da sessão lá chegou. Clique para saber mais.', macro: 'Como se calculam a compra, a venda e o lucro. Clique para saber mais.' };
+  var dsI = function (k, rot) { return '<button type="button" class="ps-ds-i" data-a="dsInfo" data-dica="' + e(DS_DICA[k]) + '" aria-label="' + e(rot + ': ' + DS_DICA[k]) + '" aria-haspopup="dialog">i</button>'; };
+  var dsInfoHtml = function () {
+    var B = dsBase(EST.S), S = B.R, L = dsSit(EST.desc), c = L[0], ex = '';
+    if (c) {
+      var l = c.det.slice().sort(function (a, b) { return b[7] - a[7]; }), a = l[0], m = l.filter(function (x) { return x[3] > 1; })[0];
+      var d = function (j) { return e(fmt(deStr(S.d[j]))); }, u = function (v) { return preco(v) + ' USD'; }, f = 1 + c.g / 100, mx = function (x) { return S.h[x[7] + x[3] - 1]; };
+      ex = '<h3 class="ps-s5-dlg-h">Exemplo com ' + e(EST.sym) + '</h3><p>A ' + d(a[7]) + ' abriu a <b>' + u(S.o[a[7]]) + '</b>. Com o alvo de +' + cG(c) + '%, a venda fica a <b>' + u(S.o[a[7]] * f) + '</b>. ' +
+        (a[3] === 1 ? 'Nesse mesmo dia o máximo foi ' + u(mx(a)) + ', por isso vendeu.' : 'O máximo só lá chegou a ' + d(a[7] + a[3] - 1) + ', na ' + a[3] + '.ª sessão (' + u(mx(a)) + ').') + '</p>' +
+        (a[3] === 1 && m ? '<p>Às vezes demora mais: comprou a ' + d(m[7]) + ' e só chegou ao alvo a ' + d(m[7] + m[3] - 1) + ', na ' + m[3] + '.ª sessão.</p>' : '');
+    }
+    return '<form method="dialog"><h3 id="ds-dlg-t">Como se calculam a compra e a venda</h3>' +
+      '<p><b>Compra:</b> o preço de abertura da ação no dia de entrada.</p>' +
+      '<p><b>Venda:</b> o preço do alvo, ou seja, a compra mais a subida. Conta como vendida na primeira sessão em que o máximo do dia chega a esse preço, porque a ação esteve a esse valor algures durante a sessão. Se não chegar no primeiro dia, vê-se o seguinte, até ao fim do prazo.</p>' +
+      '<p><b>Lucro:</b> a subida do alvo, mais os dividendos que houver entre a compra e a venda' + (DS.custo > 0 ? ', menos ' + pctN(DS.custo) + '% de custos' : ', sem custos') + '.</p>' + ex +
+      '<h3 class="ps-s5-dlg-h">O que convém saber</h3><ul><li><b>Não sabemos a hora.</b> Só há a abertura, o máximo, o mínimo e o fecho de cada dia. Não se sabe quanto o preço desceu antes de chegar ao alvo.</li>' +
+      '<li><b>O preço real pode variar.</b> Pode não conseguir comprar exatamente ao preço de abertura.</li>' +
+      '<li><b>O máximo pode ter sido maior.</b> Vende-se no alvo, mesmo que a ação continue a subir.</li>' +
+      '<li><b>Nos anos antigos</b> os preços estão ajustados aos desdobramentos da ação: podem ser diferentes dos que se viam na altura, mas a percentagem é a mesma.</li></ul>' +
+      '<div class="ps-s5-dlg-a"><button class="ps-btn ps-btn-s" value="fechar">Fechar</button></div></form>';
+  };
+  /* dica do "i": num elemento fixo, para não ser cortada pela tabela com deslocamento */
+  var dicaVer = function (b) {
+    var t = document.querySelector('[data-dica-el]'); if (!b) { if (t) t.remove(); return; }
+    if (!t) { t = document.createElement('div'); t.className = 'ps-dica'; t.setAttribute('data-dica-el', ''); t.setAttribute('aria-hidden', 'true'); document.body.appendChild(t); }
+    t.textContent = b.getAttribute('data-dica'); var r = b.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+    t.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; t.style.top = (r.top - h - 8 > 70 ? r.top - h - 8 : r.bottom + 8) + 'px';
+  };
   /* as operações de um alvo da Visão macro, da mais recente para a mais antiga (24/12/2026, pedido do André) */
   var dsOps = function (L, B, g) {
     var o = [], S = B.R, dt = function (j) { return e(fmt(deStr(S.d[j]))); };
     L.forEach(function (c) { if (c.g === g) c.det.forEach(function (x) { o.push({ c: c, j: x[7], s: x[3] }); }); });
     o.sort(function (a, b) { return b.j - a.j; });
-    return '<div class="ps-ds-ops" tabindex="0" role="region" aria-label="Operações que fecharam a +' + pctN(g) + '%"><table class="ps-ds-opt"><thead><tr><td>Situação</td><td>Compra</td><td>Venda</td><td><span class="ps-lg">Sessões</span><span class="ps-ct" aria-hidden="true">Ses.</span></td><td>Lucro</td></tr></thead><tbody>' + o.map(function (x) {
+    return '<div class="ps-ds-ops" tabindex="0" role="region" aria-label="Operações que fecharam a +' + pctN(g) + '%"><table class="ps-ds-opt"><thead><tr><td>Situação</td><td>Compra ' + dsI('compra', 'Compra') + '</td><td>Venda ' + dsI('venda', 'Venda') + '</td><td><span class="ps-lg">Sessões</span><span class="ps-ct" aria-hidden="true">Ses.</span></td><td>Lucro</td></tr></thead><tbody>' + o.map(function (x) {
       var p0 = S.o[x.j], l = (g / 100 + dsDivs(B, x.j, x.s) - DS.custo / 100) * DS.v;
       return '<tr><td>Semana ' + x.c.w + '<small>' + DIAS[x.c.d] + '</small></td><td>' + dt(x.j) + '<small>' + preco(p0) + ' USD</small></td><td>' + dt(x.j + x.s - 1) + '<small>' + preco(p0 * (1 + g / 100)) + ' USD</small></td><td>' + x.s + '</td><td class="' + (l > 0 ? 'ps-pos' : l < 0 ? 'ps-neg' : '') + '">' + dsL3(l) + '</td></tr>';
     }).join('') + '</tbody></table></div>';
@@ -1165,7 +1194,7 @@
       return '<tr' + (forte ? ' class="ps-regra-tot"' : ' class="ps-ds-ab" data-a="dsGrupo" data-v="' + alvo + '"') + '><th scope="row">' + (forte ? rot : '<button type="button" class="ps-ds-abb" data-a="dsGrupo" data-v="' + alvo + '" data-ds-g="' + alvo + '" aria-expanded="' + !!ab + '" title="' + (ab ? 'Fechar' : 'Ver todas as operações') + '">' + rot + '</button>') + '<span class="ps-ds-sm">' + pctN(med) + (med === 1 ? ' sessão' : ' sessões') + ', máx. ' + mx + '</span></th><td>' + num(g.n) + '</td><td>' + usd2(g.n * v) + '</td>' + luc(g) + '<td>' + (g.d ? usd2(g.d * v, true) : '—') + '</td><td>' + pctN(med) + ' <span class="ps-mut">(máx. ' + mx + ')</span></td></tr>' + (ab ? '<tr class="ps-ds-opr"><td colspan="6">' + dsOps(L, B, alvo) + '</td></tr>' : '');
     };
     var ys = Object.keys(an).sort();
-    return '<table class="ps-sim ps-regra" data-ds-tab><caption>Visão macro: ' + usd2(v) + ' em cada situação, todos os anos<span class="ps-regra-crit" data-ds-pq>' + (L.length === 1 ? 'Esta é a melhor situação' : 'Estas são as <b data-ds-n>' + num(L.length) + '</b> melhores situações') + ' que encontrámos em todos os anos de histórico (' + e(R.ini.slice(0, 4)) + ' a ' + e(R.fim.slice(0, 4)) + '). ' +
+    return '<table class="ps-sim ps-regra" data-ds-tab><caption>Visão macro: ' + usd2(v) + ' em cada situação, todos os anos ' + dsI('macro', 'Compra e venda') + '<span class="ps-regra-crit" data-ds-pq>' + (L.length === 1 ? 'Esta é a melhor situação' : 'Estas são as <b data-ds-n>' + num(L.length) + '</b> melhores situações') + ' que encontrámos em todos os anos de histórico (' + e(R.ini.slice(0, 4)) + ' a ' + e(R.fim.slice(0, 4)) + '). ' +
       'Testámos as ' + num(R.lista.filter(function (c) { return c.esp >= dsA(); }).length) + ' combinações de semana e dia de entrada, com todas as subidas a partir de +' + pctN(DS.gm) + '% e todos os prazos até ' + dsSes(DS.k) + ', e só ficaram as que resultaram em todos os anos. ' +
       'Em cada uma, o alvo é o ótimo: a maior subida que se repetiu sempre, no prazo mais curto.' + (DS.custo > 0 ? ' O lucro já desconta ' + pctN(DS.custo) + '% de custos por operação.' : ' Sem custos.') + '</span></caption>' +
       '<thead><tr><th scope="col">Critério</th><th scope="col"><span class="ps-lg">Operações</span><span class="ps-ct" aria-hidden="true">N.º</span></th><th scope="col">Total colocado</th><th scope="col">Lucro</th><th scope="col">Dos quais dividendos</th><th scope="col" title="Mediana das sessões entre a compra e a venda; entre parênteses, a mais longa">Sessões em aberto</th></tr></thead><tbody>' +
@@ -1331,7 +1360,7 @@
     var R = E.desc = descritiva(E.S);
     if (!R) { b.innerHTML = '<div class="ps-card-body ps-vazio">O histórico desta ação é curto demais para esta análise.</div>'; return; }
     b.innerHTML = '<div class="ps-card-head"><h2 data-ds-tit><span class="ps-ic">' + ICONES.cal + '</span>O que aconteceu em todos os anos</h2><span class="ps-small ps-mut">A mesma semana, o mesmo dia de entrada e o mesmo alvo</span></div>' +
-      '<div class="ps-card-body"><div class="ps-kpis" data-ds-kpis></div><div data-ds-sem></div><div class="ps-tl ps-dtl" data-mapa></div>' + dsCalcHtml() + '<div data-ds-tw></div></div>';
+      '<div class="ps-card-body"><div class="ps-kpis" data-ds-kpis></div><div data-ds-sem></div><div class="ps-tl ps-dtl" data-mapa></div>' + dsCalcHtml() + '<div data-ds-tw></div></div><dialog class="ps-s5-dlg" data-ds-dlg aria-labelledby="ds-dlg-t"></dialog>';
     dsPintar();
   };
   /* valores de origem; se a ação não tiver nenhuma situação em 5 sessões, o prazo alarga-se até haver (10, 20, 30, 63) */
@@ -4034,6 +4063,7 @@
       else if (cel) cel.focus({ preventScroll: true });
     },
     maisDesc: function () { if (EST) { EST.descLim = 1e9; corpoDesc(); } },
+    dsInfo: function () { var d = main.querySelector('[data-ds-dlg]'); if (!d || !d.showModal || !EST || !EST.desc) return; dicaVer(null); d.innerHTML = dsInfoHtml(); d.showModal(); d.scrollTop = 0; },
     dsGrupo: function (v) {
       if (!EST || !EST.desc) return; var G = EST.dsG || (EST.dsG = {}), t = main.querySelector('[data-ds-tw]'); G[+v] = !G[+v];
       if (t) { t.innerHTML = dsTabela(EST.desc); var b = t.querySelector('[data-ds-g="' + (+v) + '"]'); if (b) b.focus({ preventScroll: true }); }
@@ -4130,6 +4160,13 @@
     if (entra) { if (ler._orig == null) { ler._orig = ler.innerHTML; ler.style.minHeight = ler.offsetHeight + 'px'; } ler.textContent = b.getAttribute('data-tip'); ler.style.minHeight = ler.offsetHeight + 'px'; }
     else if (ler._orig != null) { ler.innerHTML = ler._orig; ler._orig = null; }
   };
+  var dicaDe = function (ev) { return ev.target.closest && ev.target.closest('[data-dica]'); }, comRato = !window.matchMedia || matchMedia('(hover:hover)').matches;
+  document.addEventListener('mouseover', function (ev) { if (comRato) dicaVer(dicaDe(ev)); });
+  document.addEventListener('focusin', function (ev) { var b = dicaDe(ev); dicaVer(b && b.matches(':focus-visible') ? b : null); });
+  document.addEventListener('focusout', function (ev) { if (dicaDe(ev)) dicaVer(null); });
+  document.addEventListener('scroll', function () { dicaVer(null); }, true);
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') dicaVer(null); });
+  document.addEventListener('click', function (ev) { if (ev.target.matches && ev.target.matches('dialog[data-ds-dlg]')) ev.target.close(); });   // clicar fora fecha
   document.addEventListener('mouseover', function (ev) { tlLer(ev, true); });
   document.addEventListener('mouseout', function (ev) { tlLer(ev, false); });
   document.addEventListener('focusin', function (ev) { tlLer(ev, true); });
