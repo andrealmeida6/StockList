@@ -978,7 +978,7 @@
   var cartaoPrevisao = function (x) {
     return '<section class="ps-card ps-mt"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Previsão: +' + Math.round(PV.alvo * 100) + '% em até ' + PV.horizonte + ' sessões</h2>' +
       '<div class="ps-sp"><span class="ps-chip ' + corP(x.p[PV.horizonte - 1]) + '">' + pp(x.p[PV.horizonte - 1]) + ' em ' + PV.horizonte + ' sessões</span><span class="ps-chip">' + pp(x.p[4]) + ' em 5</span>' + (SCI[x.s] && SCI[x.s].score != null ? '<span class="ps-chip" title="' + e(tipScore(SCI[x.s])) + '">Skill Brier do modelo ' + pct(SCI[x.s].score, 1) + '</span>' : '') + '</div></div>' +
-      '<div class="ps-grid2"><div class="ps-card-body">' + curva(x.p) + '<p class="ps-mut ps-small">Probabilidade de o máximo do dia chegar a ' + preco(x.alvo) + ' USD (fecho de ' + e(fmt(deStr(PV.data))) + ' + ' + Math.round(PV.alvo * 100) + '%) até cada sessão, pela média dos modelos de Lévy de Merton e Variance Gamma, calibrados nos últimos ' + PV.janela + ' dias.</p></div>' +
+      '<div class="ps-grid2"><div class="ps-card-body">' + curva(x.p) + '<p class="ps-mut ps-small">Probabilidade de o máximo do dia chegar a ' + preco(x.alvo) + ' USD (fecho de ' + e(fmt(deStr(x.d || PV.data))) + ' + ' + Math.round(PV.alvo * 100) + '%) até cada sessão, pela média dos modelos de Lévy de Merton e Variance Gamma, calibrados nos últimos ' + PV.janela + ' dias.</p></div>' +
       '<div class="ps-card-body"><div class="ps-kpis k2">' +
         '<div class="ps-kpi"><span>Fecho</span><b>' + preco(x.fecho) + ' USD</b><small>alvo ' + preco(x.alvo) + ' USD</small></div>' +
         '<div class="ps-kpi"><span>Frequência no último ano</span><b>' + pp(x.emp) + '</b><small>janelas de ' + PV.horizonte + ' sessões com +' + Math.round(PV.alvo * 100) + '%</small></div>' +
@@ -1397,7 +1397,7 @@
       return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Ação"><span class="ps-pv-a"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a>' + (IDX_S[x.s] ? ' <span class="ps-chip rev" title="Também tem oportunidades sazonais">sazonal</span>' : '') + '<small>' + e(x.nome || x.s) + ' · ' + e(mercadoDe(x.s)) + (x.mc ? ' · ' + mcap(x.mc) : '') + '</small></span></td>' +
         '<td data-l="Indústria">' + e(industriaDe(x.s, x.ind)) + '</td>' +
         celScoreJ(x.s) + celTreinado(x.s) + celOt26(x.s) +
-        '<td data-l="Fecho" class="dir"' + dn(x.fecho) + '>' + preco(x.fecho) + '</td></tr>';
+        '<td data-l="Fecho" class="dir"' + dn(x.fecho) + (x.d ? ' title="Fecho de ' + e(fmt(deStr(x.d))) + ': o Yahoo ainda não tinha a sessão seguinte"' : '') + '>' + preco(x.fecho) + '</td></tr>';
     }).join('') + (total > l.length ? '<tr><td colspan="6" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisPrev">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
   };
 
@@ -3082,7 +3082,7 @@
   var desenharCalculos = function () {
     var E = EST, S = E.S, P = E.P, R = resultados(), c = R.cal, d = R.dist, pide = R.pide, mc = R.mc;
     var alvo = alvoSite(), hs = horizonteSite(), o = P.origem, S0 = S.c[o], pm = c.merton, q = c.vg, rs = c.resumo, pv = PVI[E.sym];
-    var naData = PV && S.d[o] === PV.data && pv, w = d.wM, cv = d.wV, mle = P.modo === 'mle';
+    var naData = PV && pv && S.d[o] === (pv.d || PV.data) && pv, w = d.wM, cv = d.wV, mle = P.modo === 'mle';
     var nl = function (x) { return nf(-x, 7); };   // ln L = −nll
     var tab = function (cab, linhas, cls) { return '<div class="ps-tw"><table class="ps-t ps-t-num' + (cls ? ' ' + cls : '') + '"><thead><tr>' + cab.map(function (h, i) { return '<th' + (i ? ' class="dir"' : '') + '>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' + linhas.map(function (l) { return '<tr>' + l.map(function (v, i) { return '<td data-l="' + e(cab[i].replace(/<[^>]+>/g, '')) + '"' + (i ? ' class="dir"' : '') + '>' + v + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>'; };
     var sec = function (n, titulo, corpo, aberta) { return '<details class="ps-det ps-sec"' + (aberta ? ' open' : '') + '><summary><span class="ps-sec-n">' + n + '</span>' + titulo + '</summary><div class="ps-texto">' + corpo + '</div></details>'; };
@@ -3262,7 +3262,7 @@
     var raiz = main.querySelector('[data-campo="artigos"]'), K = contasArtigos();
     if (!raiz || !K) return;
     var E = EST, S = E.S, P = E.P, R = resultados(), o = P.origem, M = K.merton, V = K.vg, L = K.liquidez, pide = R.pide, alvo = alvoSite(), mle = P.modo === 'mle';
-    var pv = PVI[E.sym], naData = PV && S.d[o] === PV.data && pv;
+    var pv = PVI[E.sym], naData = PV && pv && S.d[o] === (pv.d || PV.data) && pv;
     var ok = function (c) { return c ? '<span class="ps-chip ok">✓ cumpre</span>' : '<span class="ps-chip warn">✗ não cumpre</span>'; };
     var tabA = function (cab, linhas) { return '<div class="ps-tw"><table class="ps-t ps-t-num"><thead><tr>' + cab.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' + linhas.map(function (l) { return '<tr>' + l.map(function (v, i) { return '<td data-l="' + e(cab[i].replace(/<[^>]+>/g, '')) + '"><span>' + v + '</span></td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>'; };
     var secA = function (n, titulo, corpo) { return '<details class="ps-det ps-sec" open><summary><span class="ps-sec-n">' + n + '</span>' + titulo + '</summary><div class="ps-texto">' + corpo + '</div></details>'; };
@@ -3356,7 +3356,7 @@
       datas: S.d.slice(o - 250, o + 1), fechos: Array.prototype.slice.call(S.c, o - 250, o + 1), retornos: R.cal.r, resumo: R.cal.resumo,
       merton: R.cal.merton, vg: R.cal.vg, deriva: { merton: R.dist.wM, vg: R.dist.wV }, quantis_p: PROBS,
       distribuicao: R.dist.dias.map(function (x) { var i = o + x.k; return { k: x.k, data: i < S.n ? S.d[i] : null, real: i < S.n ? S.c[i] : null, merton: x.merton, vg: x.vg, media: x.media }; }),
-      pide: R.pide || null, artigos: contasArtigos(), monte_carlo: R.mc || null, site: PVI[E.sym] && PV && S.d[o] === PV.data ? PVI[E.sym] : null };
+      pide: R.pide || null, artigos: contasArtigos(), monte_carlo: R.mc || null, site: PVI[E.sym] && PV && S.d[o] === (PVI[E.sym].d || PV.data) ? PVI[E.sym] : null };
     descarregar(E.sym + '_' + S.d[o] + '.json', 'application/json', JSON.stringify(j, null, 1));
   };
   var serieCSV = function () {
@@ -3974,7 +3974,8 @@
     var b = ev.target.closest && ev.target.closest('.ps-tl-b, .ps-per-b'), ler = b && main.querySelector(b.classList.contains('ps-tl-b') ? '[data-tl-ler]' : '[data-per-ler]');
     if (!ler || b.getAttribute('aria-pressed') === 'true') return;   // a semana escolhida já está no resumo (com o "Ver todas")
     if (entra && ev.type === 'focusin') { try { if (!b.matches(':focus-visible')) return; } catch (x) { return; } }   // com o rato, o resumo (e o "Ver todas") fica à vista
-    if (entra) { if (ler._orig == null) ler._orig = ler.innerHTML; ler.textContent = b.getAttribute('data-tip'); }
+    // a altura só cresce: se encolhesse com o texto da barra, a página subia, a barra fugia do rato e voltava, sem parar (24/12/2026)
+    if (entra) { if (ler._orig == null) { ler._orig = ler.innerHTML; ler.style.minHeight = ler.offsetHeight + 'px'; } ler.textContent = b.getAttribute('data-tip'); ler.style.minHeight = ler.offsetHeight + 'px'; }
     else if (ler._orig != null) { ler.innerHTML = ler._orig; ler._orig = null; }
   };
   document.addEventListener('mouseover', function (ev) { tlLer(ev, true); });

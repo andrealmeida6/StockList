@@ -45,6 +45,8 @@ const [base, local, pasta] = process.argv.slice(2);
     const n1 = await p.$eval('[data-pv-n]', x => x.innerText), txt = await p.$eval('[data-pmc-txt]', x => x.innerText);
     const J = await p.evaluate(() => fetch('site/dados/previsao.json').then(r => r.json()));
     const esperado = J.acoes.filter(x => x.mc && x.mc >= 1e10).length;
+    // 24/12/2026: a 23/12 a página ficou com 74 ações e o teste passou; tem de haver milhares
+    ok(+(String(n0).replace(/[^\d ]/g, '').trim().split(/ {2,}/).pop().replace(/\s/g, '')) >= 4000, 'poucas ações na Previsão: ' + n0);
     console.log(vp.width + ': ' + n0 + ' → ' + txt + ': ' + n1 + ' (Python-like: ' + esperado + ')');
     ok(new RegExp('^' + esperado.toLocaleString('pt-PT').replace(/\s/g, '\\s') + ' de').test(n1.replace(/\u00a0/g, ' ')) || n1.replace(/\D/g, '').startsWith(String(esperado)), 'contagem com mc ≥ 10 mM = ' + esperado + ': ' + n1);
     const mcs = await p.$$eval('[data-corpo-prev] tr.liga', a => a.map(r => r.getAttribute('data-ir').slice(5)));

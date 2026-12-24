@@ -47,6 +47,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import levy  # noqa: E402
 
 JANELA = int(os.environ.get("JANELA", 250))
+ATRASO_MAX = 5               # previsão de hoje: dias de calendário que o último fecho de uma ação pode ter de atraso
 HORIZONTE = int(os.environ.get("HORIZONTE", 10))
 ALVO = float(os.environ.get("ALVO", 0.05))
 PASSO_BT = int(os.environ.get("PASSO_BT", 40))
@@ -298,9 +299,18 @@ def prever(args):
 
 
 def previsao(S, saida, backtest_json=None):
+    # 24/12/2026: a carga corre de madrugada e o Yahoo ainda não tem a última sessão em todas as ações (a 23/12 só a tinha em
+    # 74 de 5 569, a 24/12 em 2 421). Exigir a data máxima deixava a página quase vazia: entram as que acabam até
+    # ATRASO_MAX dias antes, cada uma com a previsão a partir do seu último fecho ("d" quando não é a data do ficheiro).
     ultimo = max(v[0][-1] for v in S.values())
-    tarefas = [(s, v[1], v[2], v[3], v[4]) for s, v in S.items() if len(v[3]) > JANELA + 1 and v[0][-1] == ultimo]
-    print(f"Previsão a {pd.Timestamp(ultimo).date()}: {len(tarefas)} ações", flush=True)
+    fim = {s: pd.Timestamp(v[0][-1]).date() for s, v in S.items()}
+    ult = pd.Timestamp(ultimo).date()
+    com = [s for s, v in S.items() if len(v[3]) > JANELA + 1]
+    tarefas = [(s, *S[s][1:5]) for s in com if (ult - fim[s]).days <= ATRASO_MAX]
+    na_data = sum(fim[t[0]] == ult for t in tarefas)
+    print(f"Previsão a {ult}: {len(tarefas)} ações ({na_data} com esse dia, {len(tarefas) - na_data} até {ATRASO_MAX} dias antes)", flush=True)
+    if len(tarefas) < 0.8 * len(com):
+        raise SystemExit(f"Só {len(tarefas)} de {len(com)} ações com dados recentes: não gravo a previsão.")
     with Pool(os.cpu_count()) as pool:
         res = [x for x in pool.imap_unordered(prever, tarefas, chunksize=20) if x]
     res.sort(key=lambda x: -x["p"][-1])
@@ -309,6 +319,8 @@ def previsao(S, saida, backtest_json=None):
     for x in res:
         nome, ind, mc, _ = nomes.get(x["s"], (None, None, None, None))
         x["nome"], x["ind"], x["mc"] = nome or x["s"], ind, mc
+        if fim[x["s"]] != ult:
+            x["d"] = str(fim[x["s"]])
     bt = None
     if backtest_json and os.path.exists(backtest_json):
         with open(backtest_json, encoding="utf-8") as f:

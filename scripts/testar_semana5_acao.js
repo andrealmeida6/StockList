@@ -31,6 +31,14 @@ const [base, local, sym, pasta] = process.argv.slice(2);
     const nb = await p.$$eval('[data-c5per] .ps-per-b', a => [a.length, a.filter(b => !b.classList.contains('fora')).length]);
     console.log('meses na linha do tempo: ' + nb[0] + ', no período: ' + nb[1]);
     await p.click('[data-a="c5pm"][data-v^="t:"]'); await p.waitForTimeout(800); await p.waitForSelector('[data-c5-tab]');
+    // 24/12/2026: com o rato em cima de uma barra a página não pode tremer (o texto da barra é mais curto do que a legenda)
+    for (const q of [0.3, 0.9]) {
+      const h = await p.$('[data-c5per] .ps-per-h'); await h.scrollIntoViewIfNeeded(); const bx = await h.boundingBox();
+      await p.mouse.move(bx.x + bx.width * q, bx.y + 6); await p.waitForTimeout(300);
+      // conta as mudanças de altura em 1 s: uma ou duas são o ótimo a aparecer; a tremer são dezenas
+      const alt = await p.evaluate(() => new Promise(r => { let u = 0, n = -1; const t0 = performance.now(); (function f() { const h = document.documentElement.scrollHeight; if (h !== u) { u = h; n++; } if (performance.now() - t0 < 1000) requestAnimationFrame(f); else r(n); })(); }));
+      ok(alt <= 2, 'página a tremer com o rato na linha do tempo: ' + alt + ' mudanças de altura em 1 s');
+    }
     const J = await p.evaluate(() => fetch('site/dados/semana5_acoes.json').then(r => r.json()));
     const A = J.acoes[sym];
     const S5C = (await p.evaluate(() => fetch('site/dados/semana5.json').then(r => r.json()))).criterios;
@@ -62,7 +70,7 @@ const [base, local, sym, pasta] = process.argv.slice(2);
       let pm = 40;
       if (!(await p.$('[data-c5-tab]'))) {   // ações com probabilidades baixas (AAPL): nunca compra a 40%
         ok(/Nenhuma compra/.test(await p.$eval('[data-c5-tw] .ps-vazio', x => x.innerText)), 'aviso de nenhuma compra a 40%');
-        pm = 10; await p.fill('[data-c5="pmin"]', '10'); await p.waitForTimeout(500);
+        for (pm of [10, 5, 2, 1]) { await p.fill('[data-c5="pmin"]', String(pm)); await p.waitForTimeout(500); if (await p.$('[data-c5-tab]')) break; }   // KO: nem a 10%
       }
       const cab = await p.$eval('[data-bloco="s5-calc"] h2', x => x.innerText), txt = await p.$eval('[data-c5-tab] + p', x => x.innerText.replace(/\s+/g, ' '));
       ok(new RegExp('regressão logística.*≥ ' + pm + '%').test(cab), 'título com o modelo e o mínimo: ' + cab);
