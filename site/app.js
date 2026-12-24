@@ -1007,10 +1007,10 @@
       (ops.length ? '<div><span>Próxima entrada sazonal</span><b>' + (prox ? e(fmt(prox, { day: 'numeric', month: 'short', year: 'numeric' })) : '—') + '</b></div>' : '<div><span>Sessões no histórico</span><b>' + (si && si.dias ? num(si.dias) : '—') + '</b></div>') + '</div></section>' +
       '<section class="ps-card ps-mt" data-bloco="serie"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar a série de preços…</div></section>' +
       '<div class="ps-tabs" role="tablist" aria-label="Análises de ' + e(sym) + '">' +
-        '<button type="button" class="ps-tab" role="tab" id="tab-desc" aria-controls="painel-desc" aria-selected="true" data-a="tabAcao" data-v="desc"><b>Estatística descritiva</b><small>o que aconteceu sempre, semana a semana, e o ótimo desta ação</small></button>' +
-        '<button type="button" class="ps-tab" role="tab" id="tab-emp" aria-controls="painel-emp" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="emp"><b>Análise empírica</b><small>previsão com os modelos de Lévy dos artigos</small></button>' +
-        '<button type="button" class="ps-tab" role="tab" id="tab-joao" aria-controls="painel-joao" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="joao"><b>Análise João</b><small>VECM, GARCH e simulação a 5, 21 e 63 sessões</small></button>' +
-        '<button type="button" class="ps-tab" role="tab" id="tab-am" aria-controls="painel-am" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="am"><b>Aplicação previsão</b><small>todos os modelos com os critérios da estatística descritiva</small></button></div>' +
+        '<button type="button" class="ps-tab" role="tab" id="tab-desc" aria-controls="painel-desc" aria-selected="true" data-a="tabAcao" data-v="desc"><b>Estatística descritiva</b></button>' +
+        '<button type="button" class="ps-tab" role="tab" id="tab-emp" aria-controls="painel-emp" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="emp"><b>Análise empírica</b></button>' +
+        '<button type="button" class="ps-tab" role="tab" id="tab-joao" aria-controls="painel-joao" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="joao"><b>Análise João</b></button>' +
+        '<button type="button" class="ps-tab" role="tab" id="tab-am" aria-controls="painel-am" aria-selected="false" tabindex="-1" data-a="tabAcao" data-v="am"><b>Aplicação previsão</b></button></div>' +
       '<div class="ps-painel" role="tabpanel" id="painel-desc" aria-labelledby="tab-desc" data-painel="desc">' +
         '<section class="ps-card ps-mt" data-bloco="desc"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A calcular a consistência de cada semana…</div></section>' +
         '<section class="ps-card ps-mt" data-bloco="combo" hidden></section>' +

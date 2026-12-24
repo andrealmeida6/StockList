@@ -462,7 +462,6 @@ a.ps-row:hover{background:var(--bg)}
 .ps-tabs{display:flex;gap:4px;margin-top:20px;border-bottom:1px solid var(--line)}
 .ps-tab{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 18px 11px;margin-bottom:-1px;border:1px solid transparent;border-bottom:3px solid transparent;border-radius:12px 12px 0 0;background:none;font:inherit;color:var(--muted);text-align:left;cursor:pointer}
 .ps-tab b{font-size:15px;font-weight:700;letter-spacing:-.2px}
-.ps-tab small{font-size:12px;font-weight:500}
 .ps-tab:hover{background:var(--primary-50);color:var(--primary)}
 .ps-tab[aria-selected="true"]{background:var(--surface);color:var(--primary);border-color:var(--line) var(--line) var(--primary)}
 .ps-tab:focus-visible{outline:2px solid var(--secondary);outline-offset:-2px}
@@ -835,3 +834,4 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-ds-cmp>b:first-child{display:block;color:var(--primary)}
 @media (max-width:640px){.ps-regra th:nth-child(6),.ps-regra td:nth-child(6){display:none}.ps-ds-sm{display:block;font-weight:400;font-size:11px;color:var(--muted)}}
 .ps-ds-anos[data-ds-pt]{max-width:none}
+@media (max-width:350px){.ps-tabs{gap:0}.ps-tab{padding:9px 4px 10px}.ps-tab b{font-size:12px}}
