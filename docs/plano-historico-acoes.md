@@ -699,3 +699,4 @@ Pedido do André: «situações que tenham ocorrido todos os anos e sempre com o
 - **Detalhe da situação:** título genérico «O que aconteceu em cada ano» com uma frase a explicar; só aparece ao clicar, com «Fechar»; sem as colunas semana e dia nem o parágrafo das semanas ISO.
 - **Teste:** `testar_descritiva.js` aceita um dia simulado; TSLA a 24/12/2026, 4/11/2026 (2 entradas, uma no próprio dia), 7/11/2026 (sábado) e 16/06/2027 (feriado na sexta), KO e ARM: TUDO OK.
 - **Separador de abertura (24/12/2026):** a página da ação abre sempre na Estatística descritiva. A lista de sinais abria na Aplicação previsão (`~am` no endereço); esse sufixo é agora ignorado.
+- **Frase da semana sem entradas (24/12/2026):** diz que foram procuradas todas as subidas a partir do alvo mínimo e todos os prazos até ao máximo da calculadora (o André leu a frase anterior como um só cenário). Se não houver nenhuma, procura também até 63 sessões e mostra as que existirem.

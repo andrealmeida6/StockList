@@ -1171,6 +1171,12 @@
       dias += '<button type="button" class="ps-btn ps-btn-s' + (sit ? ' todos' : '') + (+x === +h ? ' hoje' : '') + '" data-a="combo" data-v="' + i.sem + '-' + d + '|v"' + (+x === +h ? ' aria-current="date"' : '') + (c.esp ? '' : ' disabled') + ' title="' + e(resumoCombo(c)) + '">' + DIAS[d] + ' ' + dd(x) + ' <small>' +
         (fe ? 'bolsa fechada' : sit ? 'entrada +' + cG(c) + '%' : c.esp ? c.acertos + ' de ' + c.esp + ' anos' : '—') + '</small></button>';
     }
+    /* sem entradas com o prazo da calculadora: há alguma nesta semana dando mais tempo (até DS_KM sessões)? */
+    var maior = [];
+    if (!ent.length && R.hist >= dsA()) for (d = 1; d <= 5; d++) {
+      var xm = dataDe(i.ano, i.sem, d), sm = fechada(xm) ? null : dsEscolhe(B, B.comb[(i.sem - 1) * 5 + d - 1].l, DS_KM, DS.gm, dsA());
+      if (sm) maior.push({ d: d, x: xm, s: sm });
+    }
     var est = function (o) {
       if (+o.x > +h) return 'compra na abertura de ' + DIAS[o.c.d] + ', ' + dd(o.x);
       if (+o.x === +h) return '<b>é hoje</b>, na abertura';
@@ -1180,7 +1186,10 @@
     var px = null; dsSit(R).forEach(function (c) { var p = dsProx(c, soma(ref, 6 - isoDia(ref))); if (p && (!px || p < px.p)) px = { p: p, c: c }; });
     return '<div class="ps-ds-sem' + (ent.length ? ' ha' : '') + '"><h3>' + (fds ? 'Próxima semana' : 'Semana atual') + ': ' + e(intervaloTl(dataDe(i.ano, i.sem, 1), dataDe(i.ano, i.sem, 5))) + ' <span class="ps-mut">(semana ' + i.sem + ')</span></h3>' +
       '<p data-ds-ab>' + (ent.length ? '<b class="ps-pos">Há ' + ent.length + (ent.length === 1 ? ' entrada' : ' entradas') + ' em ' + e(EST.sym) + '.</b> ' + ent.map(function (o) { return 'Alvo de +' + cG(o.c) + '% em ' + dsSes(o.c.k) + ' (' + o.c.acertos + ' em ' + o.c.esp + ' anos): ' + est(o) + '.'; }).join(' ') :
-        '<b>Sem entradas em ' + e(EST.sym) + '.</b> ' + (R.hist < dsA() ? 'A ação tem ' + String(R.hist.toFixed(1)).replace('.', ',') + ' anos de histórico e são precisos ' + dsA() : 'Nenhum dia desta semana chegou a +' + pctN(DS.gm) + '% em ' + dsSes(DS.k) + ' em todos os anos') + (px ? '. A entrada seguinte é a ' + e(fmt(px.p)) + ' (' + DIAS[px.c.d] + '), com alvo de +' + cG(px.c) + '% em ' + dsSes(px.c.k) : '') + '.') + '</p>' +
+        '<b>Sem entradas em ' + e(EST.sym) + '.</b> ' + (R.hist < dsA() ? 'A ação tem ' + String(R.hist.toFixed(1)).replace('.', ',') + ' anos de histórico e são precisos ' + dsA() + '.' :
+          'Procurámos nos dias desta semana todas as subidas a partir de +' + pctN(DS.gm) + '% e todos os prazos até ' + dsSes(DS.k) + ', e nenhuma se repetiu em todos os anos.' +
+          (DS.k >= DS_KM ? '' : maior.length ? ' Só dando mais tempo: ' + maior.map(function (o) { return DIAS[o.d] + ', ' + dd(o.x) + ', +' + pctN(o.s.g) + '% em ' + dsSes(o.s.k) + (o.x < h ? ' (já passou)' : ''); }).join('; ') + '.' : ' Alargando o prazo até ' + dsSes(DS_KM) + ', também não.')) +
+        (px ? ' Próxima entrada: ' + DIAS[px.c.d] + ', ' + e(fmt(px.p)) + '.' : '')) + '</p>' +
       '<div class="ps-dtl-dias" role="group" aria-label="Dias da semana">' + dias + '</div></div>';
   };
   /* depois de mudar um campo: tudo menos os campos (para não perder o cursor) */
