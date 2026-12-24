@@ -19,7 +19,7 @@ const { chromium } = require('playwright'), path = require('path');
   const ler = async () => {
     const c = await p.$$eval('[data-ds-tab] tr.ps-regra-tot > *', a => a.map(x => x.innerText.replace(/\s+/g, ' '))), l = await p.$$eval('[data-corpo-desc] tr[data-v]', a => a.map(r => [...r.children].map(x => x.innerText.trim())));
     const y = await p.$$eval('[data-ds-anos] tbody tr', a => a.map(r => [+r.children[1].innerText, r.children[2].classList.contains('ps-pos')]));
-    return { sit: num((await tx('[data-ds-tab] .ps-regra-crit')).split(' situaç')[0]), n: +(c[1] || 0), r: c[3] ? num(c[3].split(' USD')[0]) : null, top: l[0], anos: y };
+    return { sit: (await p.$('[data-ds-tab]')) ? num(await tx('[data-ds-n]') || '1') : 0, n: +(c[1] || 0), r: c[3] ? num(c[3].split(' USD')[0]) : null, top: l[0], anos: y };
   };
   console.log('     ' + (await tx('[data-ds-kpis]')).slice(0, 260)); ok(!/pode ser sorte/i.test(await tx('[data-painel="desc"]')), 'sem o quadro da sorte');
   console.log('     ' + await tx('[data-ds-sem]')); ok(await p.$$eval('[data-ds-sem] button', a => a.length) === 5 && /Há \d+ entrada|Sem entradas/.test(await tx('[data-ds-ab]')), 'semana atual com os cinco dias e a resposta');
@@ -37,6 +37,7 @@ const { chromium } = require('playwright'), path = require('path');
     ok(/^O que aconteceu em cada ano/.test(det) && !/ISO/.test(det), 'clicar abre o detalhe com título genérico: ' + det.slice(0, 120));
     await lin.click(); ok(!(await p.isVisible('[data-bloco="combo"]')), 'clicar outra vez fecha'); await lin.click(); await p.waitForTimeout(700);
   }
+  if (await p.$('[data-ds-tab]')) ok(/o alvo é o ótimo/.test(await tx('[data-ds-pq]')), 'explica o porquê: ' + await tx('[data-ds-pq]'));
   const larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); ok(larg[0] <= larg[1], 'sem scroll horizontal: ' + larg);
   await p.locator('[data-painel="desc"]').screenshot({ path: 'desc_' + sym + '_' + w + '.png' });
   for (const x of (esp || '').split('|').filter(Boolean)) {
