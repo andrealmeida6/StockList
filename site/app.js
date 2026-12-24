@@ -1040,7 +1040,7 @@
      os anos (A ou mais; um ano em que o dia caiu no histórico sem cotação é falha; um ano com a janela ainda por
      acabar não conta). Para cada semana e dia, o alvo é o maior múltiplo de 0,5% atingido em todos os anos dentro do
      prazo máximo, e o prazo é o menor com que se chega a esse alvo. Acertar sempre é a definição da situação, por isso
-     a Visão macro dá 100%; o que pode ser sorte mede-se à parte, em dsSorte. */
+     a Visão macro dá 100%. */
   var DS0 = { k: 5, gm: 1, anos: 10, v: 1, custo: 0.2 }, DS = {}, DS_KM = 63, DS_AMIN = 3, DS_AUTO = [5, 10, 20, 30, 63];
   Object.keys(DS0).forEach(function (k) { DS[k] = DS0[k]; });
   var dsA = function () { return DS.anos; };
@@ -1057,14 +1057,13 @@
       pos[R.d[j]] = j; if (ps[R.d[j]] != null) dv[j] = DV[ps[R.d[j]]] || 0;
       for (var mx = -Infinity, k1 = 0; k1 < DS_KM; k1++) { if (j + k1 < N) { if (R.h[j + k1] > mx) mx = R.h[j + k1]; M[j * DS_KM + k1] = R.o[j] > 0 ? mx / R.o[j] - 1 : -1; } else M[j * DS_KM + k1] = NaN; }
     }
-    var dP = deStr(R.d[0]), dU = deStr(R.d[N - 1]), a0 = isoSemana(dP).ano, aU = isoSemana(dU).ano, an = {};
-    for (j = 0; j < N; j++) { var a = isoSemana(deStr(R.d[j])).ano; if (!an[a]) an[a] = { ini: j, n: 0 }; an[a].n++; }
+    var dP = deStr(R.d[0]), dU = deStr(R.d[N - 1]), a0 = isoSemana(dP).ano, aU = isoSemana(dU).ano;
     for (var w = 1; w <= 53; w++) for (var d = 1; d <= 5; d++) {
       var l = [];
       for (var y = a0; y <= aU; y++) { var x = dataDe(y, w, d); if (!x || x < dP || x > dU) continue; k = pos[isoStr(x)]; l.push({ y: y, j: k == null ? -1 : k }); }
       comb.push({ w: w, d: d, l: l });
     }
-    S.dsb = { N: N, M: M, dv: dv, comb: comb, an: an, R: R };
+    S.dsb = { N: N, M: M, dv: dv, comb: comb, R: R };
     return S.dsb;
   };
   /* alvo e prazo que uma lista de anos cumpriu sempre: { g, k } ou null */
@@ -1103,39 +1102,6 @@
   /* da melhor para a pior: maior alvo, menor prazo, mais anos, maior média */
   var ordDesc = function (a, b) { return (b.todos - a.todos) || (a.todos ? (b.g - a.g) || (a.k - b.k) : (b.cons - a.cons)) || (b.esp - a.esp) || ((b.gmed || 0) - (a.gmed || 0)) || (a.w - b.w) || (a.d - b.d); };
   var dsSit = function (R) { return R.lista.filter(function (c) { return c.todos; }).sort(ordDesc); };
-  /* quanto disto pode ser sorte: (1) situações esperadas por acaso, deslocando em cada ano o calendário inteiro um número
-     de sessões ao calhas (mantém a volatilidade e as subidas de cada ano, desfaz só a ligação à semana); (2) o que
-     aconteceu no ano seguinte às situações que até aí nunca tinham falhado, com o alvo e o prazo fixados antes. */
-  var dsSorte = function (S) {
-    var B = dsBase(S), ch = [DS.k, DS.gm, DS.anos, DS.custo].join('|'); if (B.sorte && B.sorte.ch === ch) return B.sorte;
-    var N = B.N, k = DS.k, bom = new Uint8Array(N), j, sd = 20261224, CB = B.comb.filter(function (C) { return C.l.length >= DS.anos; }), sim = [];
-    var al = function () { sd = (sd + 0x6D2B79F5) | 0; var t = Math.imul(sd ^ (sd >>> 15), 1 | sd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    for (j = 0; j < N; j++) { var v = B.M[j * DS_KM + k - 1]; bom[j] = v !== v || dsQ(v) >= Math.round(DS.gm * 2) ? 1 : 0; }
-    for (var q = 0; q < 200; q++) {
-      var sh = {}, c = 0; Object.keys(B.an).forEach(function (y) { sh[y] = Math.floor(al() * B.an[y].n); });
-      CB.forEach(function (C) { for (var i = 0; i < C.l.length; i++) { var x = C.l[i], A = B.an[x.y]; if (x.j < 0 || !bom[A.ini + (x.j - A.ini + sh[x.y]) % A.n]) return; } c++; });
-      sim.push(c);
-    }
-    sim.sort(function (a, b) { return a - b; });
-    var P = { n: 0, ac: 0, esp: 0, r: 0 }, tx = {};
-    var taxa = function (y, g, kk) {
-      var ck = y + '|' + g + '|' + kk; if (tx[ck] != null) return tx[ck];
-      for (var A = B.an[y], n = 0, h = 0, i = A.ini; i < A.ini + A.n; i++) { var m = B.M[i * DS_KM + kk - 1]; if (m !== m) continue; n++; if (dsQ(m) >= Math.round(g * 2)) h++; }
-      return (tx[ck] = n ? h / n : 0);
-    };
-    B.comb.forEach(function (C) {
-      for (var t = DS.anos; t < C.l.length; t++) {
-        var x = C.l[t]; if (x.j < 0) return;                                          // dia sem cotação: não se entra, e deixa de ser "sempre"
-        var s = dsEscolhe(B, C.l.slice(0, t), DS.k, DS.gm, DS.anos); if (!s) continue;
-        var m = B.M[x.j * DS_KM + s.k - 1]; if (m !== m) continue;
-        var h = dsHit(B, x.j, s.g, s.k), iF = x.j + (h || s.k) - 1, dt = S.d.indexOf ? S.d.indexOf(B.R.d[iF]) : -1;
-        P.n++; if (h) P.ac++; P.esp += taxa(x.y, s.g, s.k);
-        P.r += (h ? s.g / 100 : dt >= 0 ? S.c[dt] / B.R.o[x.j] - 1 : 0) + dsDivs(B, x.j, h || s.k) - DS.custo / 100;
-      }
-    });
-    B.sorte = { ch: ch, med: sim.reduce(function (a, b) { return a + b; }, 0) / sim.length, lo: sim[Math.round(.05 * (sim.length - 1))], hi: sim[Math.round(.95 * (sim.length - 1))], P: P };
-    return B.sorte;
-  };
   var dsCampo = function (k, rot, un, passo, min, max, nota, dica) {
     return '<label class="ps-calc-c" title="' + e(dica) + '"><span class="ps-calc-l">' + rot + '</span><span class="ps-calc-i"><input type="number" inputmode="decimal" data-ds="' + k + '" value="' + DS[k] + '" step="' + passo + '" min="' + min + '"' + (max != null ? ' max="' + max + '"' : '') + '><em>' + un + '</em></span><small>' + nota + '</small></label>';
   };
@@ -1182,20 +1148,13 @@
       '<table class="ps-sim ps-regra ps-ds-anos" data-ds-anos><caption>Por ano</caption><thead><tr><th scope="col">Ano</th><th scope="col">Operações</th><th scope="col">Lucro</th></tr></thead><tbody>' +
       ys.reverse().map(function (y) { return '<tr><th scope="row">' + y + '</th><td>' + num(an[y].n) + '</td>' + luc(an[y]) + '</tr>'; }).join('') + '</tbody></table>';
   };
-  var dsSorteHtml = function (R) {
-    var n = dsSit(R).length; if (!n) return '';
-    var X = dsSorte(EST.S), P = X.P, m = String(X.med.toFixed(1)).replace('.', ','), ac = P.n ? P.ac / P.n : 0, es = P.n ? P.esp / P.n : 0, l = P.r * DS.v;
-    return '<div class="ps-ds-cmp" data-ds-sorte><b>Quanto disto pode ser sorte</b> Há <b data-ds-n>' + num(n) + '</b> ' + (n === 1 ? 'situação' : 'situações') + '; por acaso esperavam-se <b data-ds-acaso>' + m + '</b> (entre ' + X.lo + ' e ' + X.hi + '). ' +
-      (n > X.hi ? 'São mais do que o acaso explica.' : 'Não são mais do que o acaso explica.') +
-      (P.n ? '<br>No ano seguinte, as que até aí nunca tinham falhado chegaram ao alvo em <b data-ds-seg>' + num(P.ac) + ' de ' + num(P.n) + '</b> (' + pp(ac) + '); entrando num dia qualquer desses anos, com o mesmo alvo e prazo, seriam ' + pp(es) + '. Vendendo no fecho do prazo as que falharam, o resultado foi <b data-ds-segr class="' + (l > 0 ? 'ps-pos' : l < 0 ? 'ps-neg' : '') + '">' + usd2(l, true) + '</b>.' : '') + '</div>';
-  };
   /* depois de mudar um campo: tudo menos os campos (para não perder o cursor) */
   var dsPintar = function () {
     var E = EST, R = E && E.desc; if (!R) return;
     var L = dsSit(R), at = comboDe(E.combo), m = L[0] || R.lista.filter(function (c) { return c.esp; }).sort(ordDesc)[0];
     if (m && !(at && at.todos)) E.combo = m.w + '-' + m.d;
     var p = function (s, h) { var x = main.querySelector(s); if (x) x.innerHTML = h; };
-    p('[data-ds-kpis]', dsKpis(R)); p('[data-ds-tw]', dsTabela(R)); p('[data-ds-st]', dsSorteHtml(R));
+    p('[data-ds-kpis]', dsKpis(R)); p('[data-ds-tw]', dsTabela(R));
     desenharMapa(); desenharCombo(); desenharTabelaDesc();
   };
   var dsRedesenhar = function () { var E = EST; if (!E || !E.S || !E.desc) return; E.desc = descritiva(E.S); dsPintar(); };
@@ -1323,7 +1282,7 @@
     var R = E.desc = descritiva(E.S);
     if (!R) { b.innerHTML = '<div class="ps-card-body ps-vazio">O histórico desta ação é curto demais para esta análise.</div>'; return; }
     b.innerHTML = '<div class="ps-card-head"><h2 data-ds-tit><span class="ps-ic">' + ICONES.cal + '</span>O que aconteceu em todos os anos</h2><span class="ps-small ps-mut">A mesma semana, o mesmo dia de entrada e o mesmo alvo</span></div>' +
-      '<div class="ps-card-body"><div class="ps-kpis" data-ds-kpis></div><div class="ps-tl ps-dtl" data-mapa></div>' + dsCalcHtml() + '<div data-ds-tw></div><div data-ds-st></div></div>';
+      '<div class="ps-card-body"><div class="ps-kpis" data-ds-kpis></div><div class="ps-tl ps-dtl" data-mapa></div>' + dsCalcHtml() + '<div data-ds-tw></div></div>';
     dsPintar();
   };
   /* valores de origem; se a ação não tiver nenhuma situação em 5 sessões, o prazo alarga-se até haver (10, 20, 30, 63) */

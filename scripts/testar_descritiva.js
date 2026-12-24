@@ -17,10 +17,10 @@ const { chromium } = require('playwright'), path = require('path');
   const tx = s => p.$eval(s, x => x.innerText.replace(/\s+/g, ' ').trim()).catch(() => ''), num = s => parseFloat(String(s).replace(/[^\d,.−-]/g, '').replace('−', '-').replace(',', '.'));
   const ler = async () => {
     const c = await p.$$eval('[data-ds-tab] tr.ps-regra-tot > *', a => a.map(x => x.innerText.replace(/\s+/g, ' '))), l = await p.$$eval('[data-corpo-desc] tr[data-v]', a => a.map(r => [...r.children].map(x => x.innerText.trim())));
-    const seg = await tx('[data-ds-seg]'), y = await p.$$eval('[data-ds-anos] tbody tr', a => a.map(r => [+r.children[1].innerText, r.children[2].classList.contains('ps-pos')]));
-    return { sit: num(await tx('[data-ds-n]')), n: +(c[1] || 0), r: c[3] ? num(c[3].split(' USD')[0]) : null, seg: (seg.match(/\d+/g) || []).map(Number), segr: num((await tx('[data-ds-segr]')).split(' USD')[0]), top: l[0], anos: y };
+    const y = await p.$$eval('[data-ds-anos] tbody tr', a => a.map(r => [+r.children[1].innerText, r.children[2].classList.contains('ps-pos')]));
+    return { sit: num((await tx('[data-ds-tab] .ps-regra-crit')).split(' situaç')[0]), n: +(c[1] || 0), r: c[3] ? num(c[3].split(' USD')[0]) : null, top: l[0], anos: y };
   };
-  console.log('     ' + (await tx('[data-ds-kpis]')).slice(0, 260)); console.log('     ' + await tx('[data-ds-sorte]'));
+  console.log('     ' + (await tx('[data-ds-kpis]')).slice(0, 260)); ok(!/pode ser sorte/i.test(await tx('[data-painel="desc"]')), 'sem o quadro da sorte');
   if (await p.$('[data-ds-vazio]')) ok((await tx('[data-ds-vazio]')).length > 20 && !(await p.isVisible('[data-bloco="desc-tab"]')), 'sem situações: a página explica: ' + await tx('[data-ds-vazio]'));
   else {
     const X = await ler();
@@ -39,7 +39,7 @@ const { chromium } = require('playwright'), path = require('path');
     const [c, j] = x.split('='), v = c.split(','), E = JSON.parse(j), K = ['k', 'gm', 'anos', 'custo'];
     for (let i = 0; i < 4; i++) await p.$eval('[data-ds="' + K[i] + '"]', (q, val) => { q.value = val; q.dispatchEvent(new Event('input', { bubbles: true })); }, v[i]);
     await p.waitForTimeout(300); const X = await ler();
-    ok(X.sit === E.sit && X.n === E.n && Math.abs(X.r - E.r) < 0.006 && X.seg[0] === E.seg[0] && X.seg[1] === E.seg[1] && Math.abs(X.segr - E.seg[2]) < 0.006, c + ': página = Python: ' + X.sit + ' situações, ' + X.n + ' operações, ' + X.r + ' USD; ano seguinte ' + X.seg + ', ' + X.segr + ' USD' + (X.r === E.r ? '' : ' (Python ' + j + ')'));
+    ok(X.sit === E.sit && X.n === E.n && Math.abs(X.r - E.r) < 0.006, c + ': página = Python: ' + X.sit + ' situações, ' + X.n + ' operações, ' + X.r + ' USD' + (X.r === E.r ? '' : ' (Python ' + j + ')'));
   }
   await p.click('[data-a="dsRepor"]'); await p.waitForTimeout(200);
   ok(erros.length === 0, 'sem erros de JavaScript ' + erros.join(' / ').slice(0, 300)); console.log(mau ? mau + ' FALHAS' : 'TUDO OK'); await b.close(); process.exit(mau ? 1 : 0);

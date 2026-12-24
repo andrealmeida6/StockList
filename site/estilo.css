@@ -825,9 +825,7 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-ds-anos{margin-top:14px;max-width:560px}
 @media (max-width:340px){.ps-regra th,.ps-regra td{padding:7px 2px;font-size:11.5px}.ps-regra tbody th{min-width:80px}}
 .ps-regra.ps-ds-anos tbody th{min-width:0}
-/* 24/12/2026: sessões em aberto e comparação com comprar e manter na Visão macro da estatística descritiva */
+/* 24/12/2026: sessões em aberto na Visão macro da estatística descritiva */
 .ps-ds-sm{display:none}
-.ps-ds-cmp{margin:12px 0 4px;padding:10px 12px;border-left:3px solid var(--primary);font-size:13px}
-.ps-ds-cmp>b:first-child{display:block;color:var(--primary)}
 @media (max-width:640px){.ps-regra th:nth-child(6),.ps-regra td:nth-child(6){display:none}.ps-ds-sm{display:block;font-weight:400;font-size:11px;color:var(--muted)}}
 @media (max-width:350px){.ps-tabs{gap:0}.ps-tab{padding:9px 4px 10px}.ps-tab b{font-size:12px}}
