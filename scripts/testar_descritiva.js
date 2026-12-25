@@ -30,6 +30,16 @@ const { chromium } = require('playwright'), path = require('path');
     ok(X.anos.reduce((s, x) => s + x[0], 0) === X.n && X.anos.every(x => x[1]), 'lucro em todos os ' + X.anos.length + ' anos e a soma das operações bate (' + X.n + ')');
     ok(await p.$$eval('[data-mapa] .ps-dtl-b.todos', a => a.length) > 0, 'linha do tempo com situações');
     ok(!(await p.isVisible('[data-bloco="combo"]')), 'o detalhe não aparece sem clicar');
+    // anos à vista: um ano, outro ano, vários; cada barra com a data certa (semana ISO e dia calculados aqui)
+    const iso = d => { const t = new Date(+d); t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); return [t.getUTCFullYear(), Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7)]; };
+    const tl = async () => p.evaluate(() => ({ a: [...document.querySelectorAll('[data-ds-y]')].map(x => +x.value), n: document.querySelectorAll('[data-mapa] .ps-tl-b').length, cab: document.querySelector('[data-mapa] .ps-leg').innerText.replace(/\s+/g, ' '), b: [...document.querySelectorAll('[data-mapa] .ps-dtl-b.todos')].map(x => [+x.dataset.y, +x.dataset.w, x.dataset.tip]), larg: document.documentElement.scrollWidth <= innerWidth }));
+    const datas = X => X.b.length > 0 && X.b.every(x => { const m = [...x[2].matchAll(/(segunda|terça|quarta|quinta|sexta), (\d+)\/(\d+)\/(\d+)/g)]; return m.length && m.every(q => { const d = new Date(Date.UTC(+q[4], +q[3] - 1, +q[2])), i = iso(d); return i[0] === x[0] && i[1] === x[1] && ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'][d.getUTCDay()] === q[1]; }); });
+    let Y = await tl(); if (!dia) ok(Y.a.join() === (new Date().getMonth() === 11 ? [new Date().getFullYear() + 1, new Date().getFullYear() + 1] : [new Date().getFullYear(), new Date().getFullYear()]).join(), 'ano por omissão: ' + Y.a);
+    ok(datas(Y), Y.cab.slice(-24) + ' · ' + Y.b[0][2]); await p.locator('[data-mapa]').screenshot({ path: 'tl1_' + sym + '_' + w + '.png' });
+    await p.selectOption('[data-ds-y="0"]', '2024'); Y = await tl(); ok(Y.a.join() === '2024,2024' && datas(Y) && Y.b.every(x => /chegou lá na/.test(x[2])), 'outro ano: ' + Y.cab.slice(-24) + ' · ' + Y.b[0][2]);
+    await p.click('[data-a="dsAno"][data-v="1"]'); Y = await tl(); ok(Y.a.join() === '2025,2025', 'seta: ' + Y.a);
+    await p.selectOption('[data-ds-y="1"]', '2028'); Y = await tl(); ok(Y.a.join() === '2025,2028' && datas(Y) && Y.n === 52 + 53 + 52 + 52 && Y.larg, 'alargado: ' + Y.cab.slice(-24) + ', ' + Y.n + ' semanas ao todo'); await p.locator('[data-mapa]').screenshot({ path: 'tl2_' + sym + '_' + w + '.png' });
+    await p.selectOption('[data-ds-y="1"]', '2025'); await p.selectOption('[data-ds-y="0"]', '2027'); Y = await tl(); ok(Y.a.join() === '2027,2027', 'voltar a um ano: ' + Y.a);
     const bar = p.locator('[data-mapa] .ps-dtl-b.todos').first(); await bar.scrollIntoViewIfNeeded(); const bb = await bar.boundingBox();
     await p.evaluate(() => { window.__h = 0; const el = document.documentElement; let u = el.scrollHeight; window.__iv = setInterval(() => { if (el.scrollHeight !== u) { u = el.scrollHeight; window.__h++; } }, 10); });
     await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height - 3); await p.waitForTimeout(500); const h = await p.evaluate(() => { clearInterval(window.__iv); return window.__h; }); ok(h <= 2, 'página estável com o rato numa barra (' + h + ')');

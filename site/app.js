@@ -1258,38 +1258,65 @@
      semana ISO com uma situação que chegou ao alvo em todos os anos; a altura é o alvo. Clicar numa semana escolhe o
      melhor dia; por baixo, os cinco dias da semana escolhida. */
   var melhorDia = function (R, w) { var b = null; for (var d = 1; d <= 5; d++) { var c = R.lista[(w - 1) * 5 + d - 1]; if (c.esp && (!b || ordDesc(c, b) < 0)) b = c; } return b; };
+  /* anos à vista (25/12/2026, pedido do André): um só ano ou vários seguidos, do início do histórico até dois anos à
+     frente. Por omissão o ano corrente; em dezembro, já o seguinte. */
+  var dsAnosTl = function (R) {
+    var h = hoje(), Y = isoSemana(h).ano, a = isoSemana(deStr(R.ini)).ano, z = Y + 2, y = EST.dsY || (h.getUTCMonth() === 11 ? [h.getUTCFullYear() + 1, h.getUTCFullYear() + 1] : [Y, Y]);
+    return { min: a, max: z, de: Math.max(a, Math.min(z, y[0])), ate: Math.max(a, Math.min(z, y[1])) };
+  };
+  /* o que se passou, ou vai passar, com uma situação num dado ano: null se nesse ano não há entrada */
+  var dsNoAno = function (c, y) {
+    var x = dataDe(y, c.w, c.d), R = EST.S.sem; if (!x || x < deStr(R.d[0])) return null;
+    var B = dsBase(EST.S), j = B.pos[isoStr(x)], dia = DIAS[c.d] + ', ' + fmt(x) + ': alvo de +' + cG(c) + '% em ' + dsSes(c.k);
+    if (j == null) return x <= deStr(R.d[R.n - 1]) || fechada(x) ? null : dia + ' (aconteceu em todos os ' + c.esp + ' anos)';
+    var q = dsHit(B, j, c.g, c.k); return dia + (q ? ', chegou lá na ' + q + '.ª sessão' : ', ainda não chegou lá');
+  };
   var mapaDesc = function (R, sel) {
-    var Y = isoSemana(hoje()).ano, wh = isoSemana(hoje()).sem, sw = sel ? +String(sel).split('-')[0] : 0, meses = [], barras = '', w;
+    var IH = isoSemana(hoje()), sw = sel ? +String(sel).split('-')[0] : 0, V = dsAnosTl(R), varios = V.ate > V.de, meses = [], anosTl = [], barras = '', w, y, col = 0, semT = 0;
     var maxT = 0; R.lista.forEach(function (c) { if (c.todos && c.g > maxT) maxT = c.g; });
-    for (w = 1; w <= 53; w++) {
-      var q = dataDe(Y, w, 4) || soma(dataDe(Y, 52, 4), 7), m = q.getUTCMonth(), u = meses[meses.length - 1];
-      if (u && u.m === m) u.n++; else meses.push({ m: m, ini: w, n: 1 });
-      var b = melhorDia(R, w), bt = null, a = dataDe(Y, w, 1), z = dataDe(Y, w, 5);
-      R.lista.slice((w - 1) * 5, w * 5).forEach(function (c) { if (c.todos && (!bt || ordDesc(c, bt) < 0)) bt = c; });   // a melhor situação da semana
-      var todos = !!bt;
-      var quando = a && z ? ' · ' + intervaloTl(a, z) : ' · só existe em alguns anos';
-      if (!b) { var t0 = 'Semana ' + w + quando + ' · nenhum ano no histórico'; barras += '<span class="ps-tl-b zero" style="grid-column:' + w + '" role="img" aria-label="' + e(t0) + '" data-tip="' + e(t0) + '"><i></i></span>'; continue; }
-      var tip = 'Semana ' + w + quando + (bt ? ' · ' + DIAS[bt.d] + ': +' + cG(bt) + '% em ' + dsSes(bt.k) + ', em todos os ' + bt.esp + ' anos' : ' · nenhum dia chegou a +' + pctN(DS.gm) + '% em ' + dsSes(DS.k) + ' em todos os anos (melhor: ' + DIAS[b.d] + ', ' + b.acertos + ' de ' + b.esp + ')');
-      if (bt) b = bt;
-      barras += '<button type="button" class="ps-tl-b ps-dtl-b' + (w === sw ? ' on' : '') + (todos ? ' todos' : ' zero') + (w === wh ? ' atual' : '') + '" style="grid-column:' + w + ';--h:' + (todos ? Math.round(bt.g / maxT * 100) : 0) + '%" data-a="combo" data-v="' + b.w + '-' + b.d + '" data-w="' + w + '" aria-pressed="' + (w === sw) + '" aria-label="' + e(tip) + '" data-tip="' + e(tip) + '"><i></i></button>';
+    var melhor = []; for (w = 1; w <= 53; w++) melhor[w] = melhorDia(R, w);
+    for (y = V.de; y <= V.ate; y++) {
+      var c0 = col + 1;
+      for (w = 1; w <= 53; w++) {
+        var q = dataDe(y, w, 4); if (!q) continue;                                          // o ano não tem semana 53
+        col++;
+        var m = q.getUTCMonth(), u = meses[meses.length - 1]; if (u && u.m === m && u.y === y) u.n++; else meses.push({ m: m, y: y, ini: col, n: 1 });
+        var b = melhor[w], bt = null, no = null, atual = y === IH.ano && w === IH.sem, quando = 'Semana ' + w + ' · ' + intervaloTl(dataDe(y, w, 1), dataDe(y, w, 5));
+        var sit = R.lista.slice((w - 1) * 5, w * 5).filter(function (c) { return c.todos; }).sort(ordDesc), tx = [];
+        sit.forEach(function (c) { var n = dsNoAno(c, y); if (n) { tx.push(n); if (!bt) bt = c; } });
+        if (!b) { var t0 = quando + ' · nenhum ano no histórico'; barras += '<span class="ps-tl-b zero' + (atual ? ' atual' : '') + '" style="grid-column:' + col + '" role="img" aria-label="' + e(t0) + '" data-tip="' + e(t0) + '"><i></i></span>'; continue; }
+        var tip = quando + ' · ' + (bt ? tx.join('; ') : sit.length ? 'sem entrada neste ano: a bolsa está fechada ou ainda não havia histórico' : 'nenhum dia chegou a +' + pctN(DS.gm) + '% em ' + dsSes(DS.k) + ' em todos os anos (melhor: ' + DIAS[b.d] + ', ' + b.acertos + ' de ' + b.esp + ')');
+        if (bt) { b = bt; semT++; }
+        barras += '<button type="button" class="ps-tl-b ps-dtl-b' + (w === sw ? ' on' : '') + (bt ? ' todos' : ' zero') + (atual ? ' atual' : '') + '" style="grid-column:' + col + ';--h:' + (bt ? Math.round(bt.g / maxT * 100) : 0) + '%" data-a="combo" data-v="' + b.w + '-' + b.d + '" data-w="' + w + '" data-y="' + y + '" aria-pressed="' + (w === sw) + '" aria-label="' + e(tip) + '" data-tip="' + e(tip) + '"><i></i></button>';
+      }
+      anosTl.push('<div class="ps-dtl-y" style="grid-column:' + c0 + ' / ' + (col + 1) + '"><span>' + y + '</span></div>');
     }
-    var rotulos = meses.map(function (m, k) { return '<div class="ps-tl-m" style="grid-column:' + m.ini + ' / span ' + m.n + '">' + MESES_C[m.m] + (k === 0 ? '<span class="ps-dtl-ano"> ' + Y + '</span>' : '') + '</div>'; }).join('');
+    var rotulos = meses.map(function (m, k) { return '<div class="ps-tl-m" style="grid-column:' + m.ini + ' / span ' + m.n + '">' + MESES_C[m.m] + (k === 0 && !varios ? '<span class="ps-dtl-ano"> ' + m.y + '</span>' : '') + '</div>'; }).join('') + (varios ? anosTl.join('') : '');
+    var ops = function (v, de) { var o = ''; for (var i = V.max; i >= de; i--) o += '<option value="' + i + '"' + (i === v ? ' selected' : '') + '>' + i + '</option>'; return o; };
+    var ctl = '<div class="ps-dtl-ctl"><button type="button" class="ps-btn ps-btn-s" data-a="dsAno" data-v="-1" aria-label="Ano anterior" title="Ano anterior"' + (V.de <= V.min ? ' disabled' : '') + '>‹</button>' +
+      '<label>Ano <select class="ps-sel" data-ds-y="0" aria-label="Ano">' + ops(V.de, V.min) + '</select></label><label>até <select class="ps-sel" data-ds-y="1" aria-label="Alargar até ao ano">' + ops(V.ate, V.de) + '</select></label>' +
+      '<button type="button" class="ps-btn ps-btn-s" data-a="dsAno" data-v="1" aria-label="Ano seguinte" title="Ano seguinte"' + (V.ate >= V.max ? ' disabled' : '') + '>›</button></div>';
     var s = comboDe(sel), dias = '';
     if (sw) dias = '<div class="ps-dtl-dias" role="group" aria-label="Dia de entrada na semana ' + sw + '"><span class="ps-small ps-mut">Semana ' + sw + ', dia de entrada:</span>' +
       [1, 2, 3, 4, 5].map(function (d) {
         var c = R.lista[(sw - 1) * 5 + d - 1], v = sw + '-' + d;
         return '<button type="button" class="ps-btn ps-btn-s' + (c.todos ? ' todos' : '') + '" data-a="combo" data-v="' + v + '" data-dia="' + v + '" aria-pressed="' + (v === sel) + '"' + (c.esp ? '' : ' disabled') + ' title="' + e(resumoCombo(c)) + '">' + DIAS[d] + ' <small>' + (c.esp ? c.acertos + '/' + c.esp + ' · ' + (c.todos ? '+' + cG(c) + '%' : pp(c.cons)) : '—') + '</small></button>';
       }).join('') + '</div>';
-    var semT = 0; for (w = 1; w <= 53; w++) if (R.lista.slice((w - 1) * 5, w * 5).some(function (c) { return c.todos; })) semT++;
-    return '<div class="ps-tl-cab"><div class="ps-leg" aria-hidden="true"><span><i class="r ps-dtl-ok"></i>Semana com uma situação que aconteceu em todos os anos</span><span>altura: alvo' + (maxT ? ' (até +' + pctN(maxT) + '%)' : '') + '</span><span class="ps-mut">' + (semT ? semT + (semT === 1 ? ' semana' : ' semanas') : 'nenhuma semana nesta ação') + '</span></div></div>' +
+    return '<div class="ps-tl-cab"><div class="ps-leg" aria-hidden="true"><span><i class="r ps-dtl-ok"></i>Semana com uma situação que aconteceu em todos os anos</span><span>altura: alvo' + (maxT ? ' (até +' + pctN(maxT) + '%)' : '') + '</span><span class="ps-mut">' + (semT ? semT + (semT === 1 ? ' semana' : ' semanas') : 'nenhuma semana') + ' em ' + V.de + (varios ? ' a ' + V.ate : '') + '</span></div>' + ctl + '</div>' +
       '<div class="ps-tl-ler" aria-live="polite" data-tl-ler>' + (s ? 'Escolhida: <b>' + e(resumoCombo(s)) + '</b>' : 'Passe o rato por uma semana ou clique para ver cada ano.') + '</div>' +
-      '<div class="ps-tl-scroll"><div class="ps-tl-g ps-dtl-g" role="group" aria-label="Semanas ISO do ano, com as situações que aconteceram em todos os anos" style="grid-template-columns:repeat(53,minmax(0,1fr))">' + barras + rotulos + '</div></div>' + dias;
+      '<div class="ps-tl-scroll' + (varios ? ' ps-dtl-v' : '') + '"><div class="ps-tl-g ps-dtl-g" role="group" aria-label="Semanas ISO de ' + V.de + (varios ? ' a ' + V.ate : '') + ', com as situações que aconteceram em todos os anos" style="grid-template-columns:repeat(' + col + ',minmax(' + (varios ? '9px' : '0') + ',1fr))">' + barras + rotulos + '</div></div>' + dias;
   };
   var desenharMapa = function () {
     var alvo = main.querySelector('[data-mapa]'); if (!alvo || !EST || !EST.desc) return;
     var sc = alvo.querySelector('.ps-tl-scroll'), x = sc ? sc.scrollLeft : 0;
     alvo.innerHTML = mapaDesc(EST.desc, EST.dsAb ? EST.combo : null);
     sc = alvo.querySelector('.ps-tl-scroll'); if (sc) sc.scrollLeft = x;
+  };
+  /* muda os anos à vista; escolher o primeiro ano mantém um só ano, a não ser que o intervalo já esteja alargado */
+  var dsMudarAnos = function (de, ate, foco) {
+    var V = dsAnosTl(EST.desc); EST.dsY = [Math.max(V.min, Math.min(V.max, de)), Math.max(V.min, Math.min(V.max, Math.max(de, ate)))];
+    desenharMapa(); var a = main.querySelector('[data-mapa]'), sc = a && a.querySelector('.ps-tl-scroll'), f = a && a.querySelector(foco);
+    if (sc) sc.scrollLeft = foco.indexOf('"1"') > 0 ? sc.scrollWidth : 0; if (f) f.focus({ preventScroll: true });
   };
   var cartaoCombo = function (c) {
     var h = hoje(), p = proxima(c, h), G = cG(c), K = cK(c);
@@ -4063,6 +4090,7 @@
       else if (cel) cel.focus({ preventScroll: true });
     },
     maisDesc: function () { if (EST) { EST.descLim = 1e9; corpoDesc(); } },
+    dsAno: function (v) { if (!EST || !EST.desc) return; var V = dsAnosTl(EST.desc); dsMudarAnos(V.de + +v, V.ate + +v, '[data-a="dsAno"][data-v="' + v + '"]'); },
     dsInfo: function () { var d = main.querySelector('[data-ds-dlg]'); if (!d || !d.showModal || !EST || !EST.desc) return; dicaVer(null); d.innerHTML = dsInfoHtml(); d.showModal(); d.scrollTop = 0; },
     dsGrupo: function (v) {
       if (!EST || !EST.desc) return; var G = EST.dsG || (EST.dsG = {}), t = main.querySelector('[data-ds-tw]'); G[+v] = !G[+v];
@@ -4203,6 +4231,12 @@
       var Mp = c5Meses(EST.S).M, ivp = c5PerIv(EST.S).slice(), xp = +ev.target.value;
       if (c5p === '0') ivp[0] = Math.min(xp, ivp[1]); else ivp[1] = Math.max(xp, ivp[0]);
       U5.pm = [Mp[ivp[0]], Mp[ivp[1]]]; c5PerAtualizar();
+      return;
+    }
+    var dsy = ev.target.getAttribute && ev.target.getAttribute('data-ds-y');
+    if (dsy && EST && EST.desc) {
+      var Vy = dsAnosTl(EST.desc), vy = +ev.target.value;
+      if (dsy === '0') dsMudarAnos(vy, Vy.ate > Vy.de ? Vy.ate : vy, '[data-ds-y="0"]'); else dsMudarAnos(Vy.de, vy, '[data-ds-y="1"]');
       return;
     }
     var dsf = ev.target.getAttribute && ev.target.getAttribute('data-ds');
