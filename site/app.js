@@ -1339,8 +1339,7 @@
     return '<div class="ps-ds-sem' + (ent.length ? ' ha' : '') + '"><h3>' + (fds ? 'Próxima semana' : 'Semana atual') + ': ' + e(intervaloTl(dataDe(i.ano, i.sem, 1), dataDe(i.ano, i.sem, 5))) + ' <span class="ps-mut">(semana ' + i.sem + ')</span></h3>' +
       '<p data-ds-ab>' + (ent.length ? '<b class="ps-pos">Há ' + ent.length + (ent.length === 1 ? ' entrada' : ' entradas') + ' em ' + e(EST.sym) + '.</b> ' + ent.map(function (o) { return 'Alvo de +' + cG(o.c) + '% em ' + dsSes(o.c.k) + ' (' + o.c.acertos + ' em ' + o.c.esp + ' anos): ' + est(o) + '.'; }).join(' ') :
         '<b>Sem entradas em ' + e(EST.sym) + '.</b> ' + (R.hist < dsA() ? 'A ação tem ' + String(R.hist.toFixed(1)).replace('.', ',') + ' anos de histórico e são precisos ' + dsA() + '.' :
-          'Procurámos nos dias desta semana todas as subidas a partir de +' + pctN(DS.gm) + '% e todos os prazos até ' + dsSes(DS.k) + ', e nenhuma se repetiu em todos os anos.' +
-          (DS.k >= DS_KM ? '' : maior.length ? ' Só dando mais tempo: ' + maior.map(function (o) { return DIAS[o.d] + ', ' + dd(o.x) + ', +' + pctN(o.s.g) + '% em ' + dsSes(o.s.k) + (o.x < h ? ' (já passou)' : ''); }).join('; ') + '.' : ' Alargando o prazo até ' + dsSes(DS_KM) + ', também não.')) +
+          (maior.length ? 'Nesta semana só há situações com prazo mais longo: ' + maior.map(function (o) { return DIAS[o.d] + ', ' + dd(o.x) + ', +' + pctN(o.s.g) + '% em ' + dsSes(o.s.k) + (o.x < h ? ' (já passou)' : ''); }).join('; ') + '.' : 'Nenhuma situação que tenha acontecido em todos os anos tem entrada nesta semana.')) +
         (px ? ' Próxima entrada: ' + DIAS[px.c.d] + ', ' + e(fmt(px.p)) + ', com alvo de +' + pctN(px.c.g) + '% e prazo de ' + dsSes(px.c.k) + '.' : '')) + '</p>' +
       '<div class="ps-dtl-dias" role="group" aria-label="Dias da semana">' + dias + '</div></div>';
   };
