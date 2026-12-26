@@ -893,3 +893,11 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-pl-det .ps-ds-opt td:first-child{text-align:left;font-weight:700}
 .ps-pl-det .ps-ds-opt thead td{background:var(--primary-50);color:var(--muted);font-weight:600;font-size:12px}
 @media(max-width:640px){.ps-pl-det .ps-ds-opt td{padding:5px 3px;font-size:11px}.ps-pl-det .ps-ds-opt td:nth-child(5){display:none}}
+/* 26/12/2026: «i» em cada dia da semana atual */
+.ps-dia-c{position:relative;display:inline-flex}
+.ps-dia-c .ps-btn{padding-right:36px}
+.ps-dia-c .ps-ds-i{position:absolute;right:11px;top:50%;margin:-8.5px 0 0}
+.ps-dia-t{margin:0 0 14px}.ps-dia-t th,.ps-dia-t td{padding:6px 8px;font-size:12.5px;white-space:normal}
+@media(max-width:640px){.ps-dia-t th,.ps-dia-t td{padding:6px 4px;font-size:12px}}
+.ps-dia-t td{white-space:nowrap}
+@media(max-width:350px){.ps-dia-t th,.ps-dia-t td{padding:6px 2px;font-size:11px}}

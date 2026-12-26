@@ -1249,7 +1249,7 @@
   };
   /* Visão macro no formato das Oportunidades: todas as situações, em todos os anos do histórico */
   /* "i" da compra e da venda (24/12/2026, pedido do André): dica ao passar o rato ou com o teclado, explicação completa ao clicar */
-  var DS_DICA = { compra: 'Preço de abertura da ação no dia de entrada. Clique para saber mais.', venda: 'Preço do alvo. Conta como vendida no dia em que o máximo da sessão lá chegou. Clique para saber mais.', dias: 'Que situações aconteceram em todos os anos nesta semana e como se escolhe o ótimo. Clique para saber mais.', macro: 'Como se calculam a compra, a venda e o lucro. Clique para saber mais.' };
+  var DS_DICA = { compra: 'Preço de abertura da ação no dia de entrada. Clique para saber mais.', venda: 'Preço do alvo. Conta como vendida no dia em que o máximo da sessão lá chegou. Clique para saber mais.', dia: 'Cenários para este dia desta semana. Clique para ver.', dias: 'Que situações aconteceram em todos os anos nesta semana e como se escolhe o ótimo. Clique para saber mais.', macro: 'Como se calculam a compra, a venda e o lucro. Clique para saber mais.' };
   var dsI = function (k, rot, sem) { return '<button type="button" class="ps-ds-i" data-a="dsInfo"' + (sem ? ' data-v="' + sem + '"' : '') + ' data-dica="' + e(DS_DICA[k]) + '" aria-label="' + e(rot + ': ' + DS_DICA[k]) + '" aria-haspopup="dialog">i</button>'; };
   var dsInfoHtml = function () {
     var B = dsBase(EST.S), S = B.R, L = dsSit(EST.desc), c = L[0], ex = '';
@@ -1312,6 +1312,30 @@
       '<table class="ps-sim ps-regra ps-ds-anos" data-ds-anos><caption>Por ano</caption><thead><tr><th scope="col">Ano</th><th scope="col">Operações</th><th scope="col">Lucro</th></tr></thead><tbody>' +
       ys.reverse().map(function (y) { return '<tr><th scope="row">' + y + '</th><td>' + num(an[y].n) + '</td>' + luc(an[y]) + '</tr>'; }).join('') + '</tbody></table>';
   };
+  /* janela do «i» de cada dia da semana atual (26/12/2026, pedido do André): os cenários desse dia, com prazos até DS_KM.
+     Verificação: scripts/verificar_dia_acao.py */
+  var dsDiaHtml = function (v) {
+    var p = v.split('-'), w = +p[0], d = +p[1], x = dataDe(+p[2], w, d), B = dsBase(EST.S), l = B.comb[(w - 1) * 5 + d - 1].l, A = dsA(), KS = [5, 10, 20, DS_KM], US = [1, 2, 3, 5, 10], sempre = [], dados = { sempre: [], vezes: [] };
+    var cot = l.filter(function (o) { return o.j >= 0; });
+    if (l.length >= A && cot.length === l.length) for (var ult = Math.ceil(DS.gm * 2 - 1e-9) - 1, k = 1; k <= DS_KM; k++) {
+      var J = l.filter(function (o) { return o.j + k <= B.N; }); if (J.length < A) break;
+      var m = Math.min.apply(null, J.map(function (o) { return dsQ(B.M[o.j * DS_KM + k - 1]); }));
+      if (m > ult) { ult = m; sempre.push({ g: m / 2, k: k, mn: Math.min.apply(null, J.map(function (o) { return dsHit(B, o.j, m / 2, k); })), n: J.length }); }
+    }
+    dados.sempre = sempre.map(function (o) { return [o.g, o.k, o.mn, o.n]; });
+    var vezes = US.map(function (u) {
+      var c = KS.map(function (k) { var n = 0, h = 0; l.forEach(function (o) { if (o.j < 0) { n++; return; } if (o.j + k > B.N) return; n++; if (dsHit(B, o.j, u, k)) h++; }); return [h, n]; });
+      dados.vezes.push([u].concat(c));
+      return '<tr><th scope="row">+' + u + '%</th>' + c.map(function (q) { return '<td' + (q[1] && q[0] === q[1] ? ' class="ps-pos"' : '') + '>' + (q[1] ? q[0] + ' de ' + q[1] : '—') + '</td>'; }).join('') + '</tr>';
+    }).join('');
+    var nome = DIAS[d] + ' da semana ' + w;
+    return '<form method="dialog" data-dia-c="' + e(JSON.stringify(dados)) + '"><h3 id="ds-dlg-t">Cenários para ' + nome + '</h3><p>Compra na abertura' + (x ? (fechada(x) ? '. A ' + e(fmt(x)) + ' a bolsa está fechada' : ' de ' + e(fmt(x))) : '') + '.</p>' +
+      '<h3 class="ps-s5-dlg-h">Aconteceram em todos os anos</h3>' +
+      (sempre.length ? '<table class="ps-sim ps-dia-t"><thead><tr><th scope="col">Manter aberto até fazer</th><th scope="col">No máximo fica aberto</th><th scope="col">No mínimo ficou aberto</th><th scope="col">Anos</th></tr></thead><tbody>' + sempre.map(function (o) { return '<tr><th scope="row" class="ps-pos">+' + pctN(o.g) + '%</th><td>' + dsSes(o.k) + '</td><td>' + dsSes(o.mn) + '</td><td>' + o.n + ' de ' + o.n + '</td></tr>'; }).join('') + '</tbody></table>' :
+        '<p>' + (l.length < A ? 'O histórico só tem ' + l.length + (l.length === 1 ? ' ano' : ' anos') + ' com este dia e são precisos ' + A + '.' : cot.length < l.length ? 'Nenhum: em ' + l.filter(function (o) { return o.j < 0; }).map(function (o) { return o.y; }).join(', ') + ' não houve cotação neste dia.' : 'Nenhum chegou a +' + pctN(DS.gm) + '% em todos os anos.') + '</p>') +
+      (l.length ? '<h3 class="ps-s5-dlg-h">Em quantos anos chegou a cada subida</h3><table class="ps-sim ps-dia-t"><thead><tr><th scope="col">Subida</th>' + KS.map(function (k) { return '<th scope="col">até ' + k + '<span class="ps-pl-l"> sessões</span></th>'; }).join('') + '</tr></thead><tbody>' + vezes + '</tbody></table>' : '') +
+      '<div class="ps-s5-dlg-a"><button class="ps-btn ps-btn-s" value="fechar">Fechar</button></div></form>';
+  };
   /* semana atual (ao fim de semana, a seguinte): há alguma entrada nesta ação, com as situações apuradas? */
   var dsSemana = function (R) {
     var h = hoje(), fds = isoDia(h) > 5, ref = fds ? soma(h, 8 - isoDia(h)) : h, i = isoSemana(ref), B = dsBase(EST.S), ent = [], dias = '', d;
@@ -1319,8 +1343,8 @@
     for (d = 1; d <= 5; d++) {
       var c = R.lista[(i.sem - 1) * 5 + d - 1], x = dataDe(i.ano, i.sem, d), fe = fechada(x), sit = c.todos && !fe;
       if (sit) ent.push({ c: c, x: x });
-      dias += '<button type="button" class="ps-btn ps-btn-s' + (sit ? ' todos' : '') + (+x === +h ? ' hoje' : '') + '" data-a="combo" data-v="' + i.sem + '-' + d + '|v"' + (+x === +h ? ' aria-current="date"' : '') + (c.esp ? '' : ' disabled') + ' title="' + e(resumoCombo(c)) + '">' + DIAS[d] + ' ' + dd(x) + ' <small>' +
-        (fe ? 'bolsa fechada' : sit ? 'entrada +' + cG(c) + '%' : c.esp ? c.acertos + ' de ' + c.esp + ' anos' : '—') + '</small></button>';
+      dias += '<span class="ps-dia-c"><button type="button" class="ps-btn ps-btn-s' + (sit ? ' todos' : '') + (+x === +h ? ' hoje' : '') + '" data-a="combo" data-v="' + i.sem + '-' + d + '|v"' + (+x === +h ? ' aria-current="date"' : '') + (c.esp ? '' : ' disabled') + ' title="' + e(resumoCombo(c)) + '">' + DIAS[d] + ' ' + dd(x) + ' <small>' +
+        (fe ? 'bolsa fechada' : sit ? 'entrada +' + cG(c) + '%' : c.esp ? c.acertos + ' de ' + c.esp + ' anos' : '—') + '</small></button>' + dsI('dia', 'Cenários para ' + DIAS[d], i.sem + '-' + d + '-' + i.ano) + '</span>';
     }
     /* sem entradas com o prazo da calculadora: há alguma nesta semana dando mais tempo (até DS_KM sessões)? */
     var maior = [];
@@ -4230,7 +4254,7 @@
     dsPlVer: function (v) { if (!EST || !EST.desc) return; EST.plOp = +v; var x = main.querySelector('[data-ds-plano]'); if (!x) return; x.innerHTML = dsPlHtml(); var b = x.querySelector('[data-a="dsPlOp"][data-v="' + (+v) + '"]'); if (b) { b.scrollIntoView({ behavior: 'smooth', block: 'center' }); b.focus({ preventScroll: true }); } },
     dsPlAnos: function () { if (!EST || !EST.desc) return; EST.plAb = !EST.plAb; var x = main.querySelector('[data-ds-plano]'); if (x) { x.innerHTML = dsPlHtml(); var b = x.querySelector('[data-a="dsPlAnos"]'); if (b) b.focus({ preventScroll: true }); } },
     dsAno: function (v) { if (!EST || !EST.desc) return; var V = dsAnosTl(EST.desc); dsMudarAnos(V.de + +v, V.ate + +v, '[data-a="dsAno"][data-v="' + v + '"]'); },
-    dsInfo: function (v) { var d = main.querySelector('[data-ds-dlg]'); if (!d || !d.showModal || !EST || !EST.desc) return; dicaVer(null); d.innerHTML = +v ? dsDiasHtml(EST.desc, +v) : dsInfoHtml(); d.showModal(); d.scrollTop = 0; },
+    dsInfo: function (v) { var d = main.querySelector('[data-ds-dlg]'); if (!d || !d.showModal || !EST || !EST.desc) return; dicaVer(null); d.innerHTML = /-/.test(v) ? dsDiaHtml(v) : +v ? dsDiasHtml(EST.desc, +v) : dsInfoHtml(); d.showModal(); d.scrollTop = 0; },
     dsGrupo: function (v) {
       if (!EST || !EST.desc) return; var G = EST.dsG || (EST.dsG = {}), t = main.querySelector('[data-ds-tw]'); G[+v] = !G[+v];
       if (t) { t.innerHTML = dsTabela(EST.desc); var b = t.querySelector('[data-ds-g="' + (+v) + '"]'); if (b) b.focus({ preventScroll: true }); }

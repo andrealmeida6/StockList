@@ -22,7 +22,7 @@ const { chromium } = require('playwright'), path = require('path');
     return { sit: (await p.$('[data-ds-tab]')) ? num(await tx('[data-ds-n]') || '1') : 0, n: +(c[1] || 0), r: c[3] ? num(c[3].split(' USD')[0]) : null, top: l[0], anos: y };
   };
   console.log('     ' + (await tx('[data-ds-kpis]')).slice(0, 260)); ok(!/pode ser sorte/i.test(await tx('[data-painel="desc"]')), 'sem o quadro da sorte');
-  console.log('     ' + await tx('[data-ds-sem]')); ok(await p.$$eval('[data-ds-sem] button', a => a.length) === 5 && /Há \d+ entrada|Sem entradas/.test(await tx('[data-ds-ab]')) && !/Procurámos|até 5 sessões, e nenhuma/.test(await tx('[data-ds-ab]')), 'semana atual com os cinco dias e a resposta');
+  console.log('     ' + await tx('[data-ds-sem]')); ok(await p.$$eval('[data-ds-sem] button[data-a="combo"]', a => a.length) === 5 && /Há \d+ entrada|Sem entradas/.test(await tx('[data-ds-ab]')) && !/Procurámos|até 5 sessões, e nenhuma/.test(await tx('[data-ds-ab]')), 'semana atual com os cinco dias e a resposta');
   if (await p.$('[data-ds-vazio]')) ok((await tx('[data-ds-vazio]')).length > 20 && !(await p.isVisible('[data-bloco="desc-tab"]')), 'sem situações: a página explica: ' + await tx('[data-ds-vazio]'));
   else {
     const X = await ler();
@@ -48,6 +48,15 @@ const { chromium } = require('playwright'), path = require('path');
     await lin.click(); ok(!(await p.isVisible('[data-bloco="combo"]')), 'clicar outra vez fecha'); await lin.click(); await p.waitForTimeout(700);
   }
   if (await p.$('[data-ds-tab]')) ok(/o alvo é o ótimo/.test(await tx('[data-ds-pq]')), 'explica o porquê: ' + await tx('[data-ds-pq]'));
+  // «i» de cada dia da semana atual: abre os cenários; com DIAS=<ficheiro do verificar_dia_acao.py> compara os números
+  { const ii = p.locator('[data-ds-sem] [data-a="dsInfo"]'), n = await ii.count(), Y = process.env.DIAS ? JSON.parse(require('fs').readFileSync(process.env.DIAS, 'utf8')) : null; let iguais = 0, mau = [];
+    for (let i = 0; i < n; i++) {
+      const v = (await ii.nth(i).getAttribute('data-v')).split('-').slice(0, 2).join('-'); await ii.nth(i).click(); const D = JSON.parse(await p.getAttribute('[data-ds-dlg] [data-dia-c]', 'data-dia-c'));
+      if (Y && Y[v]) { if (JSON.stringify(Y[v]) === JSON.stringify(D)) iguais++; else mau.push(v + ' ' + JSON.stringify(D) + ' / ' + JSON.stringify(Y[v])); }
+      const cx = await p.$eval('[data-ds-dlg]', x => x.scrollWidth - x.clientWidth); if (cx > 0) mau.push(v + ' larga ' + cx);
+      if (i === 2) await p.screenshot({ path: 'cen_' + sym + '_' + w + '.png' }); await p.keyboard.press('Escape');
+    }
+    ok(n === 5 && !mau.length && (!Y || iguais === 5), '«i» nos ' + n + ' dias da semana' + (Y ? ', ' + iguais + ' iguais ao Python' : '') + ' ' + mau.slice(0, 2)); await p.locator('[data-ds-sem]').screenshot({ path: 'sem_' + sym + '_' + w + '.png' }); }
   // botões do dia: só o ótimo (maior alvo, prazo mais curto) tem estrela; os outros só as vezes; dica completa; «i» com a lista das que aconteceram sempre
   if (await p.$('[data-ds-tab]')) {
     const sems = await p.$$eval('[data-mapa] .ps-dtl-b', a => a.map(x => x.dataset.w)); let mal = [], comE = 0;
@@ -57,7 +66,7 @@ const { chromium } = require('playwright'), path = require('path');
       const X = D.map(d => { const m = /\+([\d,]+)% em (\d+) sess\S+ (\d+) de (\d+) anos/.exec(d.tip); return m && { d, g: +m[1].replace(',', '.'), k: +m[2], sempre: m[3] === m[4], v: m[3] + '/' + m[4] }; }).filter(Boolean), O = X.filter(x => x.d.o);
       const melhor = X.filter(x => x.sempre && !/Sem entrada/.test(x.d.tip)).sort((a, b) => b.g - a.g || a.k - b.k)[0];
       if (O.length !== (barra ? 1 : 0) || X.some(x => x.d.o ? !/★/.test(x.d.t) || !x.d.s.startsWith(x.v + ', +') : x.d.s !== x.v || /★/.test(x.d.t)) || (O[0] && (O[0].g !== melhor.g || O[0].k !== melhor.k))) mal.push(s + JSON.stringify(D.map(d => d.t)));
-      if (O.length) { comE++; if (comE === 1) { const nS = X.filter(x => x.sempre).length; await p.click('.ps-dtl-dias [data-a="dsInfo"]'); const nl = await p.locator('[data-ds-dlg] .ps-dtl-sit li').count(); ok(nl === nS && await p.locator('[data-ds-dlg] li.otimo').count() === 1, '«i» do dia: ' + nl + ' situações na semana ' + s); await p.screenshot({ path: 'dia_' + sym + '_' + w + '.png' }); await p.keyboard.press('Escape'); await p.locator('[data-mapa]').screenshot({ path: 'dias_' + sym + '_' + w + '.png' }); } }
+      if (O.length) { comE++; if (comE === 1) { const nS = X.filter(x => x.sempre).length; await p.click('[data-mapa] .ps-dtl-dias [data-a="dsInfo"]'); const nl = await p.locator('[data-ds-dlg] .ps-dtl-sit li').count(); ok(nl === nS && await p.locator('[data-ds-dlg] li.otimo').count() === 1, '«i» do dia: ' + nl + ' situações na semana ' + s); await p.screenshot({ path: 'dia_' + sym + '_' + w + '.png' }); await p.keyboard.press('Escape'); await p.locator('[data-mapa]').screenshot({ path: 'dias_' + sym + '_' + w + '.png' }); } }
     }
     if (sym === 'TSLA' && !dia) { await p.evaluate(() => document.querySelector('[data-mapa] .ps-dtl-b[data-w="24"]').click()); const s5 = await p.$eval('[data-dia="24-5"]', x => x.title + x.className); ok(/Sem entrada em 2027/.test(s5) && !/otimo/.test(s5), 'feriado de 18/06/2027 sem destaque: ' + s5); await p.locator('[data-mapa]').screenshot({ path: 'dias24_' + sym + '_' + w + '.png' }); }
     ok(!mal.length && sems.length > 40, 'dia ótimo em destaque: ' + comE + ' de ' + sems.length + ' semanas' + (mal.length ? '; mal: ' + mal.slice(0, 3) : ''));
