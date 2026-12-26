@@ -721,8 +721,6 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-dtl-b.todos:hover i,.ps-dtl-b.todos.on i{background:#005A40}
 .ps-dtl-dias{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:12px}
 .ps-dtl-dias small{color:var(--muted);font-weight:600}
-.ps-dtl-dias .ps-btn.todos{border-color:var(--ok)}
-.ps-dtl-dias .ps-btn.todos small{color:var(--ok)}
 @media(max-width:820px){
   .ps-dtl .ps-tl-g{min-width:0;column-gap:1px}
   .ps-dtl .ps-tl-scroll{overflow-x:visible}
@@ -864,3 +862,10 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-dtl-y span{position:sticky;left:4px}
 .ps-dtl .ps-dtl-v{overflow-x:auto}
 .ps-dtl .ps-dtl-v .ps-tl-g{width:max-content;min-width:100%}
+/* 26/12/2026: o dia de entrada ótimo da semana em destaque */
+.ps-dtl-dias .ps-btn.otimo,.ps-dtl-dias .ps-btn.otimo:hover{background:var(--ok);border-color:var(--ok);color:#fff}
+.ps-dtl-dias .ps-btn.otimo small{color:#fff}
+.ps-dtl-dias .ps-btn.otimo[aria-pressed="true"]{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--ok)}
+.ps-dtl-sit li{margin-bottom:10px}
+.ps-dtl-sit li.otimo{list-style:none;margin-left:-20px;padding:10px 12px;border-radius:8px;background:var(--ok-50)}
+.ps-dtl-est{color:var(--ok)}

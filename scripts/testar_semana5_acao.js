@@ -52,7 +52,7 @@ const [base, local, sym, pasta] = process.argv.slice(2);
       const txt = await p.$eval('[data-c5-tab] + p', x => x.innerText.replace(/\s+/g, ' '));
       const m = txt.match(/Acertou .* em (\S+) de (\S+) compras/), ac = num(m[1]), n = num(m[2]);
       const taxa = A.taxa[c * 2] / 1000, dif = Math.abs(ac / n - taxa);
-      console.log('critério ' + J.criterios[c] + ': ' + ac + ' de ' + n + ' (' + (ac / n * 100).toFixed(2) + '%) · ficheiro: n ' + A.n[c] + ', taxa ' + (taxa * 100).toFixed(1) + '%');
+      console.log('critério ' + J.criterios[c] + ': ' + ac + ' de ' + n + ' (' + (ac / n * 100).toFixed(2) + '%); ficheiro: n ' + A.n[c] + ', taxa ' + (taxa * 100).toFixed(1) + '%');
       // o ficheiro salta os blocos de 21 sessões em que o Merton/VG não calibrou (lev = None em semana5_treino.py), por isso n pode ser menor
       ok(n >= A.n[c], 'sessões do período de teste ≥ n do ficheiro: ' + n + ' contra ' + A.n[c]);
       if (n === A.n[c]) ok(dif < 0.0011, 'taxa de acertos = ficheiro (dif ' + (dif * 100).toFixed(3) + ' p.p.)'); else console.log('  (ficheiro com menos ' + (n - A.n[c]) + ' sessões: blocos sem calibração; taxa não comparável)');
@@ -76,7 +76,7 @@ const [base, local, sym, pasta] = process.argv.slice(2);
       ok(new RegExp('regressão logística.*≥ ' + pm + '%').test(cab), 'título com o modelo e o mínimo: ' + cab);
       const mc = txt.match(/Comprou em (\S+) de (\S+) sessões/), nc = num(mc[1]), ns = num(mc[2]);
       const ac = num(txt.match(/Acertou .* em (\S+) de/)[1]), tot = await p.$eval('[data-c5-tab] tr.ps-regra-tot', tr => [...tr.children].map(td => td.innerText.replace(/\s+/g, ' ').trim()));
-      console.log('treinado ≥ ' + pm + '%: comprou ' + nc + ' de ' + ns + ' sessões, acertou ' + ac + ' · total: ' + tot.join(' | '));
+      console.log('treinado ≥ ' + pm + '%: comprou ' + nc + ' de ' + ns + ' sessões, acertou ' + ac + '; total: ' + tot.join(' | '));
       ok(nc > 0 && nc < ns && num(tot[1]) === nc, 'compra só numa parte das sessões');
       const b2 = await p.$$eval('[data-graf="c5"] rect.c5-hit', a => a.length); ok(b2 === ac, 'barras = acertos das compras: ' + b2 + ' contra ' + ac);
       const leg = await p.$eval('[data-graf="c5"]', x => x.previousElementSibling.innerText.replace(/\s+/g, ' ')); ok(new RegExp(ac + ' de ' + nc + ' compras').test(leg), 'legenda: ' + leg);

@@ -164,7 +164,7 @@
       if (Object.keys(st.filtros).length) partes.push('A mostrar ' + total.toLocaleString('pt-PT') + ' de ' + linhas.length.toLocaleString('pt-PT') + ' linhas');
       if (st.ordem) partes.push('ordenado por ' + (ths[st.ordem.col] && ths[st.ordem.col]._txNome || '') + ' (' + rotuloOrdem(st.tipos[st.ordem.col], st.ordem.dir) + ')');
       barra.classList.toggle('tx-ativa', a);
-      barra.querySelector('.tx-resumo').textContent = partes.join(' · ');
+      barra.querySelector('.tx-resumo').textContent = partes.join('; ');
       barra.querySelector('[data-tx-limpar]').hidden = !a;
     }
   }

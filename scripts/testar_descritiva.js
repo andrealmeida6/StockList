@@ -35,8 +35,8 @@ const { chromium } = require('playwright'), path = require('path');
     const tl = async () => p.evaluate(() => ({ a: [...document.querySelectorAll('[data-ds-y]')].map(x => +x.value), n: document.querySelectorAll('[data-mapa] .ps-tl-b').length, cab: document.querySelector('[data-mapa] .ps-leg').innerText.replace(/\s+/g, ' '), b: [...document.querySelectorAll('[data-mapa] .ps-dtl-b.todos')].map(x => [+x.dataset.y, +x.dataset.w, x.dataset.tip]), larg: document.documentElement.scrollWidth <= innerWidth }));
     const datas = X => X.b.length > 0 && X.b.every(x => { const m = [...x[2].matchAll(/(segunda|terça|quarta|quinta|sexta), (\d+)\/(\d+)\/(\d+)/g)]; return m.length && m.every(q => { const d = new Date(Date.UTC(+q[4], +q[3] - 1, +q[2])), i = iso(d); return i[0] === x[0] && i[1] === x[1] && ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'][d.getUTCDay()] === q[1]; }); });
     let Y = await tl(); if (!dia) ok(Y.a.join() === (new Date().getMonth() === 11 ? [new Date().getFullYear() + 1, new Date().getFullYear() + 1] : [new Date().getFullYear(), new Date().getFullYear()]).join(), 'ano por omissão: ' + Y.a);
-    ok(datas(Y), Y.cab.slice(-24) + ' · ' + Y.b[0][2]); await p.locator('[data-mapa]').screenshot({ path: 'tl1_' + sym + '_' + w + '.png' });
-    await p.selectOption('[data-ds-y="0"]', '2024'); Y = await tl(); ok(Y.a.join() === '2024,2024' && datas(Y) && Y.b.every(x => /chegou lá na/.test(x[2])), 'outro ano: ' + Y.cab.slice(-24) + ' · ' + Y.b[0][2]);
+    ok(datas(Y), Y.cab.slice(-24) + '; ' + Y.b[0][2]); await p.locator('[data-mapa]').screenshot({ path: 'tl1_' + sym + '_' + w + '.png' });
+    await p.selectOption('[data-ds-y="0"]', '2024'); Y = await tl(); ok(Y.a.join() === '2024,2024' && datas(Y) && Y.b.every(x => /chegou lá na/.test(x[2])), 'outro ano: ' + Y.cab.slice(-24) + '; ' + Y.b[0][2]);
     await p.click('[data-a="dsAno"][data-v="1"]'); Y = await tl(); ok(Y.a.join() === '2025,2025', 'seta: ' + Y.a);
     await p.selectOption('[data-ds-y="1"]', '2028'); Y = await tl(); ok(Y.a.join() === '2025,2028' && datas(Y) && Y.n === 52 + 53 + 52 + 52 && Y.larg, 'alargado: ' + Y.cab.slice(-24) + ', ' + Y.n + ' semanas ao todo'); await p.locator('[data-mapa]').screenshot({ path: 'tl2_' + sym + '_' + w + '.png' });
     await p.selectOption('[data-ds-y="1"]', '2025'); await p.selectOption('[data-ds-y="0"]', '2027'); Y = await tl(); ok(Y.a.join() === '2027,2027', 'voltar a um ano: ' + Y.a);
@@ -48,6 +48,20 @@ const { chromium } = require('playwright'), path = require('path');
     await lin.click(); ok(!(await p.isVisible('[data-bloco="combo"]')), 'clicar outra vez fecha'); await lin.click(); await p.waitForTimeout(700);
   }
   if (await p.$('[data-ds-tab]')) ok(/o alvo é o ótimo/.test(await tx('[data-ds-pq]')), 'explica o porquê: ' + await tx('[data-ds-pq]'));
+  // botões do dia: só o ótimo (maior alvo, prazo mais curto) tem estrela; os outros só as vezes; dica completa; «i» com a lista das que aconteceram sempre
+  if (await p.$('[data-ds-tab]')) {
+    const sems = await p.$$eval('[data-mapa] .ps-dtl-b', a => a.map(x => x.dataset.w)); let mal = [], comE = 0;
+    for (const s of sems) {
+      await p.evaluate(s => { const x = document.querySelector('[data-mapa] .ps-dtl-b[data-w="' + s + '"]'); if (x.getAttribute('aria-pressed') !== 'true') x.click(); }, s);
+      const D = await p.$$eval('.ps-dtl-dias [data-dia]', a => a.map(x => ({ o: x.classList.contains('otimo'), t: x.textContent, tip: x.title, s: x.querySelector('small').textContent }))), barra = await p.$eval('[data-mapa] .ps-dtl-b[data-w="' + s + '"]', x => x.classList.contains('todos'));
+      const X = D.map(d => { const m = /\+([\d,]+)% em (\d+) sess\S+ (\d+) de (\d+) anos/.exec(d.tip); return m && { d, g: +m[1].replace(',', '.'), k: +m[2], sempre: m[3] === m[4], v: m[3] + '/' + m[4] }; }).filter(Boolean), O = X.filter(x => x.d.o);
+      const melhor = X.filter(x => x.sempre && !/Sem entrada/.test(x.d.tip)).sort((a, b) => b.g - a.g || a.k - b.k)[0];
+      if (O.length !== (barra ? 1 : 0) || X.some(x => x.d.o ? !/★/.test(x.d.t) || !x.d.s.startsWith(x.v + ', +') : x.d.s !== x.v || /★/.test(x.d.t)) || (O[0] && (O[0].g !== melhor.g || O[0].k !== melhor.k))) mal.push(s + JSON.stringify(D.map(d => d.t)));
+      if (O.length) { comE++; if (comE === 1) { const nS = X.filter(x => x.sempre).length; await p.click('.ps-dtl-dias [data-a="dsInfo"]'); const nl = await p.locator('[data-ds-dlg] .ps-dtl-sit li').count(); ok(nl === nS && await p.locator('[data-ds-dlg] li.otimo').count() === 1, '«i» do dia: ' + nl + ' situações na semana ' + s); await p.screenshot({ path: 'dia_' + sym + '_' + w + '.png' }); await p.keyboard.press('Escape'); await p.locator('[data-mapa]').screenshot({ path: 'dias_' + sym + '_' + w + '.png' }); } }
+    }
+    if (sym === 'TSLA' && !dia) { await p.evaluate(() => document.querySelector('[data-mapa] .ps-dtl-b[data-w="24"]').click()); const s5 = await p.$eval('[data-dia="24-5"]', x => x.title + x.className); ok(/Sem entrada em 2027/.test(s5) && !/otimo/.test(s5), 'feriado de 18/06/2027 sem destaque: ' + s5); await p.locator('[data-mapa]').screenshot({ path: 'dias24_' + sym + '_' + w + '.png' }); }
+    ok(!mal.length && sems.length > 40, 'dia ótimo em destaque: ' + comE + ' de ' + sems.length + ' semanas' + (mal.length ? '; mal: ' + mal.slice(0, 3) : ''));
+  }
   const larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); ok(larg[0] <= larg[1], 'sem scroll horizontal: ' + larg);
   await p.locator('[data-painel="desc"]').screenshot({ path: 'desc_' + sym + '_' + w + '.png' });
   for (const x of (esp || '').split('|').filter(Boolean)) {

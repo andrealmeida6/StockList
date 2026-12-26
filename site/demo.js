@@ -191,7 +191,7 @@
     var eq = n(c.equity), ult = n(c.last_equity), dia = lig && eq != null && ult ? eq - ult : null, diaPct = lig && eq != null && ult ? eq / ult - 1 : null;
     var rel = S.relogio, merc = !lig ? '<span class="ps-chip">sem ligação</span>' : rel ? (rel.is_open ? '<span class="ps-chip ok">bolsa aberta</span> <span class="ps-mut ps-small">fecha ' + e(quando(rel.next_close)) + '</span>'
       : '<span class="ps-chip">bolsa fechada</span> <span class="ps-mut ps-small">abre ' + e(quando(rel.next_open)) + ' (hora deste dispositivo)</span>') : '';
-    b.innerHTML = '<section class="ps-card"><div class="ps-card-head"><h2>Conta de demonstração <span class="ps-chip warn">DEMO · dinheiro fictício</span></h2>' +
+    b.innerHTML = '<section class="ps-card"><div class="ps-card-head"><h2>Conta de demonstração <span class="ps-chip warn">DEMO: dinheiro fictício</span></h2>' +
       '<div class="ps-sp">' + merc + (lig ? '<button type="button" class="ps-btn" data-demo-a="atualizar">Atualizar</button><button type="button" class="ps-btn" data-demo-a="desligar">Desligar</button>' : '') + '</div></div>' +
       '<div class="ps-card-body"><div class="ps-kpis">' +
         '<div class="ps-kpi"><span>Valor da conta</span><b>' + usd(c.equity) + '</b><small>' + (lig ? 'conta ' + e(c.account_number || '') : 'ligue a conta para ver') + '</small></div>' +

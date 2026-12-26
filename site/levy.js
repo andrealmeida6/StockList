@@ -176,7 +176,7 @@
 
   /* --- Merton: calibração ------------------------------------------------------
      Densidade dos retornos diários (mistura de Poisson(λ) de normais, truncada em k = 6):
-       f(r) = Σ_{k=0}^{6} e^{-λ} λ^k / k! · φ(r; μ + k m, σ² + k δ²)
+       f(r) = Σ_{k=0}^{6} e^{-λ} λ^k / k! × φ(r; μ + k m, σ² + k δ²)
      Parâmetros transformados t = (t0..t4): μ = t0, σ = e^{t1}, λ = 0,5 / (1 + e^{-t2}), m = t3, δ = 0,005 + e^{t4}. */
   var MERTON = {
     lo: [-0.05, Math.log(1e-4), -12, -0.5, -8], hi: [0.05, Math.log(0.5), 8, 0.5, 0.5],
@@ -222,7 +222,7 @@
 
   /* --- Variance Gamma: calibração ----------------------------------------------
      X_t = c t + θ G_t + σ W(G_t), G_t ~ Gama(forma t/κ, escala κ). Densidade diária (t = 1), x = r − c:
-       f(r) = 2 e^{θx/σ²} / (κ^{1/κ} √(2π) σ Γ(1/κ)) · (|x| / g)^{1/κ − 1/2} · K_{1/κ − 1/2}(|x| g / σ²),
+       f(r) = 2 e^{θx/σ²} / (κ^{1/κ} √(2π) σ Γ(1/κ)) × (|x| / g)^{1/κ − 1/2} × K_{1/κ − 1/2}(|x| g / σ²),
        g = √(θ² + 2σ²/κ).
      Parâmetros transformados: c = t0, σ = e^{t1}, θ = t2, κ = 0,02 + 1,48 / (1 + e^{-t3}). */
   var VG = {
@@ -282,7 +282,7 @@
 
   /* --- distribuição prevista de X_k = ln(S_{t+k}/S_t) ---------------------------- */
 
-  // Merton: F_k(x) = Σ_n e^{-λk} (λk)^n / n! · Φ((x − ωk − n m) / √(σ²k + n δ²))
+  // Merton: F_k(x) = Σ_n e^{-λk} (λk)^n / n! × Φ((x − ωk − n m) / √(σ²k + n δ²))
   function distMerton(p, w, k) {
     var lk = p.lam * k, nmax = Math.ceil(lk + 12 * Math.sqrt(lk) + 25), pw = [], mu = [], sd = [], n, massa = 0;
     for (n = 0; n <= nmax; n++) {
@@ -572,7 +572,7 @@
       normalGuardada = rr * Math.sin(2 * Math.PI * u2);
       return rr * Math.cos(2 * Math.PI * u2);
     };
-    var gama = function (forma) {   // Marsaglia & Tsang (2000); forma < 1 com G(a) = G(a+1)·U^{1/a}
+    var gama = function (forma) {   // Marsaglia & Tsang (2000); forma < 1 com G(a) = G(a+1) × U^{1/a}
       if (forma < 1) return gama(forma + 1) * Math.pow(u(), 1 / forma);
       var d = forma - 1 / 3, c = 1 / Math.sqrt(9 * d);
       for (;;) {

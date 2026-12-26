@@ -1,4 +1,4 @@
-// Oportunidades: linha do tempo de há um ano e período (TOTAL_TUDO=<linha Total esperada> opcional); página da ação: semana e dia de cada entrada (código local)
+// Oportunidades: linha do tempo de há um ano e período (TOTAL_TUDO=<linha Total esperada> opcional); página da ação: abre e cabe no ecrã (código local)
 // uso: node scripts/testar_ops_passado.js <base com / no fim> <pasta do repositório local | -> <oportunidades_passado.json | -> <símbolo> <pasta das imagens>
 const { chromium } = require('playwright');
 const path = require('path');
@@ -34,8 +34,8 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     ok(nb === nf && nb === 53, 'barras ' + nb + '/' + nf);
     // cada barra de baixo tem o mesmo número de semana ISO que a de cima
     const alinh = await p.evaluate(() => {
-      const c = [...document.querySelectorAll('[data-timeline] .ps-tl-b')].map(x => x.dataset.tip.split(' · ')[0]);
-      const q = [...document.querySelectorAll('[data-timeline-passado] .ps-tlp-b')].map(x => x.dataset.tip.split(' · ')[0]);
+      const c = [...document.querySelectorAll('[data-timeline] .ps-tl-b')].map(x => x.dataset.tip.split(/[,:]/)[0]);
+      const q = [...document.querySelectorAll('[data-timeline-passado] .ps-tlp-b')].map(x => x.dataset.tip.split(/[,:]/)[0]);
       return c.filter((v, i) => v !== q[i]).length + ' diferentes: ' + c.slice(0, 3) + ' | ' + q.slice(0, 3);
     });
     console.log('alinhamento: ' + alinh); ok(/^0 diferentes/.test(alinh), 'alinhamento das semanas');
@@ -121,7 +121,7 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     ok(nMeses >= 12 && foraIni < nMeses && await p.$eval('.ps-per-at [data-v=""]', x => x.getAttribute('aria-pressed')) === 'true' && await nOps() === n0, 'período de origem: ' + nMeses + ' meses, ' + foraIni + ' de fora, ' + await nOps() + ' contra ' + n0);
     const t0Ot = Date.now(); await p.click('.ps-per-at [data-v="tudo"]'); await p.waitForTimeout(400);
     const nTudo = await nOps(), tTudo = await tabT(), barrasTudo = await p.$$eval('[data-timeline-passado] .ps-tlp-b', a => a.length);
-    console.log('período tudo: ' + await p.$eval('[data-per-txt]', x => x.innerText) + ' · ' + nTudo + ' oportunidades, ' + barrasTudo + ' barras · ' + tTudo);
+    console.log('período tudo: ' + await p.$eval('[data-per-txt]', x => x.innerText) + ', ' + nTudo + ' oportunidades, ' + barrasTudo + ' barras, ' + tTudo);
     ok(nTudo > n0 && barrasTudo === 0 && !(await p.$('.ps-per-b.fora')), 'período tudo (acima de 18 meses, sem a linha do tempo repetida)');
     if (process.env.TOTAL_TUDO) ok(tTudo.replace(/\s+/g, ' ') === process.env.TOTAL_TUDO, 'total de tudo: ' + tTudo + ' contra ' + process.env.TOTAL_TUDO);
     await p.waitForFunction(() => { const x = document.querySelector('[data-mc-ot]'); return x && !/A procurar/.test(x.textContent); }, null, { timeout: 90000 });
@@ -149,14 +149,14 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     const perMover = (k, v) => p.$eval('[data-per="' + k + '"]', (x, v) => { x.value = v; x.dispatchEvent(new Event('input', { bubbles: true })); }, v);
     await perMover(0, nMeses - 6); await p.waitForTimeout(400);
     const n6 = await nOps(), b6 = await p.$$eval('[data-timeline-passado] .ps-tlp-b', a => a.length);
-    console.log('últimos 6 meses: ' + await p.$eval('[data-per-txt]', x => x.innerText) + ' · ' + n6 + ' oportunidades, ' + b6 + ' semanas');
+    console.log('últimos 6 meses: ' + await p.$eval('[data-per-txt]', x => x.innerText) + ', ' + n6 + ' oportunidades, ' + b6 + ' semanas');
     ok(n6 < nTudo && b6 >= 24 && b6 <= 28 && await p.$$eval('.ps-per-b.fora', a => a.length) === nMeses - 6, 'slider do período');
     await perMover(1, 2);
     ok(+(await p.$eval('[data-per="1"]', x => x.value)) === nMeses - 6, 'os cursores do período não se cruzam');
     // clicar num ano da escala: esse ano, em semanas
     await p.locator('.ps-per-esc button:visible').nth(1).click(); await p.waitForTimeout(400);
     const txtAno = await p.$eval('[data-per-txt]', x => x.innerText), bAno = await p.$$eval('[data-timeline-passado] .ps-tlp-b', a => a.length);
-    console.log('ano: ' + txtAno + ' · ' + await nOps() + ' oportunidades, ' + bAno + ' semanas');
+    console.log('ano: ' + txtAno + ', ' + await nOps() + ' oportunidades, ' + bAno + ' semanas');
     ok(/^De jan\. \d{4} a dez\. \d{4} \(12 meses\)$/.test(txtAno) && bAno >= 52 && bAno <= 54, 'clicar num ano');
     // clicar num mês do histograma: só esse mês
     await p.click('.ps-per-b:not(.zero)'); await p.waitForTimeout(400);
@@ -168,15 +168,7 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     ok(larg[0] <= larg[1], 'Oportunidades mais larga do que o ecrã: ' + larg);
     // página da ação
     await p.goto(base + '#acao-' + sym, { waitUntil: 'networkidle' });
-    await p.waitForSelector('[data-bloco="combo"] table', { timeout: 60000 });
-    const chips = await p.$$eval('[data-bloco="combo"] .ps-chip', a => a.map(x => x.innerText));
-    const verif = await p.$$eval('[data-bloco="combo"] .ps-card-body p', a => a.map(x => x.innerText).filter(t => /^Semana \d+, sempre/.test(t)).join(' '));
-    const cab = await p.$$eval('[data-bloco="combo"] thead th', a => a.map(x => x.innerText.trim()));
-    const l3 = await p.$$eval('[data-bloco="combo"] tbody tr', a => a.slice(0, 4).map(tr => [...tr.children].map(td => td.innerText.trim()).join(' | ')));
-    ok(chips.some(c => /^sempre semana \d+ · /.test(c)), 'chip da semana: ' + chips);
-    ok(cab.join('|').toLowerCase().indexOf('semana|dia|entrada') > 0, 'colunas ' + cab);
-    if (vp.width > 400) { console.log(chips.join(' · ')); console.log(verif); console.log(l3.join('\n')); }
-    await p.locator('[data-bloco="combo"]').screenshot({ path: pasta + '/combo_' + vp.width + '.png' });
+    await p.waitForSelector('[data-ds-tab],[data-ds-vazio]', { timeout: 60000 });   // o conteúdo da tab é testado em testar_descritiva.js
     larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     ok(larg[0] <= larg[1], 'página da ação mais larga do que o ecrã: ' + larg);
     ok(!erros.length, 'erros: ' + erros.join(' | '));
