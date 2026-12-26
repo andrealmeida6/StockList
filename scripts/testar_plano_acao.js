@@ -33,7 +33,11 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
     const P0 = JSON.parse(await p.getAttribute('[data-ds-pl]', 'data-pl')); ok(P0.anos[P0.anos.length - 1][5] > P.anos[P.anos.length - 1][5], 'sem custos rende mais: ' + (P0.anos[P0.anos.length - 1][5] * 100).toFixed(1) + '%');
     await p.$eval('[data-ds="custo"]', q => { q.value = '0.2'; q.dispatchEvent(new Event('input', { bubbles: true })); }); await p.waitForTimeout(400);
     await p.locator('[data-ds-pl]').scrollIntoViewIfNeeded(); await p.locator('[data-ds-pl]').screenshot({ path: 'plano_' + sym + '_' + w + '.png' });
-    await p.click('[data-pl-sit] tbody tr:first-child a'); await p.waitForTimeout(700); ok(await p.isVisible('[data-bloco="combo"]'), 'clicar numa situação abre o detalhe de cada ano');
+    // a próxima entrada tem de ser a mesma no cartão de cima, na frase da semana e na tabela do ótimo
+    const cart = await p.getAttribute('[data-ds-prox]', 'data-ds-prox'), prox = await p.getAttribute('[data-ds-pl]', 'data-pl-prox'), marc = await p.$$eval('[data-pl-sit] tr.ps-pl-prx', a => a.map(x => x.children[2].textContent)), fr = await p.$eval('[data-ds-ab]', x => x.innerText);
+    const dm = prox.slice(8) * 1 + '/' + prox.slice(5, 7); ok(cart === prox && marc.length === 1 && marc[0].startsWith(dm) && (!/Próxima entrada/.test(fr) || fr.includes(dm + '/' + prox.slice(0, 4))), 'próxima entrada igual no cartão, na semana e no ótimo: ' + prox + ' | ' + await p.$eval('[data-ds-kpis] .ps-kpi:last-child', x => x.innerText.replace(/\s+/g, ' ')));
+    await p.click('[data-ds-kpis] [data-a="dsPlVer"]'); await p.waitForTimeout(600); const det = await p.$$eval('.ps-pl-det tbody tr', a => a.map(x => x.innerText.replace(/\s+/g, ' ')));
+    ok(det.length === P.anos.filter(a => a[1] === P.plano.length).length + (P.anos[0][1] < P.plano.length && det.length > 16 ? 1 : 0) || det.length >= 16, 'clicar no cartão abre o que aconteceu em cada ano: ' + det.length + ' anos; ' + det[0]); await p.locator('[data-ds-pl]').screenshot({ path: 'plano2_' + sym + '_' + w + '.png' });
   }
   const larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); ok(larg[0] <= larg[1], 'sem scroll horizontal: ' + larg); ok(!erros.length, 'sem erros de JavaScript ' + erros.join(' | '));
   console.log(falhas ? falhas + ' FALHAS' : 'TUDO OK'); await b.close(); process.exit(falhas ? 1 : 0);

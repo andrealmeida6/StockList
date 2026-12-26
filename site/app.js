@@ -1139,7 +1139,7 @@
       var j = B.pos[isoStr(x)]; if (j == null) { o.fe++; return; } if (j < livre) { o.sa++; return; } if (j + c.k > N) return;
       var h = dsHit(B, j, c.g, c.k), e = h || c.k, r = (h ? c.g / 100 : B.cl[j + c.k - 1] / R.o[j] - 1) + dsDivs(B, j, e) - cu, m = 0;
       for (var i = j; i < j + e; i++) { var z = B.lo[i] / R.o[j] - 1; if (z < m) m = z; }
-      o.n++; if (h) o.h++; v *= 1 + r; if (m < o.dd) o.dd = m; livre = j + e; o.ops.push({ q: q, e: e, h: h, m: m, r: r });
+      o.n++; if (h) o.h++; v *= 1 + r; if (m < o.dd) o.dd = m; livre = j + e; o.ops.push({ q: q, e: e, h: h, m: m, r: r, j: j });
     });
     o.r = v - 1; return o;
   };
@@ -1154,6 +1154,19 @@
     for (y = Math.max(a0 + dsA(), aU - 5); y <= aU; y++) { var pp = dsPlano(S, y), f = dsPlCorre(S, pp, y); f.np = pp.length; f.bh = dsPlManter(S, y); fora.push(f); }
     return (S.dspl = { ch: ch, P: P, anos: anos, fora: fora });
   };
+  /* próxima entrada do ótimo do ano, a contar de um dia: { p: data, c: situação, q: n.º na tabela } ou null */
+  var dsPlProx = function (desde) {
+    var S = EST && EST.S; if (!S || !S.sem || !DS_PL[EST.sym]) return null;
+    var px = null; dsPlTudo(S).P.forEach(function (c, q) { var p = dsProx(c, desde); if (p && (!px || p < px.p)) px = { p: p, c: c, q: q }; });
+    return px;
+  };
+  /* o que aconteceu em cada ano com uma situação do ótimo */
+  var dsPlAnosOp = function (T, q) {
+    var R = EST.S.sem, c = T.P[q], l = [];
+    T.anos.forEach(function (a) { a.ops.forEach(function (x) { if (x.q === q) l.push({ y: a.y, x: x }); }); });
+    return '<tr class="ps-pl-det"><td colspan="8"><table class="ps-ds-opt"><thead><tr><td>Ano</td><td>Entrada</td><td>Compra</td><td><span class="ps-pl-l">Chegou a +' + pctN(c.g) + '% na</span><span class="ps-pl-c" aria-hidden="true">Chegou na</span></td><td>Pior queda a meio</td></tr></thead><tbody>' +
+      l.reverse().map(function (o) { return '<tr><td>' + o.y + '</td><td>' + e(fmt(deStr(R.d[o.x.j]))).replace(/\/(\d{4})$/, '<span class="ps-pl-l">/$1</span>') + '</td><td>' + preco(R.o[o.x.j]) + ' USD</td><td>' + o.x.h + '.ª sessão</td><td class="ps-neg">' + pct(o.x.m) + '</td></tr>'; }).join('') + '</tbody></table></td></tr>';
+  };
   var dsPlHtml = function () {
     var S = EST.S; if (!DS_PL[EST.sym] || !S || !S.sem) return '';
     var T = dsPlTudo(S), P = T.P, h = hoje(), R = S.sem;
@@ -1162,12 +1175,12 @@
     var med = function (l) { return l.length ? l.reduce(function (p, q) { return p + q; }, 0) / l.length : 0; }, F = T.fora.filter(function (a) { return a.n; }), fm = med(F.map(function (a) { return a.r; })), fg = F.filter(function (a) { return a.r > 0; }).length, bm = med(F.map(function (a) { return a.bh; }));
     var cls = function (v) { return v > 0 ? 'ps-pos' : v < 0 ? 'ps-neg' : ''; }, per = function (l) { return l.length ? l[0].y + (l.length > 1 ? ' a ' + l[l.length - 1].y : '') : ''; };
     var st = P.map(function () { return { e: [], m: 0 }; }); T.anos.forEach(function (a) { a.ops.forEach(function (x) { st[x.q].e.push(x.e); if (x.m < st[x.q].m) st[x.q].m = x.m; }); });
-    var ac = 1, cu = DS.custo / 100, IH = isoSemana(h);
+    var ac = 1, cu = DS.custo / 100, IH = isoSemana(h), prx = dsPlProx(h);
     var linhas = P.map(function (c, q) {
-      var x = dataDe(IH.ano, c.w, c.d); if (!x || x < h) x = dataDe(IH.ano + 1, c.w, c.d);
+      var x = dsProx(c, h), eprx = prx && prx.q === q, ab = EST.plOp === q;
       var es = st[q].e.slice().sort(function (a, b) { return a - b; }), m = es.length ? es[es.length >> 1] : null; ac *= 1 + c.g / 100 - cu;
       var L = function (t) { return '<span class="ps-pl-l">' + t + '</span>'; }, C = function (t) { return '<span class="ps-pl-c" aria-hidden="true">' + t + '</span>'; }, ses = function (n) { return n + L(n === 1 ? ' sessão' : ' sessões'); };
-      return '<tr><th scope="row" class="ps-pl-n">' + (q + 1) + '.ª</th><td><a href="#" data-a="combo" data-v="' + c.w + '-' + c.d + '|v">' + L('à ' + DIAS[c.d] + ' da semana ' + c.w) + C(DIAS[c.d] + ', s. ' + c.w) + '</a></td><td>' + (x ? e(fmt(x)).replace(/\/(\d{4})$/, '<span class="ps-pl-l">/$1</span>') + (fechada(x) ? ' <span class="ps-mut">(bolsa fechada)</span>' : '') : '—') + '</td><td class="ps-pos">+' + pctN(c.g) + '%</td><td>' + ses(c.k) + '</td><td>' + (es.length ? ses(es[0]) : '—') + '</td><td class="ps-pl-x ps-neg">' + pct(st[q].m) + '</td><td class="ps-pl-x">' + pct(ac - 1) + '</td></tr>';
+      return '<tr' + (eprx ? ' class="ps-pl-prx"' : '') + '><th scope="row" class="ps-pl-n">' + (q + 1) + '.ª</th><td><button type="button" class="ps-ds-abb" data-a="dsPlOp" data-v="' + q + '" aria-expanded="' + ab + '" title="' + (ab ? 'Fechar' : 'Ver o que aconteceu em cada ano') + '">' + L('à ' + DIAS[c.d] + ' da semana ' + c.w) + C(DIAS[c.d] + ', s. ' + c.w) + '</button></td><td>' + (x ? e(fmt(x)).replace(/\/(\d{4})$/, '<span class="ps-pl-l">/$1</span>') + (eprx ? ' <span class="ps-chip info ps-pl-l">é a próxima</span>' : '') : '—') + '</td><td class="ps-pos">+' + pctN(c.g) + '%</td><td>' + ses(c.k) + '</td><td>' + (es.length ? ses(es[0]) : '—') + '</td><td class="ps-pl-x ps-neg">' + pct(st[q].m) + '</td><td class="ps-pl-x">' + pct(ac - 1) + '</td></tr>' + (ab ? dsPlAnosOp(T, q) : '');
     }).join('');
     var fo = {}; T.fora.forEach(function (a) { fo[a.y] = a; });
     var anos = T.anos.slice().reverse().map(function (a) {
@@ -1176,7 +1189,7 @@
     }).join('');
     var dados = { plano: P.map(function (c) { return [c.w, c.d, c.g, c.k]; }), anos: T.anos.map(function (a) { return [a.y, a.n, a.h, a.fe, a.sa, +a.r.toFixed(5), +a.dd.toFixed(5)]; }), fora: T.fora.map(function (a) { return [a.y, a.n, a.h, a.fe, a.sa, +a.r.toFixed(5), +a.dd.toFixed(5), a.np]; }), manter: {} };
     T.anos.forEach(function (a) { dados.manter[a.y] = +a.bh.toFixed(5); });
-    return '<section class="ps-ds-pl" data-ds-pl data-pl="' + e(JSON.stringify(dados)) + '"><h3>Plano do ano com as situações que aconteceram sempre</h3>' +
+    return '<section class="ps-ds-pl" data-ds-pl data-pl-prox="' + (prx ? isoStr(prx.p) : '') + '" data-pl="' + e(JSON.stringify(dados)) + '"><h3>Plano do ano com as situações que aconteceram sempre</h3>' +
       '<div class="ps-kpis ps-pl-k"><div class="ps-kpi"><span>No passado, em cada ano</span><b class="' + cls(rmin) + '">' + (rmax - rmin < 0.0005 ? pct(rmin) : pct(rmin) + ' a ' + pct(rmax)) + '</b><small>' + ch.length + ' anos completos, ' + per(ch) + '; todas chegaram ao alvo' + (cu > 0 ? '; já com ' + pctN(DS.custo) + '% de custos por operação' : '') + '</small></div>' +
       (F.length ? '<div class="ps-kpi"><span>Escolhido antes e aplicado no ano seguinte</span><b class="' + cls(fm) + '">' + pct(fm) + ' por ano</b><small>média de ' + per(F) + ': ' + fg + (fg === 1 ? ' ano' : ' anos') + ' com ganho e ' + (F.length - fg) + ' com perda</small></div>' +
         '<div class="ps-kpi"><span>Comprar e manter, nos mesmos anos</span><b class="' + cls(bm) + '">' + pct(bm) + ' por ano</b><small>média de ' + per(F) + ', da primeira abertura ao último fecho de cada ano</small></div>' : '') +
@@ -1321,13 +1334,14 @@
       var k = B.pos[isoStr(o.x)]; if (k == null) return 'a entrada foi a ' + dd(o.x) + '; cotação ainda por carregar';
       var q = dsHit(B, k, o.c.g, o.c.k); return 'a entrada foi a ' + dd(o.x) + (q ? '; já chegou ao alvo, na ' + q + '.ª sessão' : '; ainda não chegou ao alvo');
     };
-    var px = null; dsSit(R).forEach(function (c) { var p = dsProx(c, soma(ref, 6 - isoDia(ref))); if (p && (!px || p < px.p)) px = { p: p, c: c }; });
+    var px = null, dps = soma(ref, 6 - isoDia(ref)); dsSit(R).forEach(function (c) { var p = dsProx(c, dps); if (p && (!px || p < px.p)) px = { p: p, c: c }; });
+    var pl = dsPlProx(dps); if (pl && (!px || pl.p <= px.p)) px = pl;
     return '<div class="ps-ds-sem' + (ent.length ? ' ha' : '') + '"><h3>' + (fds ? 'Próxima semana' : 'Semana atual') + ': ' + e(intervaloTl(dataDe(i.ano, i.sem, 1), dataDe(i.ano, i.sem, 5))) + ' <span class="ps-mut">(semana ' + i.sem + ')</span></h3>' +
       '<p data-ds-ab>' + (ent.length ? '<b class="ps-pos">Há ' + ent.length + (ent.length === 1 ? ' entrada' : ' entradas') + ' em ' + e(EST.sym) + '.</b> ' + ent.map(function (o) { return 'Alvo de +' + cG(o.c) + '% em ' + dsSes(o.c.k) + ' (' + o.c.acertos + ' em ' + o.c.esp + ' anos): ' + est(o) + '.'; }).join(' ') :
         '<b>Sem entradas em ' + e(EST.sym) + '.</b> ' + (R.hist < dsA() ? 'A ação tem ' + String(R.hist.toFixed(1)).replace('.', ',') + ' anos de histórico e são precisos ' + dsA() + '.' :
           'Procurámos nos dias desta semana todas as subidas a partir de +' + pctN(DS.gm) + '% e todos os prazos até ' + dsSes(DS.k) + ', e nenhuma se repetiu em todos os anos.' +
           (DS.k >= DS_KM ? '' : maior.length ? ' Só dando mais tempo: ' + maior.map(function (o) { return DIAS[o.d] + ', ' + dd(o.x) + ', +' + pctN(o.s.g) + '% em ' + dsSes(o.s.k) + (o.x < h ? ' (já passou)' : ''); }).join('; ') + '.' : ' Alargando o prazo até ' + dsSes(DS_KM) + ', também não.')) +
-        (px ? ' Próxima entrada: ' + DIAS[px.c.d] + ', ' + e(fmt(px.p)) + '.' : '')) + '</p>' +
+        (px ? ' Próxima entrada: ' + DIAS[px.c.d] + ', ' + e(fmt(px.p)) + ', com alvo de +' + pctN(px.c.g) + '% e prazo de ' + dsSes(px.c.k) + '.' : '')) + '</p>' +
       '<div class="ps-dtl-dias" role="group" aria-label="Dias da semana">' + dias + '</div></div>';
   };
   /* depois de mudar um campo: tudo menos os campos (para não perder o cursor) */
@@ -1496,12 +1510,13 @@
   var dsKpis = function (R) {
     var L = dsSit(R), m = L[0], h = hoje(), px = null, n = R.lista.filter(function (c) { return c.esp >= dsA(); }).length;
     L.forEach(function (c) { var p = dsProx(c, h); if (p && (!px || p < px.p)) px = { p: p, c: c }; });
+    var pl = dsPlProx(h); if (pl && (!px || pl.p <= px.p)) px = pl;                       // o ótimo do ano procura prazos mais longos: a sua próxima entrada pode ser mais cedo
     var kpi = function (t, v, s) { return '<div class="ps-kpi"><span>' + t + '</span><b>' + v + '</b><small>' + s + '</small></div>'; };
     var lk = function (c) { return '<a href="#" data-a="combo" data-v="' + c.w + '-' + c.d + '|v">semana ' + c.w + ', ' + DIAS[c.d] + '</a>'; };
     return kpi('Histórico', e(R.ini.slice(0, 4)) + ' – ' + e(R.fim.slice(0, 4)), String(R.hist.toFixed(1)).replace('.', ',') + ' anos, ' + num(R.sessoes) + ' sessões') +
       kpi('Situações em todos os anos', num(L.length), 'em ' + num(n) + ' combinações de semana e dia') +
       (m ? kpi('Melhor situação', '+' + cG(m) + '% em ' + dsSes(m.k), lk(m) + ', ' + m.acertos + ' em ' + m.esp + ' anos') : '') +
-      (px ? kpi('Próxima entrada', e(fmt(px.p)), lk(px.c) + ', +' + cG(px.c) + '% em ' + dsSes(px.c.k)) : '');
+      (px ? kpi('Próxima entrada', '<span data-ds-prox="' + isoStr(px.p) + '">' + e(fmt(px.p)) + '</span>', px.q != null ? '<a href="#" data-a="dsPlVer" data-v="' + px.q + '">' + DIAS[px.c.d] + ' da semana ' + px.c.w + '</a>, manter aberto até fazer +' + pctN(px.c.g) + '%, no máximo ' + dsSes(px.c.k) : lk(px.c) + ', +' + cG(px.c) + '% em ' + dsSes(px.c.k)) : '');
   };
   var desenharDescritiva = function () {
     var E = EST, b = bloco('desc'); if (!b) return;
@@ -4212,6 +4227,8 @@
       else if (cel) cel.focus({ preventScroll: true });
     },
     maisDesc: function () { if (EST) { EST.descLim = 1e9; corpoDesc(); } },
+    dsPlOp: function (v) { if (!EST || !EST.desc) return; EST.plOp = EST.plOp === +v ? null : +v; var x = main.querySelector('[data-ds-plano]'); if (x) { x.innerHTML = dsPlHtml(); var b = x.querySelector('[data-a="dsPlOp"][data-v="' + (+v) + '"]'); if (b) b.focus({ preventScroll: true }); } },
+    dsPlVer: function (v) { if (!EST || !EST.desc) return; EST.plOp = +v; var x = main.querySelector('[data-ds-plano]'); if (!x) return; x.innerHTML = dsPlHtml(); var b = x.querySelector('[data-a="dsPlOp"][data-v="' + (+v) + '"]'); if (b) { b.scrollIntoView({ behavior: 'smooth', block: 'center' }); b.focus({ preventScroll: true }); } },
     dsPlAnos: function () { if (!EST || !EST.desc) return; EST.plAb = !EST.plAb; var x = main.querySelector('[data-ds-plano]'); if (x) { x.innerHTML = dsPlHtml(); var b = x.querySelector('[data-a="dsPlAnos"]'); if (b) b.focus({ preventScroll: true }); } },
     dsAno: function (v) { if (!EST || !EST.desc) return; var V = dsAnosTl(EST.desc); dsMudarAnos(V.de + +v, V.ate + +v, '[data-a="dsAno"][data-v="' + v + '"]'); },
     dsInfo: function (v) { var d = main.querySelector('[data-ds-dlg]'); if (!d || !d.showModal || !EST || !EST.desc) return; dicaVer(null); d.innerHTML = +v ? dsDiasHtml(EST.desc, +v) : dsInfoHtml(); d.showModal(); d.scrollTop = 0; },

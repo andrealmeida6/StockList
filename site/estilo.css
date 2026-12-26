@@ -884,3 +884,12 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 @media(max-width:640px){.ps-pl-l{display:none}.ps-pl-c{display:inline}.ps-pl-t th,.ps-pl-t td{padding:7px 4px}}
 .ps-pl-t{min-width:0;width:100%}
 @media(max-width:350px){.ps-pl-t{font-size:11px}.ps-pl-t th,.ps-pl-t td{padding:6px 2px}.ps-ds-pl{padding:12px 6px}}
+/* 26/12/2026: a próxima entrada do ótimo e o detalhe de cada ano */
+.ps-pl-t .ps-ds-abb{white-space:nowrap}
+.ps-pl-prx>*{background:var(--info-50)}
+.ps-pl-prx .ps-chip{margin-left:6px;padding:1px 8px;font-size:11px}
+.ps-pl-det>td{padding:0 0 10px;text-align:left}
+.ps-pl-det .ps-ds-opt td{padding:6px 12px;font-size:12.5px;text-align:right;border-bottom:1px solid var(--line-soft)}
+.ps-pl-det .ps-ds-opt td:first-child{text-align:left;font-weight:700}
+.ps-pl-det .ps-ds-opt thead td{background:var(--primary-50);color:var(--muted);font-weight:600;font-size:12px}
+@media(max-width:640px){.ps-pl-det .ps-ds-opt td{padding:5px 3px;font-size:11px}.ps-pl-det .ps-ds-opt td:nth-child(5){display:none}}
