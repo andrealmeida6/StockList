@@ -22,7 +22,7 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
     ok(Object.keys(Y.manter).every(y => Math.abs(Y.manter[y] - P.manter[y]) < 2e-5), 'comprar e manter = Python');
     const lin = await p.$$eval('[data-pl-sit] tbody tr', a => a.length), la = await p.$$eval('[data-pl-anos] tbody tr', a => a.map(x => x.innerText.replace(/\s+/g, ' ')));
     ok(lin === P.plano.length && la.length === P.anos.length, 'tabelas: ' + lin + ' situações, ' + la.length + ' anos; ' + la[0]);
-    const txt = await p.$eval('[data-ds-pl]', x => x.innerText); ok(!txt.includes('\u00b7') && !txt.includes('$') && /não é uma previsão/.test(txt), 'texto com o aviso, sem ponto a meia altura');
+    const txt = await p.$eval('[data-ds-pl]', x => x.innerText); ok(!txt.includes('\u00b7') && !txt.includes('$') && !/não é uma previsão|semanas ISO/.test(txt), 'sem avisos nem notas, sem ponto a meia altura');
     const corta = await p.$$eval('[data-ds-pl] table', a => a.map(x => { const r = x.getBoundingClientRect(), q = x.closest('[data-ds-pl]').getBoundingClientRect(), u = [...x.querySelectorAll('tr:first-child>*')].filter(c => c.offsetParent).pop().getBoundingClientRect(); return Math.round(Math.max(r.right, u.right) - q.right); })); ok(corta.every(v => v <= 0), 'tabelas dentro do cartão, sem colunas cortadas: ' + corta);
     console.log('     ' + (await p.$$eval('[data-ds-pl] .ps-kpi', a => a.map(x => x.innerText.replace(/\s+/g, ' ')))).join(' | '));
     // mudar a calculadora refaz o plano; clicar numa situação abre o detalhe
