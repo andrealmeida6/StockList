@@ -1,27 +1,57 @@
-"""Verificação independente da janela «Cenários» de um dia da semana (26/12/2026).
-sempre: [alvo %, prazo, sessões do ano mais rápido, anos] de cada subida (passos de 0,5%, até 63 sessões) que se repetiu em todos os anos;
-vezes: para cada subida, [anos que lá chegaram, anos que contam] em até 5, 10, 20 e 63 sessões (dia sem cotação = falha; janela por acabar não conta).
+"""Verificação independente da janela «Cenários» de um dia de entrada (26/12/2026).
+Cenário: comprar na abertura desse dia da semana ISO, em todos os anos do histórico, e vender ao alvo na 1.ª sessão cujo máximo
+lá chega, dentro do prazo. Dia sem cotação = falha; prazo por acabar = o ano não conta.
+anos: anos do histórico que têm o dia. linhas: [alvo %, sessões, [[anos que lá chegaram, anos que contam] em até 1, 2, 3, 5, 10, 15,
+20, 30, 45 e 63 sessões]] de cada alvo (de 0,5 em 0,5, a partir de 1%) com algum valor acima de 75%; «sessões» é o prazo mais curto,
+até 63, em que aconteceu em todos os anos (0 se nenhum; precisa de 10 anos, ou de todos os que houver se forem menos).
+det: por «alvo|prazo» do mapa: h de n anos, mn e med sessões até ao alvo, rm resultado médio (com dividendos e custos; quem falha vende
+no fecho do último dia), pior ano, dd maior queda abaixo da compra antes da venda, e cada ano: [ano, sessão ou 0, resultado, compra, venda, queda].
 uso: python verificar_dia_acao.py SIMB SEMANA-DIA [SEMANA-DIA ...]   (JSON)"""
-import sys, io, json, math, urllib.request, datetime as dt, pyarrow.parquet as pq
-s = sys.argv[1]; t = pq.read_table(io.BytesIO(urllib.request.urlopen('https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s).read())).to_pydict()
-L = sorted((dt.date.fromisoformat(str(a)[:10]), o, h) for a, o, h in zip(t['data'], t['open'], t['high']) if (o or 0) > 0 and (h or 0) > 0)
-D = [x[0] for x in L]; N = len(D); pos = {d: i for i, d in enumerate(D)}
-def g(j, k): v = max(x[2] for x in L[j:j + k]) / L[j][1] - 1; return math.floor(v * 200 + 1e-9) if v >= 0 else -1
+import sys, io, json, urllib.request, datetime as dt, pyarrow.parquet as pq
+s = sys.argv[1]; COL = (1, 2, 3, 5, 10, 15, 20, 30, 45, 63); CU = 0.002; EPS = 5e-12
+t = pq.read_table(io.BytesIO(urllib.request.urlopen('https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s).read())).to_pylist()
+for r in t: r['d'] = dt.date.fromisoformat(str(r['data'])[:10])
+t.sort(key=lambda r: r['d']); V = [r for r in t if all((r[c] or 0) > 0 for c in ('open', 'high', 'low', 'close'))]; div = {}
+for a, b in zip(V, V[1:]):                                          # dividendo por ação na data ex-dividendo, tirado do adj_close
+    if (a['adj_close'] or 0) > 0 and (b['adj_close'] or 0) > 0:
+        q = 1 - a['adj_close'] / a['close'] * b['close'] / b['adj_close']
+        if 1e-4 < q < 0.5: div[b['d']] = a['close'] * q
+L = [r for r in t if (r['open'] or 0) > 0 and (r['high'] or 0) > 0]; N = len(L); pos = {r['d']: i for i, r in enumerate(L)}
+def chega(j, g, k):                                                 # 1.ª sessão, até k, com o máximo a g% ou mais da abertura da compra
+    alvo = g / 100 - EPS
+    return next((i + 1 for i in range(k) if L[j + i]['high'] / L[j]['open'] - 1 >= alvo), 0)
 out = {}
 for a in sys.argv[2:]:
     w, d = map(int, a.split('-')); anos = []
-    for y in range(D[0].isocalendar()[0], D[-1].isocalendar()[0] + 1):
+    for y in range(L[0]['d'].isocalendar()[0], L[-1]['d'].isocalendar()[0] + 1):
         try: x = dt.date.fromisocalendar(y, w, d)
         except ValueError: continue
-        if D[0] <= x <= D[-1]: anos.append(pos.get(x))
-    sempre = []
-    if len(anos) >= 10 and None not in anos:
-        ult = 1
-        for k in range(1, 64):
-            J = [j for j in anos if j + k <= N]
-            if len(J) < 10: break
-            m = min(g(j, k) for j in J)
-            if m > ult: ult = m; sempre.append([m / 2, k, min(next(q for q in range(1, k + 1) if g(j, q) >= m) for j in J), len(J)])
-    vezes = [[u, *[[sum(j is not None and g(j, k) >= 2 * u for j in anos if j is None or j + k <= N), sum(j is None or j + k <= N for j in anos)] for k in (5, 10, 20, 63)]] for u in (1, 2, 3, 5, 10)]
-    out[a] = {'sempre': sempre, 'vezes': vezes}
+        if L[0]['d'] <= x <= L[-1]['d']: anos.append((y, pos.get(x)))
+    prim = {}                                                       # (ano, alvo em meios pontos) -> 1.ª sessão, até ao fim do histórico ou 63
+    def sess(j, u):
+        if (j, u) not in prim: prim[j, u] = chega(j, u / 2, min(63, N - j)) or 999
+        return prim[j, u]
+    def conta(u, k):
+        c = [(j is not None) and sess(j, u) <= k for _, j in anos if j is None or j + k <= N]; return [sum(c), len(c)]
+    minimo = 10 if len(anos) >= 10 else 1; linhas = []; u = 2
+    while anos:
+        c = [conta(u, k) for k in COL]; se = next((k for k in range(1, 64) for q in [conta(u, k)] if q[1] >= minimo and q[0] == q[1]), 0)
+        if not se and not any(4 * h > 3 * n for h, n in c): break
+        linhas.append([u / 2, se, c]); u += 1
+    def det(g, k):
+        l = []; n = 0; hs = []; rs = []; dd = None; pior = None
+        for y, j in anos:
+            if j is None: n += 1; l.append([y, None]); continue
+            if j + k > N: continue
+            h = chega(j, g, k); f = h or k; o = L[j]['open']; v = o * (1 + g / 100) if h else L[j + k - 1]['close']
+            r = v / o - 1 + sum(div.get(L[i]['d'], 0) for i in range(j + 1, j + f)) / o - CU; m = min([0] + [L[i]['low'] / o - 1 for i in range(j, j + f) if (L[i]['low'] or 0) > 0])
+            n += 1; rs.append(r); l.append([y, h, round(r, 5), round(o, 4), round(v, 4), round(m, 5)])
+            if h: hs.append(h)
+            if pior is None or r < pior[1]: pior = [y, r]
+            if dd is None or m < dd[1]: dd = [y, m]
+        return {'g': g, 'k': k, 'h': len(hs), 'n': n, 'mn': min(hs, default=0), 'med': round(sum(hs) / len(hs), 4) if hs else 0, 'rm': round(sum(rs) / len(rs), 5) if rs else 0, 'pior': pior and [pior[0], round(pior[1], 5)], 'dd': dd and [dd[0], round(dd[1], 5)], 'anos': l}
+    D = {}
+    for g, se, c in linhas:
+        for k in [k for k, (h, n) in zip(COL, c) if n and 4 * h > 3 * n] + ([se] if se else []): D['%g|%d' % (g, k)] = det(g, k)
+    out[a] = {'anos': len(anos), 'linhas': linhas, 'det': D}
 print(json.dumps(out))

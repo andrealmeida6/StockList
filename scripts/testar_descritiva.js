@@ -48,15 +48,9 @@ const { chromium } = require('playwright'), path = require('path');
     await lin.click(); ok(!(await p.isVisible('[data-bloco="combo"]')), 'clicar outra vez fecha'); await lin.click(); await p.waitForTimeout(700);
   }
   if (await p.$('[data-ds-tab]')) ok(/o alvo é o ótimo/.test(await tx('[data-ds-pq]')), 'explica o porquê: ' + await tx('[data-ds-pq]'));
-  // «i» de cada dia da semana atual: abre os cenários; com DIAS=<ficheiro do verificar_dia_acao.py> compara os números
-  { const ii = p.locator('[data-ds-sem] [data-a="dsInfo"]'), n = await ii.count(), Y = process.env.DIAS ? JSON.parse(require('fs').readFileSync(process.env.DIAS, 'utf8')) : null; let iguais = 0, mau = [];
-    for (let i = 0; i < n; i++) {
-      const v = (await ii.nth(i).getAttribute('data-v')).split('-').slice(0, 2).join('-'); await ii.nth(i).click(); const D = JSON.parse(await p.getAttribute('[data-ds-dlg] [data-dia-c]', 'data-dia-c'));
-      if (Y && Y[v]) { if (JSON.stringify(Y[v]) === JSON.stringify(D)) iguais++; else mau.push(v + ' ' + JSON.stringify(D) + ' / ' + JSON.stringify(Y[v])); }
-      const cx = await p.$eval('[data-ds-dlg]', x => x.scrollWidth - x.clientWidth); if (cx > 0) mau.push(v + ' larga ' + cx);
-      if (i === 2) await p.screenshot({ path: 'cen_' + sym + '_' + w + '.png' }); await p.keyboard.press('Escape');
-    }
-    ok(n === 5 && !mau.length && (!Y || iguais === 5), '«i» nos ' + n + ' dias da semana' + (Y ? ', ' + iguais + ' iguais ao Python' : '') + ' ' + mau.slice(0, 2)); await p.locator('[data-ds-sem]').screenshot({ path: 'sem_' + sym + '_' + w + '.png' }); }
+  // «i» de cada dia da semana atual: abre os cenários desse dia (as contas estão em testar_cenarios_dia.js)
+  { const ii = p.locator('[data-ds-sem] [data-a="dsInfo"]'), n = await ii.count(); let bem = 0; for (let i = 0; i < n; i++) { await ii.nth(i).click(); if (/^Cenários com abertura à (segunda|terça|quarta|quinta|sexta), /.test(await tx('[data-ds-dlg] h3'))) bem++; await p.keyboard.press('Escape'); }
+    ok(n === 5 && bem === 5, '«i» nos ' + n + ' dias da semana'); await p.locator('[data-ds-sem]').screenshot({ path: 'sem_' + sym + '_' + w + '.png' }); }
   // botões do dia: só o ótimo (maior alvo, prazo mais curto) tem estrela; os outros só as vezes; dica completa; «i» com a lista das que aconteceram sempre
   if (await p.$('[data-ds-tab]')) {
     const sems = await p.$$eval('[data-mapa] .ps-dtl-b', a => a.map(x => x.dataset.w)); let mal = [], comE = 0;
