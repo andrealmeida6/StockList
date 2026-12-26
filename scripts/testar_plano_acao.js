@@ -20,9 +20,12 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
     ok(perto(P.anos, py(Y.anos)), 'no passado = Python: ' + P.anos.map(a => a[0] + ' ' + (a[5] * 100).toFixed(1) + '% (' + a[2] + '/' + a[1] + ')').join(', '));
     ok(perto(P.fora, py(Y.fora)), 'escolhido antes = Python: ' + P.fora.map(a => a[0] + ' ' + (a[5] * 100).toFixed(1) + '% (' + a[2] + '/' + a[1] + ')').join(', '));
     ok(Object.keys(Y.manter).every(y => Math.abs(Y.manter[y] - P.manter[y]) < 2e-5), 'comprar e manter = Python');
+    ok(!(await p.$('[data-pl-anos]')), 'a tabela de cada ano não aparece por omissão'); await p.click('[data-a="dsPlAnos"]'); await p.waitForTimeout(200);
+    const l1 = await p.$eval('[data-pl-sit] tbody tr', x => [...x.children].map(c => c.textContent.trim()).join(' | ')), cap = await p.$eval('[data-pl-sit] caption', x => x.innerText);
+    ok(cap === 'Ótimo para todos os anos do histórico' && /à \S+ da semana \d+/.test(l1) && /\d+ sess/.test(l1), 'tabela do ótimo: ' + l1);
     const lin = await p.$$eval('[data-pl-sit] tbody tr', a => a.length), la = await p.$$eval('[data-pl-anos] tbody tr', a => a.map(x => x.innerText.replace(/\s+/g, ' ')));
     ok(lin === P.plano.length && la.length === P.anos.length, 'tabelas: ' + lin + ' situações, ' + la.length + ' anos; ' + la[0]);
-    const txt = await p.$eval('[data-ds-pl]', x => x.innerText); ok(!txt.includes('\u00b7') && !txt.includes('$') && !/não é uma previsão|semanas ISO/.test(txt), 'sem avisos nem notas, sem ponto a meia altura');
+    const txt = await p.$eval('[data-ds-pl]', x => x.innerText); ok(!txt.includes('\u00b7') && !txt.includes('$') && !/não é uma previsão|semanas ISO|rende pouco/.test(txt), 'sem avisos nem notas, sem ponto a meia altura');
     const corta = await p.$$eval('[data-ds-pl] table', a => a.map(x => { const r = x.getBoundingClientRect(), q = x.closest('[data-ds-pl]').getBoundingClientRect(), u = [...x.querySelectorAll('tr:first-child>*')].filter(c => c.offsetParent).pop().getBoundingClientRect(); return Math.round(Math.max(r.right, u.right) - q.right); })); ok(corta.every(v => v <= 0), 'tabelas dentro do cartão, sem colunas cortadas: ' + corta);
     console.log('     ' + (await p.$$eval('[data-ds-pl] .ps-kpi', a => a.map(x => x.innerText.replace(/\s+/g, ' ')))).join(' | '));
     // mudar a calculadora refaz o plano; clicar numa situação abre o detalhe
