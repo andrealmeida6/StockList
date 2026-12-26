@@ -869,3 +869,17 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-dtl-sit li{margin-bottom:10px}
 .ps-dtl-sit li.otimo{list-style:none;margin-left:-20px;padding:10px 12px;border-radius:8px;background:var(--ok-50)}
 .ps-dtl-est{color:var(--ok)}
+/* 26/12/2026: plano do ano na estatística descritiva */
+.ps-ds-pl{margin:16px 0 18px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+.ps-ds-pl h3{margin:0 0 6px;font-size:15px;color:var(--primary)}
+.ps-ds-pl>p{margin:0 0 10px}
+.ps-pl-k{margin:0 0 12px}.ps-pl-k .ps-kpi{background:var(--surface)}
+.ps-pl-k .ps-kpi b{display:block;font-size:20px;margin:2px 0}
+.ps-pl-g{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:8px 20px;align-items:start;margin-top:12px}
+.ps-pl-t{margin:0;background:var(--surface)}
+.ps-pl-t td,.ps-pl-t th{white-space:nowrap}
+@media(max-width:1100px){.ps-pl-g{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.ps-ds-pl{padding:12px 10px}.ps-pl-x,.ps-pl-t tr>:first-child.ps-pl-n{display:none}.ps-pl-t{font-size:12px}.ps-pl-t td,.ps-pl-t th{padding-left:4px;padding-right:4px;white-space:normal}.ps-pl-t td .ps-mut{display:block}.ps-pl-t caption{white-space:normal}}
+.ps-pl-c{display:none}
+@media(max-width:640px){.ps-pl-l{display:none}.ps-pl-c{display:inline}.ps-pl-t th,.ps-pl-t td{padding:7px 4px}}
+.ps-pl-g>table{min-width:0;width:100%}
