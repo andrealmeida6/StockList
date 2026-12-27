@@ -777,3 +777,29 @@ Pedido do André: o ótimo de uma situação dá pouco por ano; procurar outro �
   - **Na página:** o ano de cada tabela mostra quantas saíram «pelo tempo»; cada operação diz «vendida na N.ª sessão, pelo tempo» ou «não recuperou em 126 sessões»; o «i» do ótimo explica a regra. O prazo da calculadora passa a limitar só a procura (até quantas sessões a ação chegou ao alvo em todos os anos).
   - **Verificação:** a página dá o mesmo que `scripts/verificar_plano_acao.py` em TSLA, KO, AAPL e NVDA; o verificador dá o mesmo que o motor do estudo em 40 ações (3 014 operações) e que a referência escrita por um agente independente (362 operações). Estudo, tabelas e o que mais se tentou (157 regras, pausa depois de uma operação lenta, limite de 252 sessões): `scripts/sinais_saida/README.md`.
   - **Refazer:** `python verificar_plano_acao.py TSLA`; outro limite ou ritmo, `LIMITE=105 DESCE=0.075 python verificar_plano_acao.py TSLA`.
+- **1 USD em cada compra, para já só na TSLA (27/12/2026, pedido do André: «prefiro manter que coloco sempre por defeito 1 usd»):**
+  - **Regra:** a mesma em todos os anos. Cada situação do plano é comprada com 1 USD (o valor da calculadora), mesmo que a anterior ainda esteja aberta. O plano, os alvos e a saída pelo tempo não mudam. Antes, o mesmo dinheiro passava de uma situação para a seguinte e a que encontrava a anterior aberta ficava de fora (74 em 12 anos na TSLA).
+  - **Resultado do ano:** a soma do ganho das compras, em USD; «Comprar e manter» também com 1 USD. A média é a simples, por ano.
+  - **TSLA, 2015 a 2026, cada ano só com os anos anteriores:**
+
+| Ano | 1 USD, uma de cada vez | 1 USD em cada compra | Compras | Máximo aberto ao mesmo tempo |
+| --- | --- | --- | --- | --- |
+| 2015 | +0,06 | +0,19 | 38 | 3 USD |
+| 2016 | -0,04 | +0,12 | 27 | 4 USD |
+| 2017 | +0,01 | +0,13 | 22 | 3 USD |
+| 2018 | +0,13 | +0,21 | 19 | 2 USD |
+| 2019 | +0,10 | +0,17 | 15 | 3 USD |
+| 2020 | +0,10 | +0,16 | 14 | 2 USD |
+| 2021 | -0,16 | -0,12 | 13 | 3 USD |
+| 2022 | +0,01 | +0,07 | 12 | 2 USD |
+| 2023 | +0,09 | +0,13 | 11 | 2 USD |
+| 2024 | +0,13 | +0,15 | 10 | 2 USD |
+| 2025 | +0,16 | +0,16 | 10 | 1 USD |
+| 2026 | -0,07 | -0,01 | 10 | 2 USD |
+| Média | +0,04 | +0,11 | | |
+| Anos com ganho | 9 de 12 | 10 de 12 | | |
+
+  - **O que muda no risco:** as perdas dos anos negativos descem de 0,27 para 0,14 USD, mas quando uma compra se atrasa há mais dinheiro na ação ao mesmo tempo. A regra nasceu a olhar para a TSLA e ainda não foi medida noutras ações.
+  - **Rejeitado pelo André:** dividir o dinheiro em duas metades, uma de reserva.
+  - **Onde se liga:** `DS_SOB` em `site/app.js` e `SOBREPOR` em `scripts/verificar_plano_acao.py`; para as outras ações basta acrescentar o símbolo aos dois. `SOBREPOR=0` no ambiente repõe a regra de uma de cada vez (é o que usam os `conferir.py` dos estudos).
+  - **Verificação:** 201 compras iguais entre a página, o verificador em Python e uma simulação independente dia a dia; KO, AAPL e NVDA sem nenhuma diferença.
