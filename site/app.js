@@ -1014,7 +1014,7 @@
       '<section class="ps-ban ps-fundo-marca"><div class="ps-ban-top"><div><span class="ps-ban-tk">' + e(sym) + (bolsa ? ', ' + e(bolsa) : '') + '</span><h1>' + e(nomeA) + '</h1><p>' + e(ind) + '</p></div>' +
       '<a class="ps-btn" href="https://finance.yahoo.com/quote/' + encodeURIComponent(sym) + '/" target="_blank" rel="noopener">Ver no Yahoo Finance ↗</a></div>' +
       '<div class="ps-ban-stats"><div><span>Último fecho</span><b data-campo="ultimo">…</b></div><div><span>Market cap</span><b>' + mcap(mc) + '</b></div>' +
-      (pv ? '<div><span>+' + Math.round(PV.alvo * 100) + '% em ' + PV.horizonte + ' sessões</span><b>' + pp(pv.p[PV.horizonte - 1]) + '</b></div>' : '<div><span>Histórico</span><b>' + e(si && si.ini ? si.ini.slice(0, 4) + ' – ' + si.fim.slice(0, 4) : a ? a.primeira_data.slice(0, 4) + ' – ' + a.ultima_data.slice(0, 4) : '—') + '</b></div>') +
+      '<div><span>Crescimento no último ano</span><b data-campo="cresc">…</b></div><div><span>Último dividendo por ação</span><b data-campo="divid">…</b></div>' +
       (ops.length ? '<div><span>Próxima entrada sazonal</span><b>' + (prox ? e(fmt(prox, { day: 'numeric', month: 'short', year: 'numeric' })) : '—') + '</b></div>' : '<div><span>Sessões no histórico</span><b>' + (si && si.dias ? num(si.dias) : '—') + '</b></div>') + '</div></section>' +
       '<section class="ps-card ps-mt" data-bloco="serie"><div class="ps-card-body ps-vazio"><span class="ps-spin" aria-hidden="true"></span>A carregar a série de preços…</div></section>' +
       '<div class="ps-tabs" role="tablist" aria-label="Análises de ' + e(sym) + '">' +
@@ -3307,6 +3307,15 @@
       '</tbody></table></div></details></div>';
   };
 
+  /* cartões do topo (27/12/2026): variação do fecho em 12 meses, sem dividendos, e último dividendo por ação (data ex-dividendo) */
+  var cartoesAno = function (S) {
+    var n = S.n - 1, c = main.querySelector('[data-campo="cresc"]'), v = main.querySelector('[data-campo="divid"]'), ano = (+S.d[n].slice(0, 4) - 1) + S.d[n].slice(4), i = n;
+    while (i >= 0 && S.d[i] > ano) i--;
+    if (c) { var r = i < 0 ? null : S.c[n] / S.c[i] - 1; c.innerHTML = r == null ? '—' : '<span class="' + (r > 0 ? 'ps-pos' : r < 0 ? 'ps-neg' : '') + '">' + pct(r) + '</span><small>desde ' + e(dataPT(S.d[i])) + '</small>'; }
+    var D = c5Div(S), k = n; while (k > 0 && !D[k]) k--;
+    if (v) v.innerHTML = k > 0 ? new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 3 }).format(D[k]) + ' USD<small>' + e(dataPT(S.d[k])) + '</small>' : 'Não distribui';
+  };
+
   /* página da ação: previsão contra o real */
   var montarAcao = function (sym, ger) {
     carregarSerie(sym).then(function (S) {
@@ -3315,6 +3324,7 @@
       EST = { sym: sym, S: S, ger: ger, intervalo: 252, log: false, P: { origem: orig, H: 10, modelo: 'media', modo: 'rn' }, cache: {}, tok: 0, mc: {}, desc: null, combo: null, descLim: 20, emp: false };
       var ult = main.querySelector('[data-campo="ultimo"]');
       if (ult) ult.innerHTML = preco(S.c[S.n - 1]) + ' USD<small>' + e(dataPT(S.d[S.n - 1])) + '</small>';
+      cartoesAno(S);
       desenharSerie();
       desenharDescritiva();
       if (U.tabAcao === 'emp') iniciarEmp();

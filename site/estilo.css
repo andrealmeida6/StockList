@@ -1009,3 +1009,9 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-pl-det .ps-ds-ops .ps-ds-opt thead td{position:sticky;top:0;z-index:1}
 .ps-pl-det .ps-ds-opt tr.nao td{background:var(--err-50)}
 .ps-ds-pl .ps-pl-r{margin:10px 12px 4px;font-size:13px;color:var(--muted);white-space:normal}
+/* 27/12/2026: cinco cartões no topo da página da ação */
+.ps-ban-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
+.ps-ban-stats b span{display:inline;font-size:inherit;font-weight:inherit}.ps-ban-stats b span.ps-pos{color:var(--ok)}.ps-ban-stats b span.ps-neg{color:var(--err)}
+@media(max-width:1000px){.ps-ban-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.ps-ban-stats>div:last-child:nth-child(odd){grid-column:1/-1}}
+.ps-ban-stats b small{display:block;margin:2px 0 0;font-size:12px;font-weight:500;color:var(--muted)}
+@media(max-width:359px){.ps-ban-stats div{padding:10px}.ps-ban-stats b{font-size:16px}}
