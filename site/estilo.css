@@ -820,12 +820,10 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .gr-pt.gr-sn0{fill:#8A99B0}.gr-pt.gr-snc{fill:var(--ok)}.gr-pt.gr-sns{fill:var(--err)}
 .gr-linha.gr-snc,.gr-linha.gr-sns{stroke-width:2.6}
 /* 24/12/2026: estatística descritiva com cenário à escolha (calculadora e Visão macro por ação) */
-.ps-ds-anos{margin-top:14px;max-width:560px}
 @media (max-width:340px){.ps-regra th,.ps-regra td{padding:7px 2px;font-size:11.5px}.ps-regra tbody th{min-width:80px}}
-.ps-regra.ps-ds-anos tbody th{min-width:0}
 /* 24/12/2026: sessões em aberto na Visão macro da estatística descritiva */
-.ps-ds-sm{display:none}
-@media (max-width:720px){.ps-regra th:nth-child(6),.ps-regra td:nth-child(6){display:none}.ps-ds-sm{display:block;font-weight:400;font-size:11px;color:var(--muted)}}
+.ps-ds-sm{display:none;font-weight:400;font-size:11px;color:var(--muted)}
+@media (max-width:720px){.ps-regra th:nth-child(6),.ps-regra td:nth-child(6){display:none}.ps-ds-sm{display:block}}
 @media (max-width:359px){.ps-tabs{gap:0}.ps-tab{padding:9px 4px 10px}.ps-tab b{font-size:12px}}
 .ps-ds-sem{margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px}
 .ps-ds-sem.ha{border-color:var(--ok);background:var(--ok-50)}
@@ -840,15 +838,27 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-ds-abb::before{content:'';display:inline-block;width:6px;height:6px;margin-right:9px;border:solid var(--primary);border-width:0 2px 2px 0;transform:translateY(-1px) rotate(-45deg)}
 .ps-ds-abb[aria-expanded="true"]::before{transform:translateY(-3px) rotate(45deg)}
 .ps-ds-abb:focus-visible{outline:2px solid var(--secondary);outline-offset:3px;border-radius:3px}
-.ps-regra .ps-ds-opr>td{padding:0 0 12px;text-align:left}
-.ps-ds-ops{max-height:380px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.ps-regra .ps-ds-opr>td{padding:0 0 12px 36px;text-align:left}
+/* Visão macro por ano: o ano aberto em destaque e, por baixo, o que fechou nesse ano, recuado. A 1.ª coluna tem já a largura do que
+   aparece ao abrir, para as outras não saltarem */
+.ps-ds-ab.aberto:not(.ps-ds-sub)>*{background:var(--primary-50)}
+.ps-regra .ps-ds-sub>th{padding-left:36px;font-weight:500}
+.ps-ds-sub.aberto>*{border-bottom-color:transparent}
+.ps-regra[data-ds-tab]>thead th:first-child{min-width:176px}
+@media (max-width:899px){.ps-regra[data-ds-tab]>*>tr>*{padding-left:7px;padding-right:7px}.ps-regra[data-ds-tab]>thead th{white-space:normal}.ps-regra[data-ds-tab]>*>tr>:nth-child(6){display:none}[data-ds-tab] .ps-ds-sm{display:block}
+  .ps-regra[data-ds-tab]>thead th:first-child{min-width:150px}.ps-regra[data-ds-tab] .ps-ds-sub>th{padding-left:26px}.ps-regra[data-ds-tab] .ps-ds-opr>td{padding-left:0;padding-right:0}}
+@media (max-width:640px){.ps-regra[data-ds-tab]>*>tr>*{padding-left:4px;padding-right:4px}.ps-regra[data-ds-tab]>thead th:first-child{min-width:120px}.ps-regra[data-ds-tab] .ps-ds-sub>th{padding-left:14px}}
+@media (max-width:359px){.ps-regra[data-ds-tab]>*>tr>*{padding-left:3px;padding-right:3px}.ps-regra[data-ds-tab]>thead th:first-child{min-width:100px}.ps-regra[data-ds-tab] .ps-ds-sub>th{padding-left:9px}}
+@media (max-width:339px){.ps-regra[data-ds-tab]>thead th:first-child{min-width:86px}}
+.ps-ds-ops{width:0;min-width:100%;box-sizing:border-box;max-height:380px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .ps-ds-opt{width:100%;border-collapse:collapse}
 .ps-regra .ps-ds-opt td:nth-child(n){display:table-cell;padding:7px 12px;font-size:12.5px;text-align:right;border-bottom:1px solid var(--line-soft)}
 .ps-regra .ps-ds-opt td:first-child{text-align:left}
 .ps-regra .ps-ds-opt tbody tr:last-child td{border-bottom:0}
 .ps-regra .ps-ds-opt thead td:nth-child(n){position:sticky;top:0;background:var(--primary-50);color:var(--muted);font-weight:600;font-size:12px}
 .ps-ds-opt small{display:block;color:var(--muted);font-size:11.5px}
-@media (max-width:640px){.ps-regra .ps-ds-opt td:nth-child(n){padding:6px 5px;font-size:11.5px}.ps-regra .ps-ds-opt td:first-child{white-space:normal}.ps-ds-opt small{font-size:10.5px}}
+@media (max-width:640px){.ps-regra .ps-ds-opt td:nth-child(n){padding:6px 4px;font-size:11.5px}.ps-regra .ps-ds-opt td:first-child{white-space:normal}.ps-ds-opt small{font-size:10.5px}}
+@media (max-width:389px){.ps-ds-u{display:none}}
 @media (max-width:359px){.ps-regra .ps-ds-opt td:nth-child(n){padding:6px 3px;font-size:11px}.ps-regra .ps-ds-opt td:nth-child(4){display:none}}
 .ps-ds-i{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;padding:0;margin-left:3px;border:1px solid var(--primary);border-radius:50%;background:var(--surface);color:var(--primary);font:italic 700 11px/1 Georgia,'Times New Roman',serif;cursor:pointer;vertical-align:1px;position:relative}
 .ps-ds-i::after{content:'';position:absolute;inset:-7px}

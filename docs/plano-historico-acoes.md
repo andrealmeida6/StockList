@@ -749,3 +749,20 @@ Pedido do André: o ótimo de uma situação dá pouco por ano; procurar outro �
   - **Dias fora do ótimo:** na linha do tempo mostram em quantos anos a ação chegou ao alvo mínimo em 5 sessões; podem ter acontecido sempre e não estar no ótimo, porque só há uma operação aberta de cada vez.
   - **Topo da página:** «Sessões no histórico» sai da série de preços (dizia 4132 em vez de 4149) e aparece em todas as ações, no lugar da «Próxima entrada sazonal», que vinha da regra antiga das Oportunidades. O gráfico «1A» começa no mesmo dia do cartão do crescimento.
   - **Verificação:** `testar_descritiva.js` confirma que o número de situações, os alvos e a próxima entrada são iguais em todos os sítios, com vários valores da calculadora; as operações da Visão macro são comparadas com `verificar_plano_acao.py` (aceita agora o prazo), que substitui `verificar_descritiva_acao.py`. TSLA, KO, NVDA, APPS, MRTN, ENVA e ARM.
+- **Visão macro e «Por ano» numa só tabela (27/12/2026, pedido do André):** primeiro o ano; ao abrir, o que fechou nesse ano, por alvo; ao abrir um alvo, as operações. O total abre da mesma maneira, com todos os anos juntos (é a antiga tabela por alvo). As colunas não mexem ao abrir e nada sai do ecrã entre 320 e 1600 px. `testar_descritiva.js` abre todos os anos e todos os alvos e compara cada operação (compra, venda, datas, sessões e lucro) com `verificar_plano_acao.py`; `testar_larguras_acao.js` mede a tabela aberta.
+- **Porquê vender à 63.ª sessão (27/12/2026, pergunta do André):** é o limite de 3 meses escolhido no estudo de `scripts/alvo_conservador/`; não é um valor que os dados imponham. Só atua em «Ver o que teria acontecido em cada ano»: nas situações do ótimo da TSLA, a que mais demorou chegou ao alvo na 25.ª sessão. Na TSLA, de 2015 a 2026, procurando só com os anos anteriores:
+
+| Limite, em sessões | Operações | Vendidas no limite | Resultado por ano | Anos com ganho | A que ficou mais tempo aberta |
+| --- | --- | --- | --- | --- | --- |
+| 30 | 157 | 18 | -14,3% | 4 de 12 | 30 sessões |
+| 42 | 136 | 14 | -2,1% | 6 de 12 | 42 |
+| **63** | **127** | **9** | **+2,6%** | **9 de 12** | **63** |
+| 84 | 116 | 7 | +1,5% | 8 de 12 | 84 |
+| 126 | 115 | 6 | +2,5% | 9 de 12 | 126 |
+| 252 | 96 | 2 | +4,2% | 10 de 12 | 252 |
+| sem limite | 74 | 0 | +8,8% | 7 de 12, com 4 anos sem entradas | 780 |
+
+  - **As 9 vendidas à 63.ª sessão** perderam em média 15%. Se ficassem abertas, 8 chegavam ao alvo, entre a 76.ª e a 780.ª sessão; a de 4/11/2021 só em 11/12/2024, depois de cair 75%. A de 26/01/2026 ainda não chegou.
+  - **Sem limite rende mais nestas ações porque todas recuperaram** (TSLA, KO, AAPL e NVDA). Numa que não recupere, o dinheiro fica preso. No estudo com 400 ações, 126 sessões davam mais 0,8 a 1,4 pontos por ano do que 63.
+  - **Refazer:** `LIMITE=126 python verificar_plano_acao.py TSLA`; abaixo de 63, `python verificar_plano_acao.py TSLA 1 10 0.2 30`.
+- **Frases por baixo do gráfico (27/12/2026, pedido do André):** saiu de todas as páginas de ações o parágrafo «Fecho ajustado a desdobramentos… Fonte: Yahoo Finance, ficheiro acoes/… no Supabase…». A origem dos dados continua explicada na página Método.

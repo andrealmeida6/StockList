@@ -15,13 +15,14 @@ anos ou, se ainda não os havia, de tantos quantos os anos completos que já tin
 custo por operação. composta: média composta por ano (fora, manter) nos anos de «fora» com operações.
 Saída: plano [semana, dia, alvo, sessões do ano que mais demorou, subida em todos os anos, prazo dessa subida]; anos [ano, operações, no alvo,
 bolsa fechada, saltadas, resultado, pior queda, prolongadas]; fora: o mesmo e o n.º de situações do plano; ops [ano, data, semana, dia, alvo,
-sessões do ano que mais demorou, compra, venda, sessão em que chegou ou 0, sessões aberta, estado, até onde subiu, resultado], com
+sessões do ano que mais demorou, compra, venda, sessão em que chegou ou 0, sessões aberta, estado, até onde subiu, resultado, data da venda], com
 estado alvo | prolongada | limite | aberta.
-uso: python verificar_plano_acao.py SIMB [GMIN=1] [ANOS=10] [CUSTO%=0.2] [PRAZO=63]     (JSON; o prazo é o limite de sessões de cada operação) na última linha)"""
+uso: python verificar_plano_acao.py SIMB [GMIN=1] [ANOS=10] [CUSTO%=0.2] [PRAZO=63]     (JSON; o prazo é o limite de sessões de cada
+operação; LIMITE=<sessões> no ambiente muda só até quando se prolonga, sem mudar a procura) na última linha)"""
 import sys, io, os, json, math, urllib.request, datetime as dt
 import pyarrow.parquet as pq
 s = sys.argv[1]; GM, A, CU, KM = [f(sys.argv[i]) if len(sys.argv) > i else d for i, f, d in ((2, float, 1), (3, int, 10), (4, float, .2), (5, int, 63))]
-NS = 260; cu = CU / 100; G2 = round(GM * 2); MARGEM, TETO, LIMITE, INICIO = 0.5, max(3, GM), KM, 5; T2 = round(TETO * 2)
+NS = 260; cu = CU / 100; G2 = round(GM * 2); MARGEM, TETO, LIMITE, INICIO = 0.5, max(3, GM), int(os.environ.get('LIMITE', KM)), 5; T2 = round(TETO * 2)
 fx = os.environ.get('PARQUET') or 'https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s
 t = pq.read_table(io.BytesIO(open(fx, 'rb').read() if os.path.exists(fx) else urllib.request.urlopen(fx).read())).to_pydict()
 n0 = len(t['data']); dia = lambda i: dt.date.fromisoformat(str(t['data'][i])[:10]); p = lambda c, i: t[c][i] or 0
@@ -84,7 +85,7 @@ def correr(pl, y, livre):
         venda = O[j] * (1 + g / 100) if e else fecho[D[j + q - 1]]
         r = venda / O[j] - 1 + sum(div.get(D[i], 0) for i in range(j + 1, j + q)) / O[j] - cu
         dd = min([dd] + [minimo[D[i]] / O[j] - 1 for i in range(j, j + q) if D[i] in minimo]); n += 1; h += e > 0; pr += est == 'prolongada'; v *= 1 + r; livre = j + q
-        ops.append([y, x.isoformat(), w, d, g, m, round(O[j], 6), round(venda, 6), e, q, est, round(max(H[j:j + LIMITE]) / O[j] - 1, 6), round(r, 6)])
+        ops.append([y, x.isoformat(), w, d, g, m, round(O[j], 6), round(venda, 6), e, q, est, round(max(H[j:j + LIMITE]) / O[j] - 1, 6), round(r, 6), D[j + q - 1].isoformat()])
     return [y, n, h, fe, sa, round(v - 1, 5), round(dd, 5), pr], ops, livre
 def manter(y):
     I = [i for i in range(N) if IY[i] == y]
