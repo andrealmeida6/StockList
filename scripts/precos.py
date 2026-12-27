@@ -10,6 +10,10 @@ desde 2010 de cada ação e grava:
 Substitui as consultas M do powerbi/stk_v2.pbix (ver docs/plano-historico-acoes.md).
 O Supabase (projeto CCP) é partilhado com outros projetos: este script só escreve no schema e no bucket `stocklist`.
 
+Uma série guardada nunca é trocada por uma mais curta (27/12/2026): quando uma ação deixa de estar cotada, o Yahoo
+passa a devolver só os últimos dias, e a carga gravava essa resposta por cima do histórico inteiro. Agora, se a
+resposta tiver menos sessões do que o ficheiro guardado, lê-se o ficheiro e acrescentam-se-lhe apenas os dias novos.
+
 Regra do projeto: a base de dados do CCP nunca passa dos 500 MB. Travões (variáveis de ambiente):
   LIMITE_DB_MB=450         não grava no Postgres se a base de dados (toda) ficar acima disto
   LIMITE_STOCKLIST_MB=50   nem se o schema stocklist ficar acima disto
@@ -52,6 +56,8 @@ COPIA_LOCAL = os.environ.get("COPIA_LOCAL", "")              # pasta com uma có
 RPS = float(os.environ.get("YAHOO_RPS", 3))           # pedidos por segundo ao Yahoo
 WORKERS = int(os.environ.get("WORKERS", 4))
 MAX_ERROS = float(os.environ.get("MAX_ERROS", 0.05))  # acima disto não refaz anos/ nem precos_recentes
+FOLGA_SESSOES = 5             # a resposta do Yahoo pode ter até 5 sessões a menos do que a guardada sem ser «curta»
+FOLGA_BYTES = 0.8             # ... ou ocupar até 20% menos (segunda rede, se a tabela cargas estiver desatualizada)
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://liaaiosykesmmfrvausv.supabase.co").rstrip("/")
 
 
@@ -171,6 +177,41 @@ def parquet(t, para="site"):
         pq.write_table(t.drop_columns([c for c in ("adj_close",) if c in t.column_names]), buf,
                        compression="gzip", compression_level=9)
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------- nunca trocar uma série longa por uma curta
+
+def resposta_curta(linhas_novas, bytes_novos, linhas_guardadas, bytes_guardados):
+    """A resposta do Yahoo tem claramente menos do que o ficheiro guardado? (sem ler o ficheiro: usa o n.º de sessões
+    da carga anterior, da tabela cargas, e o tamanho do ficheiro, de storage.objects)"""
+    if not bytes_guardados:
+        return False                                    # ação nova: não há nada a proteger
+    if linhas_guardadas and linhas_novas < linhas_guardadas - FOLGA_SESSOES:
+        return True
+    return bytes_novos < FOLGA_BYTES * bytes_guardados
+
+
+def juntar(guardada, nova):
+    """Série guardada + resposta do Yahoo -> uma só tabela, por data: nos dias comuns vale a resposta do Yahoo, os
+    outros dias da guardada mantêm-se. Se nos dias comuns o fecho vier noutra escala (desdobramento entretanto), os
+    preços antigos passam para a escala nova e o volume para a inversa."""
+    import pyarrow as pa
+    cols = ["data"] + PRECOS + ["volume"]
+    velhas = {r["data"]: r for r in guardada.select(cols).to_pylist()}
+    novas = {r["data"]: r for r in nova.select(cols).to_pylist()}
+    razoes = sorted(novas[d]["close"] / velhas[d]["close"] for d in novas
+                    if d in velhas and velhas[d]["close"] and novas[d]["close"])
+    f = razoes[len(razoes) // 2] if razoes else 1.0
+    if abs(f - 1) > 0.01:
+        for r in velhas.values():
+            for c in PRECOS:
+                if r[c] is not None:
+                    r[c] *= f
+            if r["volume"] is not None:
+                r["volume"] = int(round(r["volume"] / f))
+    velhas.update(novas)
+    dias = sorted(velhas)
+    return pa.table({c: pa.array([velhas[d][c] for d in dias], nova.schema.field(c).type) for c in cols})
 
 
 # ---------------------------------------------------------------- Storage (com travão)
@@ -376,6 +417,9 @@ def main():
     print(f"AllSTK: {len(simbolos)} ações; a tratar {len(lista)} ({a.modo})")
 
     storage = Storage(con, os.environ["SUPABASE_SECRET_KEY"])
+    with con.cursor() as cur:   # sessões de cada ação na carga anterior, para reconhecer uma resposta curta do Yahoo
+        cur.execute("select symbol, linhas from stocklist.cargas where linhas is not null")
+        guardadas = dict(cur.fetchall())
     if not teste:   # ficheiros de ações que saíram da lista e restos do modo teste
         validos = {f"acoes/{s}.parquet" for s in lista}
         lixo = [c for c in storage.objetos if (c.startswith("acoes/") and c not in validos) or c.startswith("teste/")]
@@ -398,15 +442,26 @@ def main():
         if linhas is None:
             return sym, None, estado, msg
         t = tabela(linhas)
+        caminho, dados, nota = f"acoes/{sym}.parquet", parquet(t), ""
+        if resposta_curta(t.num_rows, len(dados), guardadas.get(sym), storage.objetos.get(caminho, ("", 0))[1]):
+            curta = f"resposta curta do Yahoo ({t.num_rows} {'sessão' if t.num_rows == 1 else 'sessões'})"
+            try:
+                guardada = pq.read_table(io.BytesIO(storage.ler(caminho)))
+            except Exception as e:   # noqa: BLE001 - sem o ficheiro guardado não se grava nada por cima dele
+                return sym, None, "ERRO", f"{curta} e ficheiro guardado ilegível: {e}"[:200]
+            if guardada.num_rows > t.num_rows:
+                nota = f"{curta}: histórico guardado mantido"
+                t = juntar(guardada, t)
+                dados = parquet(t)
         try:
-            storage.enviar(f"acoes/{sym}.parquet", parquet(t))
+            storage.enviar(caminho, dados)
         except RuntimeError as e:
             if storage.limite_atingido:
                 parar.set()
             return sym, t, "ERRO", str(e)[:200]
-        return sym, t, "OK", ""
+        return sym, t, "OK", nota
 
-    tabelas, cargas, recentes, erros, sem_dados = {}, [], [], [], 0
+    tabelas, cargas, recentes, erros, sem_dados, curtas = {}, [], [], [], 0, []
     with ThreadPoolExecutor(WORKERS) as ex:
         futuros = [ex.submit(tratar, s) for s in lista]
         for i, f in enumerate(as_completed(futuros), 1):
@@ -419,6 +474,8 @@ def main():
                     recentes.append((sym, r["data"], r["open"], r["high"], r["low"], r["close"], r["adj_close"], r["volume"]))
             else:
                 cargas.append((sym, estado, None, None, None, msg))
+            if estado == "OK" and msg:
+                curtas.append(sym)
             if estado == "ERRO":
                 erros.append(sym)
             elif estado == "SEM_DADOS":
@@ -430,6 +487,9 @@ def main():
 
     taxa_erros = len(erros) / max(1, len(lista))
     mensagens = []
+    if curtas:
+        mensagens.append(f"{len(curtas)} ações com resposta curta do Yahoo, histórico guardado mantido: "
+                         f"{', '.join(sorted(curtas)[:40])}{' e outras' if len(curtas) > 40 else ''}")
     if taxa_erros > MAX_ERROS:
         mensagens.append(f"{len(erros)} erros ({taxa_erros:.0%}): anos/ e precos_recentes NÃO foram refeitos "
                          f"(ficam os da última execução boa)")

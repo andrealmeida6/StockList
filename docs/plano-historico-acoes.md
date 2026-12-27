@@ -160,6 +160,9 @@ No Power BI, a consulta dos anos fechados fica com "Incluir na atualização do 
   - com 100 erros 429 seguidos, para;
   - com mais de 5 % de erros, não refaz `anos/` nem `precos_recentes`;
   - as ações que falharem nesse dia entram nos anuais com o ficheiro do dia anterior.
+  - **uma série guardada nunca é trocada por uma mais curta (27/12/2026):** se a resposta do Yahoo tiver mais de 5 sessões a menos do que a carga anterior (ou o ficheiro ficar 20 % mais pequeno), lê-se o ficheiro guardado e acrescentam-se só os dias novos; nos dias comuns vale o Yahoo e, se entretanto houve desdobramento, os preços antigos passam para a escala nova. Se o ficheiro guardado não se conseguir ler, nada é gravado por cima. O resumo da execução diz quais foram.
+    - **Porquê:** quando uma ação deixa de estar cotada, o Yahoo passa a devolver só os últimos dias. Em dezembro de 2026 a carga gravou essa resposta por cima do histórico de 41 ações (AES, OGN, TECH, IRDM, MKTX, BEPC, LVWR, CSTE…), que ficaram com 1 a 12 sessões. As 41 já não estão no diretório oficial do Nasdaq Trader de 24/12/2026 (compradas, fundidas ou saídas da bolsa), tal como outras 13 da lista que ainda têm histórico.
+    - **Não repostas:** das 41, só 6 tinham cópia (BEPC, BCCQ, LVWR, RACC, CSTE, BRAG). Não foram repostas porque já não se podem comprar; a lista de ações só muda com `scripts/atualizar_allstk.py`.
 - **Envios:** só são enviados os ficheiros que mudaram (o MD5 é comparado com o eTag). Os ficheiros de ações que saem do AllSTK são apagados do Storage.
 - **Modo teste:** `--modo teste --n 20` trata as N maiores por market cap e escreve os anuais em `teste/anos/`, que a carga completa seguinte apaga.
 
