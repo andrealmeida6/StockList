@@ -17,11 +17,11 @@ Saída: plano [semana, dia, alvo, sessões do ano que mais demorou, subida em to
 bolsa fechada, saltadas, resultado, pior queda, prolongadas]; fora: o mesmo e o n.º de situações do plano; ops [ano, data, semana, dia, alvo,
 sessões do ano que mais demorou, compra, venda, sessão em que chegou ou 0, sessões aberta, estado, até onde subiu, resultado], com
 estado alvo | prolongada | limite | aberta.
-uso: python verificar_plano_acao.py SIMB [GMIN=1] [ANOS=10] [CUSTO%=0.2]     (JSON na última linha)"""
+uso: python verificar_plano_acao.py SIMB [GMIN=1] [ANOS=10] [CUSTO%=0.2] [PRAZO=63]     (JSON; o prazo é o limite de sessões de cada operação) na última linha)"""
 import sys, io, os, json, math, urllib.request, datetime as dt
 import pyarrow.parquet as pq
-s = sys.argv[1]; GM, A, CU = [f(sys.argv[i]) if len(sys.argv) > i else d for i, f, d in ((2, float, 1), (3, int, 10), (4, float, .2))]
-KM = 63; NS = 260; cu = CU / 100; G2 = round(GM * 2); MARGEM, TETO, LIMITE, INICIO = 0.5, max(3, GM), 63, 5; T2 = round(TETO * 2)
+s = sys.argv[1]; GM, A, CU, KM = [f(sys.argv[i]) if len(sys.argv) > i else d for i, f, d in ((2, float, 1), (3, int, 10), (4, float, .2), (5, int, 63))]
+NS = 260; cu = CU / 100; G2 = round(GM * 2); MARGEM, TETO, LIMITE, INICIO = 0.5, max(3, GM), KM, 5; T2 = round(TETO * 2)
 fx = os.environ.get('PARQUET') or 'https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s
 t = pq.read_table(io.BytesIO(open(fx, 'rb').read() if os.path.exists(fx) else urllib.request.urlopen(fx).read())).to_pydict()
 n0 = len(t['data']); dia = lambda i: dt.date.fromisoformat(str(t['data'][i])[:10]); p = lambda c, i: t[c][i] or 0

@@ -63,10 +63,10 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
     await p.click('[data-a="dsPlAnos"]'); ok(!!(await p.$('[data-pl-sit]')) && !(await p.$('[data-pl-anos]')), 'o botão volta ao ótimo');
     const cart = await p.getAttribute('[data-ds-prox]', 'data-ds-prox'), prox = await p.getAttribute('[data-pl]', 'data-pl-prox'), marc = await p.$$eval('[data-pl-sit] tr.ps-pl-prx', a => a.map(x => x.children[2].textContent)), fr = await p.$eval('[data-ds-ab]', x => x.innerText);
     const dm = prox.slice(8) * 1 + '/' + prox.slice(5, 7); const dc = cart.slice(8) * 1 + '/' + cart.slice(5, 7) + '/' + cart.slice(0, 4);
-    ok((cart === prox ? marc.length === 1 && marc[0].startsWith(dm) : cart < prox && !marc.length) && (!/Próxima entrada/.test(fr) || fr.includes(dc)), 'próxima entrada do cartão igual na frase da semana e, se for do ótimo, marcada na tabela: ' + cart + ', ótimo ' + prox + ' | ' + await p.$eval('[data-ds-kpis] .ps-kpi:last-child', x => x.innerText.replace(/\s+/g, ' ')));
+    ok(cart === prox && marc.length === 1 && marc[0].startsWith(dm) && (!/Próxima entrada/.test(fr) || fr.includes(dc)), 'próxima entrada igual no cartão, na frase da semana e na tabela: ' + cart + ', ótimo ' + prox + ' | ' + await p.$eval('[data-ds-kpis] .ps-kpi:last-child', x => x.innerText.replace(/\s+/g, ' ')));
     // com os anos à vista, carregar no cartão volta ao ótimo
     if (cart === prox) {
-    await p.click('[data-a="dsPlAnos"]'); await p.click('[data-ds-kpis] [data-a="dsPlVer"]'); await p.waitForTimeout(600); const det = await p.$$eval('.ps-pl-det tbody tr', a => a.map(x => x.innerText.replace(/\s+/g, ' ')));
+    await p.click('[data-a="dsPlAnos"]'); await p.click('[data-ds-kpis] .ps-kpi:last-child [data-a="dsPlVer"]'); await p.waitForTimeout(600); const det = await p.$$eval('.ps-pl-det tbody tr', a => a.map(x => x.innerText.replace(/\s+/g, ' ')));
     ok(det.length === P.anos.filter(a => a[1] === P.plano.length).length + (P.anos[0][1] < P.plano.length && det.length > 16 ? 1 : 0) || det.length >= 16, 'clicar no cartão abre o que aconteceu em cada ano: ' + det.length + ' anos; ' + det[0]); await p.locator('[data-ds-pl]').screenshot({ path: 'plano2_' + sym + '_' + w + '.png' });
     }
   }

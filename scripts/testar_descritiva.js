@@ -1,7 +1,9 @@
 /* Teste do separador «Estatística descritiva» (24/12/2026: situações fixas).
-   uso: node testar_descritiva.js <base> <pasta local|-> <SIMB> <largura> ["k,gm,anos,custo=JSON do verificador|..."] [AAAA-MM-DD: finge que hoje é este dia]
-   Os valores esperados são a última linha do verificar_descritiva_acao.py (cálculo independente em Python). */
-const { chromium } = require('playwright'), path = require('path');
+   uso: node testar_descritiva.js <base> <pasta local|-> <SIMB> <largura> ["k,gm,anos,custo=ficheiro com a saída do verificador|..."] [AAAA-MM-DD: finge que hoje é este dia]
+   Os valores esperados são os do verificar_plano_acao.py SIMB GM ANOS CUSTO PRAZO (Python independente): cartões, semana, linha do tempo,
+   Visão macro, tabela do ótimo e tabela de baixo têm de mostrar as mesmas situações. */
+const { chromium } = require('playwright'), path = require('path'), fs = require('fs');
+const lerPy = f => { const j = JSON.parse(fs.readFileSync(f, 'utf8').trim().split('\n').pop()), cu = +(process.env.CUSTO || 0.2) / 100, o = j.opsP.filter(x => x[8]).map(x => [x[4], x[2], x[3], x[1], null, x[8], x[6], x[12]]); return { sit: j.plano.length, n: o.length, r: o.reduce((s, x) => s + x[7], 0), ops: o, plano: j.plano }; };
 (async () => {
   const [base, pasta, sym, w0, esp, dia] = process.argv.slice(2), w = +(w0 || 1366); let mau = 0;
   const ok = (c, t) => { console.log((c ? 'ok   ' : 'FALHA ') + t); if (!c) mau++; };
@@ -22,7 +24,7 @@ const { chromium } = require('playwright'), path = require('path');
     return { sit: (await p.$('[data-ds-tab]')) ? num(await tx('[data-ds-n]') || '1') : 0, n: +(c[1] || 0), r: c[3] ? num(c[3].split(' USD')[0]) : null, top: l[0], anos: y };
   };
   console.log('     ' + (await tx('[data-ds-kpis]')).slice(0, 260)); ok(!/pode ser sorte/i.test(await tx('[data-painel="desc"]')), 'sem o quadro da sorte');
-  console.log('     ' + await tx('[data-ds-sem]')); ok(await p.$$eval('[data-ds-sem] button[data-a="combo"]', a => a.length) === 5 && /Há \d+ entrada|Sem entradas/.test(await tx('[data-ds-ab]')) && !/Procurámos|até 5 sessões, e nenhuma/.test(await tx('[data-ds-ab]')), 'semana atual com os cinco dias e a resposta');
+  console.log('     ' + await tx('[data-ds-sem]')); ok(await p.$$eval('[data-ds-sem] button[data-a="combo"]', a => a.length) === 5 && !/\d+ de \d+ anos/.test(await tx('[data-ds-sem] .ps-dtl-dias')) && /Há \d+ entrada|Sem entradas/.test(await tx('[data-ds-ab]')) && !/Procurámos|até 5 sessões, e nenhuma/.test(await tx('[data-ds-ab]')), 'semana atual com os cinco dias e a resposta');
   if (await p.$('[data-ds-vazio]')) ok((await tx('[data-ds-vazio]')).length > 20 && !(await p.isVisible('[data-bloco="desc-tab"]')), 'sem situações: a página explica: ' + await tx('[data-ds-vazio]'));
   else {
     const X = await ler();
@@ -47,40 +49,57 @@ const { chromium } = require('playwright'), path = require('path');
     ok(/^O que aconteceu em cada ano/.test(det) && !/ISO/.test(det), 'clicar abre o detalhe com título genérico: ' + det.slice(0, 120));
     await lin.click(); ok(!(await p.isVisible('[data-bloco="combo"]')), 'clicar outra vez fecha'); await lin.click(); await p.waitForTimeout(700);
   }
-  if (await p.$('[data-ds-tab]')) ok(/o alvo é o ótimo/.test(await tx('[data-ds-pq]')), 'explica o porquê: ' + await tx('[data-ds-pq]'));
+  if (await p.$('[data-ds-tab]')) ok(/situaç(ão|ões) do ótimo para todos os anos/.test(await tx('[data-ds-pq]')), 'explica o porquê: ' + await tx('[data-ds-pq]'));
+  // coerência (27/12/2026, pedido do André): tudo na página mostra as mesmas situações
+  const coerente = async quando => {
+    const c = await p.evaluate(() => {
+      const J = JSON.parse(document.querySelector('[data-pl]').dataset.pl), D = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'], K = {}; document.querySelectorAll('[data-ds-kpis] .ps-kpi').forEach(x => { K[x.querySelector('span').innerText] = [x.querySelector('b').innerText, x.querySelector('small').innerText]; });
+      const baixo = [...document.querySelectorAll('[data-corpo-desc] tr[data-v]')].map(r => r.children[0].innerText + '-' + D.indexOf(r.children[1].innerText) + '-' + r.children[2].innerText).sort(), n = x => x == null ? null : parseFloat(x.replace(',', '.'));
+      const pior = [...document.querySelectorAll('[data-corpo-desc] tr[data-v]')].map(r => [r.dataset.v.split('|')[0], n(r.children[5].innerText)]);
+      return { P: J.plano, K, baixo, pior, tab: document.querySelectorAll('[data-pl-sit]>tbody>tr:not(.ps-pl-det)').length, macro: document.querySelector('[data-ds-n]') ? n(document.querySelector('[data-ds-n]').innerText) : document.querySelector('[data-ds-tab]') ? 1 : 0, prox: document.querySelector('[data-pl]').dataset.plProx, cart: (document.querySelector('[data-ds-prox]') || { dataset: {} }).dataset.dsProx || '', marc: document.querySelectorAll('[data-pl-sit] tr.ps-pl-prx').length, frase: document.querySelector('[data-ds-ab]').innerText,
+        barras: [...document.querySelectorAll('[data-mapa] .ps-dtl-b.todos')].map(x => +x.dataset.w), leg: document.querySelector('[data-mapa] .ps-leg').innerText, sess: document.querySelector('[data-campo="sess"]').innerText, cresc: document.querySelector('[data-campo="cresc"] span').innerText, graf: document.querySelector('[data-bloco="serie"] .ps-card-body b').innerText, serie: document.querySelector('[data-bloco="serie"]').innerText.match(/Supabase \(([\d\s.]+) sess/)[1] };
+    });
+    const pn = v => String(v).replace('.', ','), P = c.P, mx = Math.max(0, ...P.map(x => x[2])), dt = d => +d.slice(8) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4), mal = [];
+    const ve = (q, t) => { if (!q) mal.push(t); };
+    ve(c.K['Situações em todos os anos'][0] === String(P.length), 'cartão ' + c.K['Situações em todos os anos'][0]); ve(c.tab === P.length, 'tabela do ótimo ' + c.tab); ve(c.macro === P.length, 'macro ' + c.macro);
+    ve(JSON.stringify(c.baixo) === JSON.stringify(P.map(x => x[0] + '-' + x[1] + '-+' + pn(x[2]) + '%').sort()), 'tabela de baixo ' + c.baixo); ve(c.barras.every(w => P.some(x => x[0] === w)), 'linha do tempo ' + c.barras); ve(!P.length || c.leg.includes('até +' + pn(mx) + '%'), 'legenda ' + c.leg);
+    ve(!P.length || c.K['Melhor situação'][0].startsWith('+' + pn(mx) + '% em até '), 'melhor'); ve(c.cart === c.prox && c.marc === (c.prox ? 1 : 0), 'próxima ' + c.cart + ' ' + c.prox + ' ' + c.marc); ve(!/Próxima entrada/.test(c.frase) || c.frase.includes(dt(c.prox)) || /Há \d+ entrada/.test(c.frase), 'frase ' + c.frase);
+    const baixa = c.pior.filter(x => { const q = P.find(y => y[0] + '-' + y[1] === x[0]); return !q || x[1] < q[4] - 0.051; }); ve(!baixa.length, 'pior ano abaixo do que subiu sempre ' + JSON.stringify(baixa));
+    ve(c.sess === c.serie, 'sessões ' + c.sess + ' ' + c.serie); ve(c.cresc === c.graf, 'crescimento ' + c.cresc + ' ' + c.graf);
+    ok(!mal.length, 'coerência ' + quando + ': ' + P.length + ' situações no cartão, na linha do tempo (' + new Set(c.barras).size + ' semanas), no ótimo, na Visão macro e em baixo; próxima ' + c.prox + (mal.length ? ' MAL: ' + mal.join('; ') : ''));
+  };
+  await coerente('de origem');
   // «i» de cada dia da semana atual: abre os cenários desse dia (as contas estão em testar_cenarios_dia.js)
   { const ii = p.locator('[data-ds-sem] [data-a="dsInfo"]'), n = await ii.count(); let bem = 0; for (let i = 0; i < n; i++) { await ii.nth(i).click(); if (/^Cenários com abertura à (segunda|terça|quarta|quinta|sexta), /.test(await tx('[data-ds-dlg] h3'))) bem++; await p.keyboard.press('Escape'); }
     ok(n === 5 && bem === 5, '«i» nos ' + n + ' dias da semana'); await p.locator('[data-ds-sem]').screenshot({ path: 'sem_' + sym + '_' + w + '.png' }); }
   // botões do dia: só o ótimo (maior alvo, prazo mais curto) tem estrela; os outros só as vezes; dica completa; «i» com a lista das que aconteceram sempre
   if (await p.$('[data-ds-tab]')) {
-    const sems = await p.$$eval('[data-mapa] .ps-dtl-b', a => a.map(x => x.dataset.w)); let mal = [], comE = 0;
+    const sems = await p.$$eval('[data-mapa] .ps-dtl-b', a => a.map(x => x.dataset.w)), PL = JSON.parse(await p.getAttribute('[data-pl]', 'data-pl')).plano, pn = v => String(v).replace('.', ','); let mal = [], comE = 0;
     for (const s of sems) {
       await p.evaluate(s => { const x = document.querySelector('[data-mapa] .ps-dtl-b[data-w="' + s + '"]'); if (x.getAttribute('aria-pressed') !== 'true') x.click(); }, s);
-      const D = await p.$$eval('.ps-dtl-dias [data-dia]', a => a.map(x => ({ o: x.classList.contains('otimo'), t: x.textContent, tip: x.title, s: x.querySelector('small').textContent }))), barra = await p.$eval('[data-mapa] .ps-dtl-b[data-w="' + s + '"]', x => x.classList.contains('todos'));
-      const X = D.map(d => { const m = /\+([\d,]+)% em (\d+) sess\S+ (\d+) de (\d+) anos/.exec(d.tip); return m && { d, g: +m[1].replace(',', '.'), k: +m[2], sempre: m[3] === m[4], v: m[3] + '/' + m[4] }; }).filter(Boolean), O = X.filter(x => x.d.o);
-      const melhor = X.filter(x => x.sempre && !/Sem entrada/.test(x.d.tip)).sort((a, b) => b.g - a.g || a.k - b.k)[0];
-      if (O.length !== (barra ? 1 : 0) || X.some(x => x.d.o ? !/★/.test(x.d.t) || !x.d.s.startsWith(x.v + ', +') : x.d.s !== x.v || /★/.test(x.d.t)) || (O[0] && (O[0].g !== melhor.g || O[0].k !== melhor.k))) mal.push(s + JSON.stringify(D.map(d => d.t)));
-      if (O.length) { comE++; if (comE === 1) { const nS = X.filter(x => x.sempre).length; await p.click('[data-mapa] .ps-dtl-dias [data-a="dsInfo"]'); const nl = await p.locator('[data-ds-dlg] .ps-dtl-sit li').count(); ok(nl === nS && await p.locator('[data-ds-dlg] li.otimo').count() === 1, '«i» do dia: ' + nl + ' situações na semana ' + s); await p.screenshot({ path: 'dia_' + sym + '_' + w + '.png' }); await p.keyboard.press('Escape'); await p.locator('[data-mapa]').screenshot({ path: 'dias_' + sym + '_' + w + '.png' }); } }
+      const D = await p.$$eval('.ps-dtl-dias [data-dia]', a => a.map(x => ({ v: x.dataset.dia, o: x.classList.contains('otimo'), t: x.textContent, tip: x.title }))), barra = await p.$eval('[data-mapa] .ps-dtl-b[data-w="' + s + '"]', x => x.classList.contains('todos')); let est = 0;
+      D.forEach(d => { const c = PL.find(x => x[0] + '-' + x[1] === d.v), e = !!c && !/Sem entrada/.test(d.tip); est += e; if (d.o !== e || /★/.test(d.t) !== e || (e && !d.t.includes('+' + pn(c[2]) + '%'))) mal.push(d.v + ' ' + d.t); }); if (barra !== est > 0) mal.push('barra ' + s);
+      if (est) { comE++; if (comE === 1) { await p.click('[data-mapa] .ps-dtl-dias [data-a="dsInfo"]'); ok(await p.locator('[data-ds-dlg] .ps-dtl-sit li.otimo').count() === est, '«i» do dia, semana ' + s + ': ' + (await tx('[data-ds-dlg]')).slice(0, 200)); await p.screenshot({ path: 'dia_' + sym + '_' + w + '.png' }); await p.keyboard.press('Escape'); await p.locator('[data-mapa]').screenshot({ path: 'dias_' + sym + '_' + w + '.png' }); } }
     }
-    if (sym === 'TSLA' && !dia) { await p.evaluate(() => document.querySelector('[data-mapa] .ps-dtl-b[data-w="24"]').click()); const s5 = await p.$eval('[data-dia="24-5"]', x => x.title + x.className); ok(/Sem entrada em 2027/.test(s5) && !/otimo/.test(s5), 'feriado de 18/06/2027 sem destaque: ' + s5); await p.locator('[data-mapa]').screenshot({ path: 'dias24_' + sym + '_' + w + '.png' }); }
+    if (sym === 'TSLA' && !dia) { await p.evaluate(() => document.querySelector('[data-mapa] .ps-dtl-b[data-w="24"]').click()); await p.locator('[data-mapa]').screenshot({ path: 'dias24_' + sym + '_' + w + '.png' }); }
     ok(!mal.length && sems.length > 40, 'dia ótimo em destaque: ' + comE + ' de ' + sems.length + ' semanas' + (mal.length ? '; mal: ' + mal.slice(0, 3) : ''));
   }
   const larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); ok(larg[0] <= larg[1], 'sem scroll horizontal: ' + larg);
   await p.locator('[data-painel="desc"]').screenshot({ path: 'desc_' + sym + '_' + w + '.png' });
   for (const x of (esp || '').split('|').filter(Boolean)) {
-    const [c, j] = x.split('='), v = c.split(','), E = JSON.parse(j), K = ['k', 'gm', 'anos', 'custo'];
+    const [c, j] = x.split('='), v = c.split(','), E = lerPy(j), K = ['k', 'gm', 'anos', 'custo'];
     for (let i = 0; i < 4; i++) await p.$eval('[data-ds="' + K[i] + '"]', (q, val) => { q.value = val; q.dispatchEvent(new Event('input', { bubbles: true })); }, v[i]);
     await p.waitForTimeout(300); const X = await ler();
-    ok(X.sit === E.sit && X.n === E.n && Math.abs(X.r - E.r) < 0.006, c + ': página = Python: ' + X.sit + ' situações, ' + X.n + ' operações, ' + X.r + ' USD' + (X.r === E.r ? '' : ' (Python ' + j + ')'));
+    await coerente(c); ok(X.sit === E.sit && X.n === E.n && Math.abs((X.r || 0) - E.r) < 0.006, c + ': página = Python: ' + X.sit + ' situações, ' + X.n + ' operações, ' + X.r + ' USD' + (X.r === E.r ? '' : ' (Python ' + E.r + ')'));
   }
   // abrir cada alvo da Visão macro: as operações têm de somar o total e, com o JSON do Python (--ops), ser as mesmas
   if (await p.$('[data-ds-tab]')) {
-    const E = esp && esp.includes('"ops": [[') ? JSON.parse(esp.split('|').pop().split('=').slice(1).join('=')).ops : null, X = await ler(), gs = await p.$$eval('[data-ds-g]', a => a.map(x => x.dataset.dsG)); let n = 0, l = 0, dif = 0;
+    const E = esp ? lerPy(esp.split('|').pop().split('=')[1]).ops : null, X = await ler(), gs = await p.$$eval('[data-ds-g]', a => a.map(x => x.dataset.dsG)); let n = 0, l = 0, dif = 0;
     for (const g of gs) {
       await p.click('[data-ds-g="' + g + '"]');
       const o = await p.$$eval('.ps-ds-opt tbody tr', a => a.map(r => [...r.children].map(c => c.innerText.trim()))); n += o.length; l += o.reduce((s, r) => s + num(r[4].split(' USD')[0]), 0);
       if (E) { const pt = d => d.split('-').reverse().map((x, i) => i ? x : String(+x)).join('/'), DI = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'];
-        const a = o.map(r => [r[0].replace('\n', ', '), r[1].split('\n')[0], r[2].split('\n')[0], r[3]].join('|')).sort(), b = E.filter(x => x[0] === +g).map(x => ['Semana ' + x[1] + ', ' + DI[x[2]], pt(x[3]), pt(x[4]), x[5]].join('|')).sort(); if (a.length !== b.length) dif++; a.forEach((x, i) => { if (x !== b[i]) { if (!dif) console.log('     ' + x + ' <> ' + b[i]); dif++; } }); }
+        const a = o.map(r => [r[0].replace('\n', ', '), r[1].split('\n')[0], r[3]].join('|')).sort(), b = E.filter(x => x[0] === +g).map(x => ['Semana ' + x[1] + ', ' + DI[x[2]], pt(x[3]), x[5]].join('|')).sort(); if (a.length !== b.length) dif++; a.forEach((x, i) => { if (x !== b[i]) { if (!dif) console.log('     ' + x + ' <> ' + b[i]); dif++; } }); }
       if (g === gs[0]) { await p.locator('[data-ds-tab]').screenshot({ path: 'ops_' + sym + '_' + w + '.png' }); 
         const bi = p.locator('.ps-ds-opt [data-a="dsInfo"]'); ok(await bi.count() === 2, '«i» na Compra e na Venda'); await bi.nth(1).scrollIntoViewIfNeeded(); await p.waitForTimeout(150); await bi.nth(1).hover(); await p.waitForTimeout(100);
         const dc = await p.$eval('[data-dica-el]', x => { const r = x.getBoundingClientRect(); return [x.innerText, r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight]; }).catch(() => ['', false]); ok(/máximo da sessão/.test(dc[0]) && dc[1], 'dica visível: ' + dc[0]); await p.screenshot({ path: 'dica_' + sym + '_' + w + '.png' });
