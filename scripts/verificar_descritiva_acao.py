@@ -17,7 +17,7 @@ for i in range(1, N):
     if AJ[i] > 0 and AJ[i - 1] > 0:
         q = 1 - (AJ[i - 1] / C[i - 1]) / (AJ[i] / C[i])
         if 1e-4 < q < 0.5: DV[i] = C[i - 1] * q
-meio = lambda v: int(np.floor(v * 200 + 1e-9)) if v >= 0 else -1      # em meios pontos percentuais
+meio = lambda v: int(np.floor(v * 200 + 1e-4)) if v >= 0 else -1      # em meios pontos percentuais; a folga cobre o arredondamento dos preços (float32)
 def escolher(l):
     if len(l) < A or any(i is None for _, i in l): return None
     m = None

@@ -8,7 +8,7 @@ det: por «alvo|prazo» do mapa: h de n anos, mn e med sessões até ao alvo, rm
 no fecho do último dia), pior ano, dd maior queda abaixo da compra antes da venda, e cada ano: [ano, sessão ou 0, resultado, compra, venda, queda].
 uso: python verificar_dia_acao.py SIMB SEMANA-DIA [SEMANA-DIA ...]   (JSON)"""
 import sys, io, json, urllib.request, datetime as dt, pyarrow.parquet as pq
-s = sys.argv[1]; COL = (1, 2, 3, 5, 10, 15, 20, 30, 45, 63); CU = 0.002; EPS = 5e-12
+s = sys.argv[1]; COL = (1, 2, 3, 5, 10, 15, 20, 30, 45, 63); CU = 0.002; EPS = 5e-7             # folga para o arredondamento dos preços (float32)
 t = pq.read_table(io.BytesIO(urllib.request.urlopen('https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s).read())).to_pylist()
 for r in t: r['d'] = dt.date.fromisoformat(str(r['data'])[:10])
 t.sort(key=lambda r: r['d']); V = [r for r in t if all((r[c] or 0) > 0 for c in ('open', 'high', 'low', 'close'))]; div = {}
