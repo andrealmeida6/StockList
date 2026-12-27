@@ -1,6 +1,6 @@
 # Alvo mais conservador no ótimo do ano
 
-Estudo de 27/12/2026 que fundamenta a regra usada em «Ótimo para todos os anos do histórico», na página de cada ação.
+Estudo de 27/12/2026 que fundamenta a regra usada em «Ótimo para todos os anos do histórico», na página de cada ação. No mesmo dia, o prolongamento até 63 sessões deu lugar à saída pelo tempo (`../sinais_saida/`); o alvo e o resto da regra mantêm-se.
 
 ## Pergunta
 

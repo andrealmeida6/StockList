@@ -1,0 +1,12 @@
+TSLA 127 operações, 92.9% chegam ao alvo, resultado médio +0.38%
+  caiu  5% numa semana:  29.1% das operações (37); dessas,  75.7% ainda chegaram ao alvo; manter  -2.29%, vender  -4.81% (em média); sinal na sessão 2 (mediana)
+  caiu  8% numa semana:  18.1% das operações (23); dessas,  60.9% ainda chegaram ao alvo; manter  -4.86%, vender -10.85% (em média); sinal na sessão 4 (mediana)
+  caiu 10% numa semana:  13.4% das operações (17); dessas,  52.9% ainda chegaram ao alvo; manter  -6.18%, vender -13.89% (em média); sinal na sessão 5 (mediana)
+  caiu 15% numa semana:   8.7% das operações (11); dessas,  45.5% ainda chegaram ao alvo; manter  -8.41%, vender -22.42% (em média); sinal na sessão 11 (mediana)
+  caiu 20% numa semana:   4.7% das operações (6); dessas,  50.0% ainda chegaram ao alvo; manter  -6.58%, vender -29.04% (em média); sinal na sessão 13 (mediana)
+  8 operações acabam no limite de 63 sessões (com dados até à 126.ª)
+    a perder  0% a   5% na 63.ª:    1; vender aí   -2.8%; esperar pelo preço de compra até à 126.ª  -15.5% (voltam  0.0%)
+    a perder  5% a  10% na 63.ª:    1; vender aí   -7.2%; esperar pelo preço de compra até à 126.ª   -6.1% (voltam  0.0%)
+    a perder 10% a  15% na 63.ª:    1; vender aí  -11.4%; esperar pelo preço de compra até à 126.ª   +0.8% (voltam 100.0%)
+    a perder 15% a  20% na 63.ª:    2; vender aí  -15.6%; esperar pelo preço de compra até à 126.ª   +0.0% (voltam 100.0%)
+    a perder 20% a  30% na 63.ª:    3; vender aí  -25.2%; esperar pelo preço de compra até à 126.ª  -23.3% (voltam  0.0%)

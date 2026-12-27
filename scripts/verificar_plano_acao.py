@@ -1,4 +1,4 @@
-"""Verificação independente do «Plano do ano» da Estatística descritiva (26/12/2026; regra mais conservadora desde 27/12/2026).
+"""Verificação independente do «Plano do ano» da Estatística descritiva (26/12/2026; regra mais conservadora e saída pelo tempo desde 27/12/2026).
 Situação: semana ISO (1 a 52) + dia de entrada + alvo, iguais em todos os anos. Compra na abertura; vende ao alvo na 1.ª sessão em
 que o máximo lá chega.
 Alvo: para cada prazo k (até 63) vê-se a subida, em passos de 0,5%, que aconteceu em todos os anos; o alvo é METADE dela (arredondada
@@ -6,23 +6,26 @@ para baixo a 0,5%) e nunca passa de 3% (ou do alvo mínimo, se for maior). Só s
 Plano: cadeia de situações que nunca se sobrepõem em nenhum ano do histórico (a seguinte só pode entrar no dia em que, em todos os
 anos, o prazo k da anterior já acabou; o prazo tem de acabar dentro do ano ISO), com o maior ganho composto. Empates: entre planos com
 o mesmo ganho fica o que entra mais tarde e com o prazo mais curto.
-Operação: fica aberta até chegar ao alvo, no máximo 63 sessões ao todo (pode passar para o ano seguinte, e então as situações desse ano só
-entram depois de ela fechar); se não chegar, vende-se ao fecho da 63.ª sessão. É «prolongada» se chegar mais tarde do que em todos os
-anos usados na procura. No fim dos dados, a que ainda não chegou nem esgotou o limite está em aberto e vale ao último fecho.
+Operação (saída pelo tempo, estudo em scripts/sinais_saida/): até à sessão m, a do ano que mais demorou entre os usados na procura, a
+ordem de venda está no alvo. A partir da sessão m + 1 deixa de se esperar pelo alvo: a ordem passa para o preço de compra e desce 0,1%
+em cada sessão (compra x (1 - 0,001 n), com n = 0 na sessão m + 1); vende na primeira sessão em que o máximo lá chega, ao maior entre
+a abertura e esse preço, mas nunca a mais do que o preço do alvo. Se não, vende ao fecho da 126.ª sessão. Pode passar para o ano
+seguinte, e então as situações desse ano só entram depois de ela fechar. No fim dos dados, a que ainda não saiu está em aberto e vale
+ao último fecho.
 Em cada ano (fora): a partir de 5 anos de histórico (o primeiro conta, mesmo incompleto); para o ano ISO Y só entram os anos ISO
 anteriores e as janelas acabadas antes da 1.ª sessão de Y; exige-se que a situação tenha acontecido em todos eles, com o mínimo de ANOS
 anos ou, se ainda não os havia, de tantos quantos os anos completos que já tinham passado. Dividendos entre a compra e a venda somados;
 custo por operação. composta: média composta por ano (fora, manter) nos anos de «fora» com operações.
 Saída: plano [semana, dia, alvo, sessões do ano que mais demorou, subida em todos os anos, prazo dessa subida]; anos [ano, operações, no alvo,
-bolsa fechada, saltadas, resultado, pior queda, prolongadas]; fora: o mesmo e o n.º de situações do plano; ops [ano, data, semana, dia, alvo,
-sessões do ano que mais demorou, compra, venda, sessão em que chegou ou 0, sessões aberta, estado, até onde subiu, resultado, data da venda], com
-estado alvo | prolongada | limite | aberta.
-uso: python verificar_plano_acao.py SIMB [GMIN=1] [ANOS=10] [CUSTO%=0.2] [PRAZO=63]     (JSON; o prazo é o limite de sessões de cada
-operação; LIMITE=<sessões> no ambiente muda só até quando se prolonga, sem mudar a procura) na última linha)"""
+bolsa fechada, saltadas, resultado, pior queda, saídas pelo tempo, vendidas no limite]; fora: o mesmo e o n.º de situações do plano; ops [ano,
+data, semana, dia, alvo, sessões do ano que mais demorou, compra, venda, sessão em que chegou ao alvo ou 0, sessões aberta, estado, até onde subiu
+no prazo da procura, resultado, data da venda], com estado alvo | tempo | limite | aberta.
+uso: python verificar_plano_acao.py SIMB [GMIN=1] [ANOS=10] [CUSTO%=0.2] [PRAZO=63]     (JSON na última linha; o prazo só limita a procura;
+LIMITE=<sessões> e DESCE=<% por sessão> no ambiente mudam a saída pelo tempo, 126 e 0,1 de origem)"""
 import sys, io, os, json, math, urllib.request, datetime as dt
 import pyarrow.parquet as pq
 s = sys.argv[1]; GM, A, CU, KM = [f(sys.argv[i]) if len(sys.argv) > i else d for i, f, d in ((2, float, 1), (3, int, 10), (4, float, .2), (5, int, 63))]
-NS = 260; cu = CU / 100; G2 = round(GM * 2); MARGEM, TETO, LIMITE, INICIO = 0.5, max(3, GM), int(os.environ.get('LIMITE', KM)), 5; T2 = round(TETO * 2)
+NS = 260; cu = CU / 100; G2 = round(GM * 2); MARGEM, TETO, LIMITE, DESCE, INICIO = 0.5, max(3, GM), int(os.environ.get('LIMITE', 126)), float(os.environ.get('DESCE', 0.1)), 5; T2 = round(TETO * 2)
 fx = os.environ.get('PARQUET') or 'https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s
 t = pq.read_table(io.BytesIO(open(fx, 'rb').read() if os.path.exists(fx) else urllib.request.urlopen(fx).read())).to_pydict()
 n0 = len(t['data']); dia = lambda i: dt.date.fromisoformat(str(t['data'][i])[:10]); p = lambda c, i: t[c][i] or 0
@@ -72,21 +75,28 @@ def plano(yT=None, A=A):
         if esc[sl] and best[sl] > best[sl + 1] + 1e-12: g, k, f, sb, m = esc[sl]; pl.append((sl // 5 + 1, sl % 5 + 1, g, m, sb, k)); sl = f
         else: sl += 1
     return pl
+def operacao(j, g, m):
+    """estado, sessões aberta e preço de venda de uma compra na abertura da sessão j, com alvo g e m sessões no ano que mais demorou"""
+    e = chega(j, g, m)
+    if e: return 'alvo', e, O[j] * (1 + g / 100)
+    for q in range(m, min(LIMITE, N - j)):
+        ordem = O[j] * (1 + (0 - DESCE * (q - m)) / 100)
+        if H[j + q] >= ordem: return 'tempo', q + 1, min(max(ordem, O[j + q]), O[j] * (1 + round(g * 2) / 200))
+    if j + LIMITE > N: return 'aberta', N - j, fecho[D[N - 1]]
+    return 'limite', LIMITE, fecho[D[j + LIMITE - 1]]
 def correr(pl, y, livre):
-    v = 1.0; n = h = pr = fe = sa = 0; dd = 0.0; ops = []
+    v = 1.0; n = h = pt = lm = fe = sa = 0; dd = 0.0; ops = []
     for w, d, g, m, sb, k in pl:
         x = dt.date.fromisocalendar(y, w, d)
         if x > D[-1] or x < D[0]: continue
         j = pos.get(x)
         if j is None: fe += 1; continue
         if j < livre: sa += 1; continue
-        e = chega(j, g, LIMITE); q = e or min(LIMITE, N - j)             # q: sessões que ficou aberta
-        est = ('alvo' if e <= m else 'prolongada') if e else 'aberta' if j + LIMITE > N else 'limite'
-        venda = O[j] * (1 + g / 100) if e else fecho[D[j + q - 1]]
+        est, q, venda = operacao(j, g, m); e = q if est == 'alvo' else 0       # q: sessões que ficou aberta
         r = venda / O[j] - 1 + sum(div.get(D[i], 0) for i in range(j + 1, j + q)) / O[j] - cu
-        dd = min([dd] + [minimo[D[i]] / O[j] - 1 for i in range(j, j + q) if D[i] in minimo]); n += 1; h += e > 0; pr += est == 'prolongada'; v *= 1 + r; livre = j + q
-        ops.append([y, x.isoformat(), w, d, g, m, round(O[j], 6), round(venda, 6), e, q, est, round(max(H[j:j + LIMITE]) / O[j] - 1, 6), round(r, 6), D[j + q - 1].isoformat()])
-    return [y, n, h, fe, sa, round(v - 1, 5), round(dd, 5), pr], ops, livre
+        dd = min([dd] + [minimo[D[i]] / O[j] - 1 for i in range(j, j + q) if D[i] in minimo]); n += 1; h += e > 0; pt += est == 'tempo'; lm += est == 'limite'; v *= 1 + r; livre = j + q
+        ops.append([y, x.isoformat(), w, d, g, m, round(O[j], 6), round(venda, 6), e, q, est, round(max(H[j:j + KM]) / O[j] - 1, 6), round(r, 6), D[j + q - 1].isoformat()])
+    return [y, n, h, fe, sa, round(v - 1, 5), round(dd, 5), pt, lm], ops, livre
 def manter(y):
     I = [i for i in range(N) if IY[i] == y]
     return round((fecho[D[I[-1]]] + sum(div.get(D[i], 0) for i in I[1:])) / O[I[0]] - 1, 5)
@@ -98,7 +108,7 @@ for y in range(IY[0] + INICIO, IY[-1] + 1): q = plano(y, min(A, y - prim)); a, o
 print('%s, alvo ≥ %g%%, %d anos ou mais, custos %g%%: plano com %d situações' % (s, GM, A, CU, len(P)))
 for w, d, g, m, sb, k in P: print('  semana %d %s: +%g%%, chegou sempre em até %d sessões (subiu sempre +%g%% em até %d)' % (w, ' seg ter qua qui sex'.split(' ')[d], g, m, sb, k))
 print('  no passado:', ', '.join('%d %+.1f%% (%d/%d)' % (a[0], a[5] * 100, a[2], a[1]) for a in anos))
-print('  procurado só com os anos anteriores:', ', '.join('%d %+.1f%% (%d/%d, %d prolongadas; %d fechadas, %d saltadas)' % (a[0], a[5] * 100, a[2], a[1], a[7], a[3], a[4]) for a in fora))
+print('  procurado só com os anos anteriores:', ', '.join('%d %+.1f%% (%d/%d no alvo, %d pelo tempo, %d no limite; %d fechadas, %d saltadas)' % (a[0], a[5] * 100, a[2], a[1], a[7], a[8], a[3], a[4]) for a in fora))
 print('  comprar e manter:', ', '.join('%d %+.1f%%' % (y, manter(y) * 100) for y in range(IY[0], IY[-1] + 1)))
 F = [a for a in fora if a[1]]; comp = lambda l: round(math.prod(1 + x for x in l) ** (1 / len(l)) - 1, 5) if l else 0
-print(json.dumps({'composta': [comp([a[5] for a in F]), comp([manter(a[0]) for a in F])], 'plano': [list(x) for x in P], 'anos': anos, 'fora': fora, 'manter': {y: manter(y) for y in range(IY[0], IY[-1] + 1)}, 'opsP': opsP, 'opsF': opsF, 'planosF': planosF}))
+print(json.dumps({'saida': [LIMITE, DESCE], 'composta': [comp([a[5] for a in F]), comp([manter(a[0]) for a in F])], 'plano': [list(x) for x in P], 'anos': anos, 'fora': fora, 'manter': {y: manter(y) for y in range(IY[0], IY[-1] + 1)}, 'opsP': opsP, 'opsF': opsF, 'planosF': planosF}))
