@@ -803,3 +803,4 @@ Pedido do André: o ótimo de uma situação dá pouco por ano; procurar outro �
   - **Rejeitado pelo André:** dividir o dinheiro em duas metades, uma de reserva.
   - **Onde se liga:** `DS_SOB` em `site/app.js` e `SOBREPOR` em `scripts/verificar_plano_acao.py`; para as outras ações basta acrescentar o símbolo aos dois. `SOBREPOR=0` no ambiente repõe a regra de uma de cada vez (é o que usam os `conferir.py` dos estudos).
   - **Verificação:** 201 compras iguais entre a página, o verificador em Python e uma simulação independente dia a dia; KO, AAPL e NVDA sem nenhuma diferença.
+- **Texto da saída pelo tempo (27/12/2026, dúvida do André: a compra de 26/01/2026 na TSLA vendeu a -6,4% e a página dizia que «voltou ao preço de compra»):** a nota «pelo tempo» diz agora em quanto estava a ordem no dia da venda e quanto era abaixo da compra (nesse caso, 416,08 USD, 6,5% abaixo). A coluna «Pelo tempo», a janela do ótimo e a página Método dizem o mesmo. A regra não mudou.
