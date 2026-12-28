@@ -8,14 +8,14 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
   const ctx = await b.newContext({ viewport: { width: w, height: 900 }, locale: 'pt-PT' }); await ctx.addInitScript(() => localStorage.setItem('stocklist.sessao', 'jose.cruz'));
   if (pasta !== '-') await ctx.route(u => u.href.startsWith(base), r => { const u = new URL(r.request().url()).href.slice(base.length).split(/[?#]/)[0] || 'index.html', f = path.join(pasta, u); return /^(index\.html|site\/[^/]+\.(js|css))$/.test(u) && fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: u.endsWith('.js') ? 'application/javascript' : u.endsWith('.css') ? 'text/css' : 'text/html' }) : r.continue(); });
   const p = await ctx.newPage(); p.on('pageerror', e => erros.push(e.message));
-  await p.goto(base + '#acao-' + sym); await p.waitForSelector('[data-ds-tab],[data-ds-vazio]', { timeout: 40000 });
+  await p.goto(base + '#acao-' + sym); await p.waitForSelector('[data-pl]', { timeout: 40000 });
   // a mesma configuração em todas as ações: título, linha do tempo, ótimo; sem os quatro cartões
   const ord = await p.evaluate(() => { const c = document.querySelector('[data-ds-pl]'); if (!c) return null; const y = s => { const x = c.querySelector(s); return x ? Math.round(x.getBoundingClientRect().top) : null; }; return { y: [y('h3'), y('[data-mapa] .ps-dtl-b'), y('.ps-pl-cab')], kpi: c.querySelectorAll('.ps-kpi').length, mapas: document.querySelectorAll('[data-mapa]').length, n: c.querySelectorAll('.ps-dtl-b').length, h: c.querySelector('#ps-pl-h') && c.querySelector('#ps-pl-h').innerText }; });
   ok(ord && ord.y.every((v, i) => v != null && (!i || v > ord.y[i - 1])) && !ord.kpi && ord.mapas === 1 && ord.n >= 52 && ord.h === 'Ótimo para todos os anos do histórico', sym + ': título, linha do tempo e ótimo, sem cartões: ' + JSON.stringify(ord));
   const semanas = () => p.$$eval('[data-ds-pl] [data-mapa] .ps-dtl-b', a => a.length);
   if (!fpy) await p.locator('[data-ds-pl]').screenshot({ path: 'plano0_' + sym + '_' + w + '.png' });
   else if (!JSON.parse(fs.readFileSync(fpy, 'utf8').trim().split('\n').pop()).plano.length) {
-    const X = JSON.parse(await p.getAttribute('[data-pl]', 'data-pl')); ok(!X.plano.length && !(await p.$('[data-pl-sit]')) && /não há situações/.test(await p.$eval('.ps-pl-n2', x => x.innerText)), 'sem situações, como no Python: mensagem curta');
+    const X = JSON.parse(await p.getAttribute('[data-pl]', 'data-pl')); ok(!X.plano.length && !(await p.$('[data-pl-sit]')) && /^(Esta ação tem [\d,]+ anos de histórico e são precisos \d+\.|Com os valores da calculadora, não há situações que tenham acontecido em todos os anos\. Baixe o alvo mínimo ou aumente o prazo máximo\.)$/.test(await p.$eval('[data-ds-vazio]', x => x.innerText)), 'sem situações, como no Python: ' + await p.$eval('[data-ds-vazio]', x => x.innerText));
     if (await p.$('[data-a="dsPlAnos"]')) { await p.click('[data-a="dsPlAnos"]'); ok(!!(await p.$('[data-pl-anos]')) && await semanas() >= 52, 'cada ano à vista'); await p.click('[data-a="dsPlAnos"]'); }
     await p.locator('[data-ds-pl]').screenshot({ path: 'plano0_' + sym + '_' + w + '.png' });
   } else {

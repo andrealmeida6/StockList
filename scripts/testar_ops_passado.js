@@ -168,7 +168,7 @@ const [base, local, passado, sym, pasta] = process.argv.slice(2);
     ok(larg[0] <= larg[1], 'Oportunidades mais larga do que o ecrã: ' + larg);
     // página da ação
     await p.goto(base + '#acao-' + sym, { waitUntil: 'networkidle' });
-    await p.waitForSelector('[data-ds-tab],[data-ds-vazio]', { timeout: 60000 });   // o conteúdo da tab é testado em testar_descritiva.js
+    await p.waitForSelector('[data-pl]', { timeout: 60000 });   // o conteúdo da tab é testado em testar_descritiva.js
     larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     ok(larg[0] <= larg[1], 'página da ação mais larga do que o ecrã: ' + larg);
     ok(!erros.length, 'erros: ' + erros.join(' | '));

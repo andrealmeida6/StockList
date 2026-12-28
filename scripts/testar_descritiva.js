@@ -1,9 +1,9 @@
 /* Teste do separador «Estatística descritiva» (24/12/2026: situações fixas).
    uso: node testar_descritiva.js <base> <pasta local|-> <SIMB> <largura> ["k,gm,anos,custo=ficheiro com a saída do verificador|..."] [AAAA-MM-DD: finge que hoje é este dia]
    Os valores esperados são os do verificar_plano_acao.py SIMB GM ANOS CUSTO PRAZO (Python independente): cartões, semana, linha do tempo,
-   Visão macro, tabela do ótimo e tabela de baixo têm de mostrar as mesmas situações. */
+   tabela do ótimo e tabela de baixo têm de mostrar as mesmas situações. As operações de cada ano e de cada situação estão em testar_plano_acao.js. */
 const { chromium } = require('playwright'), path = require('path'), fs = require('fs');
-const lerPy = f => { const j = JSON.parse(fs.readFileSync(f, 'utf8').trim().split('\n').pop()), cu = +(process.env.CUSTO || 0.2) / 100, o = j.opsP.filter(x => x[8]).map(x => [x[4], x[2], x[3], x[1], x[13], x[8], x[6], x[12], x[0], x[7]]); return { sit: j.plano.length, n: o.length, r: o.reduce((s, x) => s + x[7], 0), ops: o, plano: j.plano }; };
+const lerPy = f => JSON.parse(fs.readFileSync(f, 'utf8').trim().split('\n').pop());
 (async () => {
   const [base, pasta, sym, w0, esp, dia] = process.argv.slice(2), w = +(w0 || 1366); let mau = 0;
   const ok = (c, t) => { console.log((c ? 'ok   ' : 'FALHA ') + t); if (!c) mau++; };
@@ -16,20 +16,17 @@ const lerPy = f => { const j = JSON.parse(fs.readFileSync(f, 'utf8').trim().spli
   }
   const p = await ctx.newPage(), erros = []; p.on('pageerror', x => erros.push(String(x)));
   if (dia) await p.clock.setFixedTime(new Date(dia + 'T12:00:00Z'));
-  const t0 = Date.now(); await p.goto(base + '#acao-' + sym); await p.waitForSelector('[data-ds-tab],[data-ds-vazio]', { timeout: 40000 }); console.log('     pronto em ' + (Date.now() - t0) + ' ms');
+  const t0 = Date.now(); await p.goto(base + '#acao-' + sym); await p.waitForSelector('[data-pl]', { timeout: 40000 }); console.log('     pronto em ' + (Date.now() - t0) + ' ms');
   const tx = s => p.$eval(s, x => x.innerText.replace(/\s+/g, ' ').trim()).catch(() => ''), num = s => parseFloat(String(s).replace(/[^\d,.−-]/g, '').replace('−', '-').replace(',', '.'));
-  const ler = async () => {
-    const c = await p.$$eval('[data-ds-tab] tr.ps-regra-tot > *', a => a.map(x => x.innerText.replace(/\s+/g, ' '))), l = await p.$$eval('[data-corpo-desc] tr[data-v]', a => a.map(r => [...r.children].map(x => x.innerText.trim())));
-    const y = await p.$$eval('[data-ds-tab] tr.ps-ds-ab:not(.ps-ds-sub):not(.ps-regra-tot)', a => a.map(r => [+r.children[1].innerText, r.children[3].classList.contains('ps-pos')]));
-    return { sit: (await p.$('[data-ds-tab]')) ? num(await tx('[data-ds-n]') || '1') : 0, n: +(c[1] || 0), r: c[3] ? num(c[3].split(' USD')[0]) : null, top: l[0], anos: y };
-  };
+  const plano = async () => JSON.parse(await p.getAttribute('[data-pl]', 'data-pl')), txc = s => p.$eval(s, x => x.textContent.replace(/\s+/g, ' ').trim());
   console.log('     ' + (await tx('[data-ds-kpis]')).slice(0, 260)); ok(!/pode ser sorte/i.test(await tx('[data-painel="desc"]')), 'sem o quadro da sorte');
   console.log('     ' + await tx('[data-ds-sem]')); ok(await p.$$eval('[data-ds-sem] button[data-a="combo"]', a => a.length) === 5 && !/\d+ de \d+ anos/.test(await tx('[data-ds-sem] .ps-dtl-dias')) && /Há \d+ entrada|Sem entradas/.test(await tx('[data-ds-ab]')) && !/Procurámos|até 5 sessões, e nenhuma/.test(await tx('[data-ds-ab]')), 'semana atual com os cinco dias e a resposta');
-  if (await p.$('[data-ds-vazio]')) ok((await tx('[data-ds-vazio]')).length > 20 && !(await p.isVisible('[data-bloco="desc-tab"]')), 'sem situações: a página explica: ' + await tx('[data-ds-vazio]'));
+  // a «Visão macro por ano» saiu (28/12/2026, pedido do André): repetia as situações do ótimo, que chegam sempre ao alvo
+  ok(!(await p.$('[data-ds-tab],[data-ds-tw],[data-ds-g]')) && !/Visão macro/.test(await p.$eval('[data-painel="desc"]', x => x.textContent)), 'sem a Visão macro por ano');
+  if (await p.$('[data-ds-vazio]')) { const v = await tx('[data-ds-vazio]'), H = parseFloat((await tx('[data-ds-kpis] .ps-kpi small')).replace(',', '.')); ok((H < 10 ? /^Esta ação tem [\d,]+ anos de histórico e são precisos 10\.$/ : /^Com os valores da calculadora, não há situações .* Baixe o alvo mínimo ou aumente o prazo máximo\.$/).test(v) && !(await p.$('[data-pl-sit]')) && !(await p.isVisible('[data-bloco="desc-tab"]')), 'sem situações: a página explica: ' + v); }
   else {
-    const X = await ler();
-    ok(X.top[4].split(' em ')[0] === X.top[4].split(' em ')[1], 'melhor situação: ' + X.top.join(' | '));
-    ok(X.anos.reduce((s, x) => s + x[0], 0) === X.n && X.anos.every(x => x[1]), 'lucro em todos os ' + X.anos.length + ' anos e a soma das operações bate (' + X.n + ')');
+    const top = (await p.$$eval('[data-corpo-desc] tr[data-v]', a => a.map(r => [...r.children].map(x => x.innerText.trim()))))[0];
+    ok(top[4].split(' em ')[0] === top[4].split(' em ')[1], 'melhor situação: ' + top.join(' | '));
     ok(await p.$$eval('[data-mapa] .ps-dtl-b.todos', a => a.length) > 0, 'linha do tempo com situações');
     ok(!(await p.isVisible('[data-bloco="combo"]')), 'o detalhe não aparece sem clicar');
     // anos à vista: um ano, outro ano, vários; cada barra com a data certa (semana ISO e dia calculados aqui)
@@ -49,31 +46,32 @@ const lerPy = f => { const j = JSON.parse(fs.readFileSync(f, 'utf8').trim().spli
     ok(/^O que aconteceu em cada ano/.test(det) && !/ISO/.test(det), 'clicar abre o detalhe com título genérico: ' + det.slice(0, 120));
     await lin.click(); ok(!(await p.isVisible('[data-bloco="combo"]')), 'clicar outra vez fecha'); await lin.click(); await p.waitForTimeout(700);
   }
-  if (await p.$('[data-ds-tab]')) ok(/situaç(ão|ões) do ótimo para todos os anos/.test(await tx('[data-ds-pq]')), 'explica o porquê: ' + await tx('[data-ds-pq]'));
+  // o porquê das situações está no «i» do título do ótimo
+  await p.click('.ps-pl-cab [data-a="dsInfo"]'); { const q = await tx('[data-ds-dlg]'); ok(/^Como se escolhe o ótimo Até onde subiu sempre:/.test(q), 'explica o porquê: ' + q.slice(0, 150)); } await p.keyboard.press('Escape');
   // coerência (27/12/2026, pedido do André): tudo na página mostra as mesmas situações
   const coerente = async quando => {
     const c = await p.evaluate(() => {
       const J = JSON.parse(document.querySelector('[data-pl]').dataset.pl), D = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'], K = {}; document.querySelectorAll('[data-ds-kpis] .ps-kpi').forEach(x => { K[x.querySelector('span').innerText] = [x.querySelector('b').innerText, x.querySelector('small').innerText]; });
       const baixo = [...document.querySelectorAll('[data-corpo-desc] tr[data-v]')].map(r => r.children[0].innerText + '-' + D.indexOf(r.children[1].innerText) + '-' + r.children[2].innerText).sort(), n = x => x == null ? null : parseFloat(x.replace(',', '.'));
       const pior = [...document.querySelectorAll('[data-corpo-desc] tr[data-v]')].map(r => [r.dataset.v.split('|')[0], n(r.children[5].innerText)]);
-      return { P: J.plano, K, baixo, pior, tab: document.querySelectorAll('[data-pl-sit]>tbody>tr:not(.ps-pl-det)').length, macro: document.querySelector('[data-ds-n]') ? n(document.querySelector('[data-ds-n]').innerText) : document.querySelector('[data-ds-tab]') ? 1 : 0, prox: document.querySelector('[data-pl]').dataset.plProx, cart: (document.querySelector('[data-ds-prox]') || { dataset: {} }).dataset.dsProx || '', marc: document.querySelectorAll('[data-pl-sit] tr.ps-pl-prx').length, frase: document.querySelector('[data-ds-ab]').innerText,
+      return { P: J.plano, K, baixo, pior, tab: document.querySelectorAll('[data-pl-sit]>tbody>tr:not(.ps-pl-det)').length, prox: document.querySelector('[data-pl]').dataset.plProx, cart: (document.querySelector('[data-ds-prox]') || { dataset: {} }).dataset.dsProx || '', marc: document.querySelectorAll('[data-pl-sit] tr.ps-pl-prx').length, frase: document.querySelector('[data-ds-ab]').innerText,
         barras: [...document.querySelectorAll('[data-mapa] .ps-dtl-b.todos')].map(x => +x.dataset.w), leg: document.querySelector('[data-mapa] .ps-leg').innerText, sess: document.querySelector('[data-campo="sess"]').innerText, cresc: document.querySelector('[data-campo="cresc"] span').innerText, graf: document.querySelector('[data-bloco="serie"] .ps-card-body b').innerText, serie: K['Histórico'][1].match(/, ([\d\s.]+) sess/)[1] };
     });
     const pn = v => String(v).replace('.', ','), P = c.P, mx = Math.max(0, ...P.map(x => x[2])), dt = d => +d.slice(8) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4), mal = [];
     const ve = (q, t) => { if (!q) mal.push(t); };
-    ve(c.K['Situações em todos os anos'][0] === String(P.length), 'cartão ' + c.K['Situações em todos os anos'][0]); ve(c.tab === P.length, 'tabela do ótimo ' + c.tab); ve(c.macro === P.length, 'macro ' + c.macro);
+    ve(c.K['Situações em todos os anos'][0] === String(P.length), 'cartão ' + c.K['Situações em todos os anos'][0]); ve(c.tab === P.length, 'tabela do ótimo ' + c.tab);
     ve(JSON.stringify(c.baixo) === JSON.stringify(P.map(x => x[0] + '-' + x[1] + '-+' + pn(x[2]) + '%').sort()), 'tabela de baixo ' + c.baixo); ve(c.barras.every(w => P.some(x => x[0] === w)), 'linha do tempo ' + c.barras); ve(!P.length || c.leg.includes('até +' + pn(mx) + '%'), 'legenda ' + c.leg);
     ve(!P.length || c.K['Melhor situação'][0].startsWith('+' + pn(mx) + '% em até '), 'melhor'); ve(c.cart === c.prox && c.marc === (c.prox ? 1 : 0), 'próxima ' + c.cart + ' ' + c.prox + ' ' + c.marc); ve(!/Próxima entrada/.test(c.frase) || c.frase.includes(dt(c.prox)) || /Há \d+ entrada/.test(c.frase), 'frase ' + c.frase);
     const baixa = c.pior.filter(x => { const q = P.find(y => y[0] + '-' + y[1] === x[0]); return !q || x[1] < q[4] - 0.051; }); ve(!baixa.length, 'pior ano abaixo do que subiu sempre ' + JSON.stringify(baixa));
     ve(c.sess === c.serie, 'sessões ' + c.sess + ' ' + c.serie); ve(c.cresc === c.graf, 'crescimento ' + c.cresc + ' ' + c.graf);
-    ok(!mal.length, 'coerência ' + quando + ': ' + P.length + ' situações no cartão, na linha do tempo (' + new Set(c.barras).size + ' semanas), no ótimo, na Visão macro e em baixo; próxima ' + c.prox + (mal.length ? ' MAL: ' + mal.join('; ') : ''));
+    ok(!mal.length, 'coerência ' + quando + ': ' + P.length + ' situações no cartão, na linha do tempo (' + new Set(c.barras).size + ' semanas), no ótimo e em baixo; próxima ' + c.prox + (mal.length ? ' MAL: ' + mal.join('; ') : ''));
   };
   await coerente('de origem');
   // «i» de cada dia da semana atual: abre os cenários desse dia (as contas estão em testar_cenarios_dia.js)
   { const ii = p.locator('[data-ds-sem] [data-a="dsInfo"]'), n = await ii.count(); let bem = 0; for (let i = 0; i < n; i++) { await ii.nth(i).click(); if (/^Cenários com abertura à (segunda|terça|quarta|quinta|sexta), /.test(await tx('[data-ds-dlg] h3'))) bem++; await p.keyboard.press('Escape'); }
     ok(n === 5 && bem === 5, '«i» nos ' + n + ' dias da semana'); await p.locator('[data-ds-sem]').screenshot({ path: 'sem_' + sym + '_' + w + '.png' }); }
   // botões do dia: só o ótimo (maior alvo, prazo mais curto) tem estrela; os outros só as vezes; dica completa; «i» com a lista das que aconteceram sempre
-  if (await p.$('[data-ds-tab]')) {
+  if (await p.$('[data-pl-sit]')) {
     const sems = await p.$$eval('[data-mapa] .ps-dtl-b', a => a.map(x => x.dataset.w)), PL = JSON.parse(await p.getAttribute('[data-pl]', 'data-pl')).plano, pn = v => String(v).replace('.', ','); let mal = [], comE = 0;
     for (const s of sems) {
       await p.evaluate(s => { const x = document.querySelector('[data-mapa] .ps-dtl-b[data-w="' + s + '"]'); if (x.getAttribute('aria-pressed') !== 'true') x.click(); }, s);
@@ -89,44 +87,37 @@ const lerPy = f => { const j = JSON.parse(fs.readFileSync(f, 'utf8').trim().spli
   for (const x of (esp || '').split('|').filter(Boolean)) {
     const [c, j] = x.split('='), v = c.split(','), E = lerPy(j), K = ['k', 'gm', 'anos', 'custo'];
     for (let i = 0; i < 4; i++) await p.$eval('[data-ds="' + K[i] + '"]', (q, val) => { q.value = val; q.dispatchEvent(new Event('input', { bubbles: true })); }, v[i]);
-    await p.waitForTimeout(300); const X = await ler();
-    await coerente(c); ok(X.sit === E.sit && X.n === E.n && Math.abs((X.r || 0) - E.r) < 0.006, c + ': página = Python: ' + X.sit + ' situações, ' + X.n + ' operações, ' + X.r + ' USD' + (X.r === E.r ? '' : ' (Python ' + E.r + ')'));
+    await p.waitForTimeout(300); await coerente(c);
+    const X = await plano(), perto = (a, q) => a.length === q.length && a.every((x, i) => x.length === q[i].length && x.every((z, j) => Math.abs(z - q[i][j]) < 2e-5)); ok(JSON.stringify(X.plano) === JSON.stringify(E.plano) && perto(X.anos, E.anos) && perto(X.fora, E.fora), c + ': página = Python: ' + X.plano.length + ' situações, ' + X.anos.reduce((s, a) => s + a[1], 0) + ' operações nos ' + X.anos.length + ' anos do ótimo e ' + X.fora.reduce((s, a) => s + a[1], 0) + ' nos ' + X.fora.length + ' procurados só com os anteriores');
   }
-  // Visão macro por ano: cada ano abre com o que fechou, por alvo, e cada alvo com as operações; tudo tem de somar e, com o Python, ser igual
-  if (await p.$('[data-ds-tab]')) {
-    const E = esp ? lerPy(esp.split('|').pop().split('=')[1]).ops : null, X = await ler();
-    const A = await p.evaluate(() => {
-      const bt = k => document.querySelector('[data-ds-g="' + k + '"]'), cel = b => [...b.closest('tr').children].map(c => c.innerText.replace(/\s+/g, ' ').trim()), sub = k => [...document.querySelectorAll('.ps-ds-sub [data-ds-g]')].map(x => x.dataset.dsG).filter(x => x.startsWith(k + '|')), o = [];
-      for (const k of [...document.querySelectorAll('[data-ds-g]')].map(x => x.dataset.dsG)) {
-        const fechado = cel(bt(k)); bt(k).click(); const y = { k, cel: cel(bt(k)), igual: fechado.join() === cel(bt(k)).join(), foco: document.activeElement === bt(k), exp: bt(k).getAttribute('aria-expanded'), sub: [] };
-        for (const q of sub(k)) { bt(q).click(); const t = bt(q).closest('tr').nextElementSibling; y.sub.push({ q, cel: cel(bt(q)), ops: [...t.querySelectorAll('.ps-ds-opt>tbody>tr')].map(r => { const c = r.children; return [c[0].textContent.replace(/^SemanaS\. (\d+)/, '$1,'), c[1].dataset.d, c[2].dataset.d, +c[3].textContent, c[1].querySelector('small').textContent, c[2].querySelector('small').textContent, c[4].textContent]; }) }); if (y.sub.length % 2) bt(q).click(); }
-        bt(k).click(); y.resto = document.querySelectorAll('.ps-ds-sub,.ps-ds-opr').length; bt(k).click(); y.limpo = sub(k).length === y.sub.length && !document.querySelector('.ps-ds-opr'); bt(k).click(); o.push(y);
-      }
-      return o;
-    });
-    const tot = A.pop(), nn = c => +c[1].replace(/\D/g, ''), us = c => num(c[3].split(' USD')[0]), DI = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'], mal = []; let ops = 0;
-    const ve = (c, t) => { if (!c) mal.push(t); }, soma = (a, f) => a.reduce((s, x) => s + f(x), 0);
-    [...A, tot].forEach(y => {
-      ve(y.igual && y.foco && y.exp === 'true' && y.resto === 0 && y.limpo, y.k + ' abre e fecha ' + JSON.stringify([y.igual, y.foco, y.exp, y.resto, y.limpo])); ve(y.sub.length > 0 && soma(y.sub, q => nn(q.cel)) === nn(y.cel), y.k + ' operações ' + y.cel[1]); ve(Math.abs(soma(y.sub, q => us(q.cel)) - us(y.cel)) < 0.0051 * (y.sub.length + 1), y.k + ' lucro ' + y.cel[3]);
-      ve(y.sub.every((q, i) => !i || +q.q.split('|')[1] < +y.sub[i - 1].q.split('|')[1]) && y.sub.every(q => q.cel[0].startsWith('Fechou a +' + q.q.split('|')[1].replace('.', ',') + '%') && q.ops.length === nn(q.cel) && Math.abs(soma(q.ops, o => num(o[6])) - us(q.cel)) < 0.0051 + 0.0006 * q.ops.length), y.k + ' alvos');
-      if (y !== tot) { ops += soma(y.sub, q => q.ops.length); ve(y.sub.every(q => q.ops.every(o => o[1].startsWith(y.k) || Math.abs(+o[1].slice(0, 4) - +y.k) === 1 && /-(12-(29|3[01])|01-0[1-3])$/.test(o[1]))), y.k + ' com operações de outro ano'); }
-    });
-    ve(soma(A, y => nn(y.cel)) === nn(tot.cel) && nn(tot.cel) === X.n && ops === X.n, 'soma dos anos ' + soma(A, y => nn(y.cel)) + '/' + nn(tot.cel)); ve(Math.abs(soma(A, y => us(y.cel)) - X.r) < 0.0051 * (A.length + 1), 'lucro dos anos'); ve(A.every((y, i) => !i || +y.k < +A[i - 1].k), 'anos por ordem');
-    if (E) {
-      const f2 = v => String(v).replace(/[^\d,]/g, ''), pg = Y => Y.flatMap(y => y.sub.flatMap(q => q.ops.map(o => [y.k, q.q.split('|')[1], o[0], o[1], o[2], o[3]].join('|') + '#' + f2(o[4]) + '#' + f2(o[5]) + '#' + num(o[6])))), py = t => E.map(x => [t || x[8], x[0], x[1] + ',' + DI[x[2]], x[3], x[4], x[5]].join('|') + '#' + x[6] + '#' + x[9] + '#' + x[7]);
-      [[pg(A).sort(), py().sort()], [pg([tot]).sort(), py('t').sort()]].forEach(([a, b], z) => { ve(a.length === b.length, 'n.º ' + a.length + '/' + b.length); a.forEach((x, i) => { const u = x.split('#'), v = (b[i] || '').split('#'), c = (p, q) => Math.abs(parseFloat(p.replace(',', '.')) - q) < 0.0051 + 1e-6 * q; if (u[0] !== v[0] || !c(u[1], +v[1]) || !c(u[2], +v[2]) || Math.abs(+u[3] - +v[3]) > 0.00051) ve(false, (z ? 'total ' : '') + x + ' <> ' + b[i]); }); });
+  // valores da calculadora sem nenhuma situação: a página diz o que mudar, e repor traz tudo de volta
+  if (await p.$('[data-pl-sit]')) {
+    await p.$eval('[data-ds="gm"]', q => { q.value = '20'; q.dispatchEvent(new Event('input', { bubbles: true })); }); await p.waitForTimeout(300); await coerente('alvo mínimo de 20%');
+    ok(!(await p.$('[data-pl-sit]')) && /^Com os valores da calculadora, não há situações que tenham acontecido em todos os anos\. Baixe o alvo mínimo ou aumente o prazo máximo\.$/.test(await tx('[data-ds-vazio]')), 'sem situações por causa da calculadora: ' + await tx('[data-ds-vazio]')); await p.locator('[data-ds-pl]').screenshot({ path: 'vazio_' + sym + '_' + w + '.png' });
+    await p.click('[data-a="dsRepor"]'); await p.waitForTimeout(300); ok(!!(await p.$('[data-pl-sit]')) && !(await p.$('[data-ds-vazio]')), 'repor os valores de origem traz as situações de volta');
+  }
+  // «i» da compra e da venda (pedido do André, 24/12/2026): nas operações de cada situação e de cada ano, com dica, janela e exemplo
+  const iCV = async (s, nome) => {
+    const bi = p.locator(s + ' thead [data-a="dsInfo"]'), r = []; if (await bi.count() !== 2) return ok(false, nome + ': faltam os «i»');
+    for (const i of [0, 1]) {
+      await bi.nth(i).evaluate(x => x.scrollIntoView({ block: 'center' })); await p.waitForTimeout(120); await bi.nth(i).hover(); await p.waitForTimeout(100);
+      const dc = await p.$eval('[data-dica-el]', x => { const r = x.getBoundingClientRect(); return [x.innerText, r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight]; }).catch(() => ['', false]); r.push((i ? /^Preço do alvo, .*pelo tempo\./ : /^Preço de abertura/).test(dc[0]) && dc[1]); if (i) await p.screenshot({ path: 'dica_' + sym + '_' + w + '.png' });
+      await bi.nth(i).click(); await p.waitForTimeout(150); const j = await tx('[data-ds-dlg]'); r.push(await p.isVisible('[data-ds-dlg]') && !(await p.$('[data-dica-el]')) && /^Como se calculam a compra e a venda Compra: .* Venda no alvo: .* Venda pelo tempo: .*fecha no primeiro que ocorrer: voltar ao preço de compra ou chegar à ordem de venda.* Lucro: a venda menos a compra/.test(j) && /desconta 0,2% de custos em cada operação/.test(j)); if (i) { await p.screenshot({ path: 'jan_' + sym + '_' + w + '.png' }); jan = j; }
+      await p.click('[data-ds-dlg] button[value="fechar"]'); r.push(!(await p.isVisible('[data-ds-dlg]')) && await p.isVisible(s));
     }
-    ok(!mal.length, 'Visão macro por ano: ' + A.length + ' anos, ' + ops + ' operações' + (E ? ' iguais às do Python (compra, venda, datas, sessões, lucro), por ano e no total' : '') + '; ' + A[0].cel.join(' | ') + ' > ' + A[0].sub.map(q => q.cel[0].replace(/ \d+ sess.*/, '') + ' ' + q.cel[1]).join(', ') + (mal.length ? ' MAL ' + mal.length + ': ' + mal.slice(0, 4).join(' || ') : ''));
-    // um ano aberto: «i» da compra e da venda, janela, larguras
-    await p.click('[data-ds-g="' + A[0].k + '"]'); await p.click('[data-ds-g="' + A[0].sub[0].q + '"]'); await p.locator('[data-ds-tab]').screenshot({ path: 'ops_' + sym + '_' + w + '.png' });
-    const bi = p.locator('.ps-ds-opt [data-a="dsInfo"]'); ok(await bi.count() === 2, '«i» na Compra e na Venda'); await bi.nth(1).scrollIntoViewIfNeeded(); await p.waitForTimeout(150); await bi.nth(1).hover(); await p.waitForTimeout(100);
-    const dc = await p.$eval('[data-dica-el]', x => { const r = x.getBoundingClientRect(); return [x.innerText, r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight]; }).catch(() => ['', false]); ok(/máximo da sessão/.test(dc[0]) && dc[1], 'dica visível: ' + dc[0]); await p.screenshot({ path: 'dica_' + sym + '_' + w + '.png' });
-    await bi.nth(1).click(); await p.waitForTimeout(150); ok(await p.isVisible('[data-ds-dlg]') && !(await p.$('[data-dica-el]')), 'janela: ' + (await tx('[data-ds-dlg]')).match(/Exemplo com.*?O que/)[0]); await p.screenshot({ path: 'jan_' + sym + '_' + w + '.png' });
-    await p.click('[data-ds-dlg] button[value="fechar"]'); ok(!(await p.isVisible('[data-ds-dlg]')) && await p.isVisible('.ps-ds-opt'), 'fecha e a tabela continua aberta');
-    const L = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]), I = await p.$eval('.ps-ds-ops', x => [x.scrollWidth, x.clientWidth]); ok(L[0] <= L[1] && I[0] <= I[1] + 1, 'aberto sem scroll horizontal: ' + L + ' / ' + I);
-    // o que está aberto mantém-se ao mudar a calculadora; o ano fecha com tudo o que tem dentro
-    await p.$eval('[data-ds="v"]', q => { q.value = '100'; q.dispatchEvent(new Event('input', { bubbles: true })); }); await p.waitForTimeout(200); ok(await p.isVisible('.ps-ds-opt') && Math.abs((await ler()).r - X.r * 100) < 0.6, 'com 100 USD: ' + (await ler()).r + ' USD, e a linha continua aberta');
-    await p.click('[data-ds-g="' + A[0].k + '"]'); ok(!(await p.$('.ps-ds-sub')) && !(await p.$('.ps-ds-opt')), 'o ano fecha com tudo o que tem dentro');
+    const L = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); ok(r.every(Boolean) && L[0] <= L[1], nome + ': «i» na Compra e na Venda, com dica e janela; ao fechar, a tabela continua aberta ' + (r.every(Boolean) ? '' : JSON.stringify(r)));
+  }; let jan = '';
+  if (await p.$('[data-pl-sit]')) {
+    // o exemplo da janela é a operação mais recente que chegou ao alvo na melhor situação: tem de estar igual na tabela dessa situação
+    await p.click('[data-ds-kpis] .ps-kpi:nth-child(3) [data-a="dsPlVer"]'); await p.waitForTimeout(500); await iCV('[data-pl-op]', 'uma situação');
+    const l = (await p.$$eval('[data-pl-op] tbody tr', a => a.map(r => [...r.children].map(c => c.textContent.trim())))).filter(r => /^\d+\.ª sessão$/.test(r[6]))[0], x = jan.match(/Exemplo com (\S+) A (\S+) abriu a ([\d.\s]+,\d+ USD)\. Com o alvo de (\+[\d,]+%), a venda fica a ([\d.\s]+,\d+ USD)\. (?:Nesse mesmo dia|O máximo só lá chegou a \S+, na (\d+)\.ª)/) || []; ok(x[1] === sym && x[2] === l[1] && x[3] === l[2] && x[5] === l[3] && (x[6] || '1') + '.ª sessão' === l[6], 'exemplo da janela = tabela: ' + x[0] + ' <> ' + l.slice(1, 7).join(' | '));
+  }
+  if (await p.$('[data-a="dsPlAnos"]')) {
+    if (!(await p.$('[data-pl-anos]'))) await p.click('[data-a="dsPlAnos"]'); const an = p.locator('[data-a="dsPlAno"]').first(); await an.click(); await iCV('[data-pl-oa]', 'um ano');
+    // o valor por entrada só está na calculadora onde muda alguma coisa: 1 USD em cada compra; nas outras o resultado é em %
+    const re = async () => num((await txc('.ps-pl-r')).split(': ')[1].split('. ')[0]), r0 = await re(), f = (await plano()).fora.filter(a => a[1]).pop(), so = (await plano()).soma; ok(!!(await p.$('[data-ds="v"]')) === so && so === (sym === 'TSLA'), so ? 'valor por entrada na calculadora' : 'sem o valor por entrada, que aqui não mudava nada');
+    if (so) { await p.$eval('[data-ds="v"]', q => { q.value = '100'; q.dispatchEvent(new Event('input', { bubbles: true })); }); await p.waitForTimeout(300); ok(await p.isVisible('[data-pl-oa]') && Math.abs(await re() - f[5] * 100) < 0.0051 && /100,00 USD em cada uma/.test(await txc('[data-ds-kpis]')), 'com 100 USD: de ' + r0 + ' para ' + await re() + ' USD, e o ano continua aberto'); }
+    await an.click(); ok(!(await p.$('[data-pl-oa]')), 'o ano fecha');
   }
   await p.click('[data-a="dsRepor"]'); await p.waitForTimeout(200);
   ok(erros.length === 0, 'sem erros de JavaScript ' + erros.join(' / ').slice(0, 300)); console.log(mau ? mau + ' FALHAS' : 'TUDO OK'); await b.close(); process.exit(mau ? 1 : 0);
