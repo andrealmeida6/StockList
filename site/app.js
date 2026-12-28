@@ -1201,8 +1201,8 @@
     var R = dsPlBase(EST.S).R, o = R.o[x.j], z = o * (1 + x.x), u = c.k + 1, q = DS_SAI.d * (x.e - u), v = o * (1 - q / 100);      // u: 1.ª sessão depois do prazo; q: % que a ordem já tinha baixado no dia da venda
     return 'Nos anos anteriores chegou sempre a +' + pctN(c.g) + '% ' + (c.k === 1 ? 'logo na 1.ª sessão' : 'em ' + dsSes(c.k) + ' ou menos') + '. Desta vez não chegou, o que nunca tinha acontecido. A partir daí fecha no primeiro que ocorrer: voltar ao preço de compra ou chegar à ordem de venda, que começa nesse preço e baixa ' + pctN(DS_SAI.d) + '% por sessão. ' +
       (x.x > -1e-9 ? (R.o[x.j + x.e - 1] > o ? 'Na ' + x.e + '.ª sessão abriu acima do preço de compra e vendeu a ' + preco(z) + ' USD' + (x.x > c.g / 100 - 1e-9 ? ', o preço do alvo.' : '.') : 'Voltou ao preço de compra na ' + x.e + '.ª sessão e vendeu a ' + preco(z) + ' USD.')
-        : (x.e - 1 > u ? 'Da ' + u + '.ª à ' + (x.e - 1) + '.ª sessão nunca voltou aos ' : 'Na ' + u + '.ª sessão não voltou aos ') + preco(o) + ' USD. Na ' + x.e + '.ª chegou à ordem' +
-          (preco(z) !== preco(v) ? ', ' + preco(v) + ' USD (' + pctN(q) + '% abaixo da compra), e vendeu a ' + preco(z) + ' USD, porque abriu acima dela.' : ' e vendeu a ' + preco(v) + ' USD, ' + pctN(q) + '% abaixo da compra.'));
+        : (x.e - 1 > u ? 'Da ' + u + '.ª à ' + (x.e - 1) + '.ª sessão nunca voltou aos ' : 'Na ' + u + '.ª sessão não voltou aos ') + preco(o) + ' USD. Fechou na ' + x.e + '.ª sessão porque, ao baixar a ordem ' + pctN(DS_SAI.d) + '% em cada sessão, chegámos a um momento em que a ação atingiu o valor estipulado: depois de ' + (x.e - u) + (x.e - u === 1 ? ' descida, ' : ' descidas, ') + preco(v) + ' USD, ' + pctN(q) + '% abaixo da compra. ' +
+          (preco(z) !== preco(v) ? 'Vendeu à abertura desse dia, a ' + preco(z) + ' USD.' : 'Vendeu a esse valor.'));
   };
 
   var dsPlFim = function (c, x) {
