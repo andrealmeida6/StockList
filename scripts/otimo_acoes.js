@@ -89,8 +89,8 @@ const otimoAcao = async function (F, sym, pq) {
   });
   const A = T.fora.map(function (a) { return [a.y, a.np, a.n, a.h, a.pt, a.lm, a.fe, a.so, a.mx, r5(a.r), r5(a.dd), a.bh == null ? null : r5(a.bh)]; });
   const O = [], pos = {}, uf = S.c[S.n - 1]; S.d.forEach(function (x, i) { pos[x] = i; });
-  T.fora.forEach(function (a) { a.ops.forEach(function (x) { const c = a.P[x.q]; O.push([a.y, c.w, c.d, Math.round(c.g * 2), c.k, dia(R.d[x.j]), x.e, x.t, r5(x.x), r5(F.divs(B, x.j, x.e)), r5(x.r), Math.round(c.sb * 2), c.sk, r5(x.m), Math.round(1000 * Math.log10(R.o[x.j] / uf))].concat(vespera(S, pos[R.d[x.j]]))); }); });
-  return Object.assign({ P: P, A: A, O: O, U: vespera(S, S.n) }, base);
+  T.fora.forEach(function (a) { a.ops.forEach(function (x) { const c = a.P[x.q]; O.push([a.y, c.w, c.d, Math.round(c.g * 2), c.k, dia(R.d[x.j]), x.e, x.t, r5(x.x), r5(F.divs(B, x.j, x.e)), r5(x.r), Math.round(c.sb * 2), c.sk, r5(x.m), Math.round(1000 * Math.log10(R.o[x.j] / uf))].concat(vespera(S, pos[R.d[x.j]]), dia(R.d[x.j + x.e - 1]))); }); });
+  return Object.assign({ P: P, A: A, O: O, U: vespera(S, S.n), prim: B.sl[0] <= 4 ? 1 : 0 }, base);
 };
 
 const parte = async function (i, N, pq, saida, lista) {
@@ -107,9 +107,41 @@ const parte = async function (i, N, pq, saida, lista) {
   fs.writeFileSync(saida, JSON.stringify(out));
 };
 
+/* ficheiros do site. otimo_acoes.json: por ação [volume mediano por dia (USD), fecho face à média de 200 sessões (milésimas), anos com
+   ganho, anos com compras, média por ano, pior ano (resultado), pior ano, situações], cada situação [semana, dia, alvo e subida em todos os
+   anos (meios pontos), sessões do ano mais lento, do mais rápido, prazo da subida, anos em que aconteceu, pior queda a meio].
+   otimo_acoes_ops.json: as compras desde 2020 das ações que já tinham 10 anos completos, por colunas: a (ação), i e f (dias da compra e da
+   venda desde 01/01/2010), g (alvo, meios pontos), k (sessões do ano mais lento), n (anos completos), e (sessões aberta), t (1 alvo,
+   2 pelo tempo, 3 limite, 0 aberta), x (venda / compra - 1) e d (dividendos) em 1e-5, v (volume na véspera, 1000 log10 USD), m (fecho da
+   véspera face à média de 200 sessões, milésimas) e p (1000 log10 da compra / último fecho, para estimar o market cap na altura). */
+const juntar = function (pasta, saida, saidaOps) {
+  const A = {}; let V = null, ate = '';
+  fs.readdirSync(pasta).filter(function (f) { return /\.json$/.test(f); }).sort().forEach(function (f) { const j = JSON.parse(fs.readFileSync(path.join(pasta, f), 'utf8')); V = j.valores; Object.assign(A, j.acoes); });
+  const S = Object.keys(A).sort(), erros = S.filter(function (s) { return /^erro/.test(A[s].sem || ''); });
+  if (erros.length) throw new Error(erros.length + ' ações com erro, por exemplo ' + erros[0] + ': ' + A[erros[0]].sem);
+  S.forEach(function (s) { if (A[s].ate > ate) ate = A[s].ate; });
+  const lim = dia(ate) - 14, acoes = {}, fora = [], cols = 'aifgknetxdvmp'.split(''), O = {}, nomes = [];
+  cols.forEach(function (c) { O[c] = []; });
+  S.forEach(function (s) {
+    const x = A[s]; if (!x.P) return;
+    const prim = +x.de.slice(0, 4) + (x.prim ? 0 : 1), ops = x.O.filter(function (o) { return o[0] >= 2020 && o[0] - prim >= V.anos; });
+    if (ops.length) { const a = nomes.push(s) - 1; ops.forEach(function (o) { [a, o[5], o[20], o[3], o[4], o[0] - prim, o[6], o[7], o[8], o[9], o[15] == null ? 0 : o[15], o[17] == null ? 9999 : o[17], o[14]].forEach(function (v, i) { O[cols[i]].push(v); }); }); }
+    if (!x.P.length) return;
+    if (dia(x.ate) < lim) { fora.push(s); return; }                                       // deixou de negociar
+    const F = x.A.filter(function (a) { return a[2]; }), r = F.map(function (a) { return a[9]; }), mn = Math.min.apply(null, r);
+    acoes[s] = [x.U[0] == null ? 0 : Math.round(Math.pow(10, x.U[0] / 1000)), x.U[2] == null ? 9999 : x.U[2], r.filter(function (v) { return v > 0; }).length, F.length, F.length ? Math.round(r.reduce(function (p, q) { return p + q; }, 0) / F.length) : 0, F.length ? mn : 0, F.length ? F[r.indexOf(mn)][0] : 0,
+      x.P.map(function (p) { return [p[0], p[1], p[2], p[4], p[3], p[7], p[5], p[6], p[8]]; })];
+  });
+  const g = new Date().toISOString().slice(0, 10);
+  fs.writeFileSync(saida, JSON.stringify({ gerado: g, dados_ate: ate, valores: V, total: S.length, fora: fora, acoes: acoes }));
+  fs.writeFileSync(saidaOps, JSON.stringify(Object.assign({ gerado: g, dados_ate: ate, desde: '2020-01-01', acoes: nomes }, O)));
+  console.log(Object.keys(acoes).length + ' ações com ótimo, ' + fora.length + ' que deixaram de negociar, ' + O.a.length + ' compras; ' + fs.statSync(saida).size + ' e ' + fs.statSync(saidaOps).size + ' bytes');
+};
+
 module.exports = { site: site, serie: serie, otimoAcao: otimoAcao };
 if (require.main === module) {
   const a = process.argv.slice(2);
   if (a[0] === 'parte') parte(+a[1], +a[2], a[3], a[4], a.slice(5)).catch(function (e) { console.error(e); process.exit(1); });
-  else { console.error('uso: parte <i> <N> <parquets> <saída> [SIMB...]'); process.exit(2); }
+  else if (a[0] === 'juntar') juntar(a[1], a[2], a[3]);
+  else { console.error('uso: parte <i> <N> <parquets> <saída> [SIMB...] | juntar <pasta> <saída> <saída das compras>'); process.exit(2); }
 }
