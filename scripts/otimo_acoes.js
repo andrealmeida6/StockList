@@ -53,8 +53,8 @@ const serie = async function (ficheiro) {
   const linhas = await hp.parquetReadObjects({ file: ab, compressors: { ZSTD: function (input, n) { return fz.decompress(input, new Uint8Array(n)); } } });
   const ds = function (x) { return x.data instanceof Date ? x.data.toISOString().slice(0, 10) : String(x.data).slice(0, 10); };
   const ok = linhas.filter(function (x) { return x.open > 0 && x.high > 0 && x.low > 0 && x.close > 0; });
-  const n = ok.length, S = { n: n, d: new Array(n), l: new Float64Array(n), c: new Float64Array(n), a: new Float64Array(n) };
-  ok.forEach(function (x, i) { S.d[i] = ds(x); S.l[i] = x.low; S.c[i] = x.close; S.a[i] = x.adj_close == null ? NaN : x.adj_close; });
+  const n = ok.length, S = { n: n, d: new Array(n), l: new Float64Array(n), c: new Float64Array(n), a: new Float64Array(n), v: new Float64Array(n) };
+  ok.forEach(function (x, i) { S.d[i] = ds(x); S.l[i] = x.low; S.c[i] = x.close; S.a[i] = x.adj_close == null ? NaN : x.adj_close; S.v[i] = x.volume == null ? 0 : Number(x.volume); });
   const oh = linhas.filter(function (x) { return x.open > 0 && x.high > 0; }).map(function (x) { return [ds(x), x.open, x.high]; }).sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
   S.sem = { n: oh.length, d: oh.map(function (x) { return x[0]; }), o: Float64Array.from(oh, function (x) { return x[1]; }), h: Float64Array.from(oh, function (x) { return x[2]; }) };
   return S;
@@ -63,6 +63,18 @@ const serie = async function (ficheiro) {
 const r5 = function (v) { return Math.round(v * 1e5); };                                        // frações em centésimos de milésima (12345 = 0,12345)
 const dia = function (s) { return Math.round((Date.parse(s) - Date.UTC(2010, 0, 1)) / 864e5); };  // dias desde 01/01/2010
 
+/* o que se sabia na véspera da sessão i da série: volume mediano de 60 sessões em USD (1000 × log10), volatilidade anual das mesmas
+   60 sessões, fecho face à média de 200 sessões e subida em 21 e em 252 sessões (milésimas); null sem sessões que cheguem */
+const vespera = function (S, i) {
+  if (i < 21) return [null, null, null, null, null];
+  const a = Math.max(0, i - 60), q = [], m = function (v) { return Math.round(v * 1000); };
+  let s1 = 0, s2 = 0, n = 0, t = 0, b = Math.max(0, i - 200);
+  for (let j = a; j < i; j++) { q.push(S.c[j] * S.v[j]); if (j > 0) { const r = Math.log(S.c[j] / S.c[j - 1]); s1 += r; s2 += r * r; n++; } }
+  for (let j = b; j < i; j++) t += S.c[j];
+  q.sort(function (x, y) { return x - y; });
+  const md = q.length % 2 ? q[(q.length - 1) / 2] : (q[q.length / 2 - 1] + q[q.length / 2]) / 2;
+  return [m(Math.log10(md + 1)), m(Math.sqrt(Math.max(0, s2 / n - (s1 / n) * (s1 / n)) * 252)), m(S.c[i - 1] / (t / (i - b)) - 1), m(S.c[i - 1] / S.c[i - 21] - 1), i > 252 ? m(S.c[i - 1] / S.c[i - 253] - 1) : null];
+};
 /* uma ação: { de, ate, P: situações do ótimo, A: resultado de cada ano, O: operações de cada ano } ou { sem: motivo, ... } */
 const otimoAcao = async function (F, sym, pq) {
   const S = await serie(path.join(pq, sym + '.parquet')), R = S.sem;
@@ -76,9 +88,9 @@ const otimoAcao = async function (F, sym, pq) {
     return [c.w, c.d, Math.round(c.g * 2), mx || c.k, Math.round(c.sb * 2), c.sk, n, mn, r5(dd), r5(n ? som / n / 1000 : 0)];
   });
   const A = T.fora.map(function (a) { return [a.y, a.np, a.n, a.h, a.pt, a.lm, a.fe, a.so, a.mx, r5(a.r), r5(a.dd), a.bh == null ? null : r5(a.bh)]; });
-  const O = [];
-  T.fora.forEach(function (a) { a.ops.forEach(function (x) { const c = a.P[x.q]; O.push([a.y, c.w, c.d, Math.round(c.g * 2), c.k, dia(R.d[x.j]), x.e, x.t, r5(x.x), r5(F.divs(B, x.j, x.e)), r5(x.r)]); }); });
-  return Object.assign({ P: P, A: A, O: O }, base);
+  const O = [], pos = {}, uf = S.c[S.n - 1]; S.d.forEach(function (x, i) { pos[x] = i; });
+  T.fora.forEach(function (a) { a.ops.forEach(function (x) { const c = a.P[x.q]; O.push([a.y, c.w, c.d, Math.round(c.g * 2), c.k, dia(R.d[x.j]), x.e, x.t, r5(x.x), r5(F.divs(B, x.j, x.e)), r5(x.r), Math.round(c.sb * 2), c.sk, r5(x.m), Math.round(1000 * Math.log10(R.o[x.j] / uf))].concat(vespera(S, pos[R.d[x.j]]))); }); });
+  return Object.assign({ P: P, A: A, O: O, U: vespera(S, S.n) }, base);
 };
 
 const parte = async function (i, N, pq, saida, lista) {
