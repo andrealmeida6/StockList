@@ -1053,10 +1053,10 @@
   /* Valores da calculadora (28/12/2026, pedido do André: poder ajustar todos os parâmetros que a página usa), com os de origem.
      k: prazo máximo da procura; anos: anos mínimos; y: anos de histórico antes do primeiro ano de «cada ano»; m: parte da subida que
      serve de alvo, em %; gm e t: alvo mínimo e máximo, em %; d: quanto a ordem baixa por sessão depois do prazo, em %; lim: sessões que
-     uma compra fica aberta no máximo; sob: 1 compra na mesma com a anterior aberta, 0 espera que feche (a origem depende da ação, ver
-     DS_SOB); v: valor de cada compra; custo: compra e venda, em %; vez: sessões com que se contam as vezes nos dias fora do ótimo;
+     uma compra fica aberta no máximo; sob: 1 compra na mesma com a anterior aberta, 0 espera que feche (a de origem é comprar);
+     v: valor de cada compra; custo: compra e venda, em %; vez: sessões com que se contam as vezes nos dias fora do ótimo;
      cen: % dos anos acima da qual um cenário aparece na janela do dia. */
-  var DS0 = { k: 63, anos: 10, y: 5, m: 50, gm: 1, t: 3, d: 0.1, lim: 126, sob: 0, v: 1, custo: 0.2, vez: 5, cen: 75 }, DS = {}, DS_KM = 63;
+  var DS0 = { k: 63, anos: 10, y: 5, m: 50, gm: 1, t: 3, d: 0.1, lim: 126, sob: 1, v: 1, custo: 0.2, vez: 5, cen: 75 }, DS = {}, DS_KM = 63;
   Object.keys(DS0).forEach(function (k) { DS[k] = DS0[k]; });
   var dsK = function () { return Math.min(DS.k, DS.lim); };      // a procura não passa do limite: nenhuma compra fica aberta mais do que isso
   var dsA = function () { return DS.anos; };
@@ -1096,11 +1096,11 @@
      se esperar pelo alvo: a ordem passa para o preço de compra e desce DS.d % em cada sessão; vende na primeira sessão em que o
      máximo lá chega, à abertura se abrir acima (nunca a mais do que o preço do alvo). Se não, vende ao fecho da sessão DS.lim
      (pode passar para o ano seguinte). O prazo da calculadora só limita a procura. Verificação: scripts/verificar_plano_acao.py. */
-  /* Dinheiro em cada compra (27/12/2026, pedido do André: sempre 1 USD por compra). Nas ações de DS_SOB, para já só a TSLA, é essa a origem;
-     nas outras escolhe-se na calculadora. Com DS.sob entram todas as situações do plano, mesmo que a anterior ainda esteja aberta, cada uma com o seu dinheiro (o valor da calculadora, 1 USD de origem);
+  /* Dinheiro em cada compra (27/12/2026, pedido do André: sempre 1 USD por compra; primeiro só na TSLA, em todas as ações
+     desde 28/12/2026). Com DS.sob entram todas as situações do plano, mesmo que a anterior ainda esteja aberta, cada uma com o seu dinheiro (o valor da calculadora, 1 USD de origem);
      o resultado do ano é a soma, em USD. Sem DS.sob o mesmo dinheiro passa de uma para a seguinte: a situação que encontra a anterior
      aberta não entra e o resultado do ano é composto, em %. O plano é o mesmo nos dois casos. */
-  var DS_SOB = { TSLA: 1 }, dsSob = function () { return DS.sob === 1; };
+  var dsSob = function () { return DS.sob === 1; };
   var dsPlTeto = function () { return Math.max(DS.t, DS.gm); };   // o alvo máximo cede a um alvo mínimo maior
   var dsPlBase = function (S) {
     var B = dsBase(S); if (B.iy) return B;
@@ -1331,8 +1331,8 @@
       ['cen', 'Cenários em mais de', '% dos anos', 5, 50, 95, 'O «i» de cada dia mostra os cenários que aconteceram em mais do que esta percentagem dos anos.']]]
   ], DS_CAMPO = {};
   DS_CAMPOS.forEach(function (g) { g[1].forEach(function (c) { DS_CAMPO[c[0]] = c; }); });
-  /* valor de origem nesta ação e se está mudado; o valor por compra só conta quando se compra na mesma */
-  var dsOri = function (k) { return k === 'sob' ? (EST && DS_SOB[EST.sym] ? 1 : 0) : DS0[k]; };
+  /* valor de origem e se está mudado; o valor por compra só conta quando se compra na mesma */
+  var dsOri = function (k) { return DS0[k]; };
   var dsMudou = function (k) { return DS[k] !== dsOri(k) && (k !== 'v' || dsSob()); };
   var dsValTx = function (k, v) { var u = DS_CAMPO[k][2]; return Array.isArray(u) ? u[v] : pctN(v) + (u.charAt(0) === '%' ? '' : ' ') + u.replace(/^sessões$/, v === 1 ? 'sessão' : 'sessões').replace(/^anos$/, v === 1 ? 'ano' : 'anos'); };
   var dsLims = function (c) { return Array.isArray(c[2]) || c[5] == null ? '' : pctN(c[4]) + ' a ' + pctN(c[5]); };

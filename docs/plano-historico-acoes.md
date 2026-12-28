@@ -826,7 +826,7 @@ Pedido do André: o ótimo de uma situação dá pouco por ano; procurar outro �
 | | Alvo máximo (`t`) | 3% | 0,5 a 50 |
 | Saída pelo tempo | Baixa por sessão (`d`) | 0,1% | 0 a 5 |
 | | Limite em aberto (`lim`) | 126 sessões | 1 a 252 |
-| Dinheiro | Com a anterior aberta (`sob`) | Compra na TSLA, não compra nas outras | |
+| Dinheiro | Com a anterior aberta (`sob`) | Compra (até 28/12/2026 só na TSLA) | |
 | | Valor por compra (`v`) | 1 USD | só com «Compra» |
 | | Custos por operação (`custo`) | 0,2% | 0 a 10 |
 | Dias da semana | Contar em até (`vez`) | 5 sessões | 1 a 63 |
@@ -837,3 +837,14 @@ Pedido do André: o ótimo de uma situação dá pouco por ano; procurar outro �
   - **Onde se liga:** `DS0` (valores de origem) e `DS_CAMPOS` (nomes, limites e explicações) em `site/app.js`. O verificador `scripts/verificar_plano_acao.py` recebe os mesmos valores (quatro nos argumentos, os outros no ambiente: `MARGEM`, `TETO`, `INICIO`, `LIMITE`, `DESCE`, `SOBREPOR`, `VEZ`) e `scripts/verificar_dia_acao.py` também (`CEN`, `GMIN`, `ANOS`, `CUSTO`).
   - **Verificação:** `scripts/testar_calculadora_acao.js` compara a página com o verificador em 30 combinações de valores de seis ações (TSLA, KO, NVR, PLUG, F e ARM). Uma simulação independente, escrita só a partir da regra, comparou 1 582 combinações: planos, anos e resultados iguais, menos em 3, em que um ano de resultado zero contava como ganho por um resto de arredondamento. Corrigido, e os 3 casos ficaram no teste.
 - **Separador «Estatística descritiva» fechado (28/12/2026):** com a calculadora recolhida por omissão, o André deu esta parte da página por terminada, em todas as ações.
+- **1 USD em cada compra em todas as ações (28/12/2026, pedido do André):** a regra que estava só na TSLA passa a ser a de origem em todas. O plano, os alvos e a saída pelo tempo não mudam; muda o resultado, que passa a ser a soma, em USD, com 1 USD em cada compra, mesmo com a anterior aberta. Na calculadora continua a poder escolher-se «Não compra». Deixou de haver ações à parte: `DS_SOB` saiu de `site/app.js` e o verificador usa 1 USD em cada compra, salvo com `SOBREPOR=0`.
+  - **Medido nas 398 ações do estudo (4 489 anos, cada ano só com os anteriores):** com 1 USD em cada compra há ganho em 79,1% e 78,3% dos anos nas duas metades (uma de cada vez: 75,0% e 73,9%) e a média por ano é +2,24 e +1,67 cêntimos por USD (+2,03% e +1,52%). Em troca, há mais dinheiro aberto ao mesmo tempo e a perda média pesa um pouco mais: 4,70 e 4,64 cêntimos em vez de 4,30 e 4,19.
+
+| Ação | Anos com ganho: uma de cada vez | 1 USD em cada compra | Média por ano (USD) | Pior ano (USD) | Máximo aberto |
+| --- | --- | --- | --- | --- | --- |
+| KO | 10 de 12 | 10 de 12 | +0,01 | -0,16 | 2 USD |
+| NVR | 10 de 12 | 10 de 12 | +0,05 | -0,13 | 3 USD |
+| PLUG | 10 de 12 | 11 de 12 | +0,12 | -0,36 | 4 USD |
+| F | 10 de 12 | 10 de 12 | +0,02 | -0,18 | 2 USD |
+| AAPL | 9 de 12 | 10 de 12 | +0,07 | -0,04 | 2 USD |
+| NVDA | 11 de 12 | 12 de 12 | +0,13 | +0,02 | 2 USD |

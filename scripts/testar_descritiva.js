@@ -115,7 +115,7 @@ const lerPy = f => JSON.parse(fs.readFileSync(f, 'utf8').trim().split('\n').pop(
   if (await p.$('[data-a="dsPlAnos"]')) {
     if (!(await p.$('[data-pl-anos]'))) await p.click('[data-a="dsPlAnos"]'); const an = p.locator('[data-a="dsPlAno"]').first(); await an.click(); await iCV('[data-pl-oa]', 'um ano');
     // o valor por compra só aparece na calculadora onde muda alguma coisa: 1 USD em cada compra; nas outras o resultado é em %
-    const re = async () => num((await txc('.ps-pl-r')).split(': ')[1].split('. ')[0]), r0 = await re(), f = (await plano()).fora.filter(a => a[1]).pop(), so = (await plano()).soma; ok(await p.$eval('[data-ds-c="v"]', x => !x.hidden) === so && so === (sym === 'TSLA'), so ? 'valor por compra na calculadora' : 'sem o valor por compra, que aqui não mudava nada');
+    const re = async () => num((await txc('.ps-pl-r')).split(': ')[1].split('. ')[0]), r0 = await re(), f = (await plano()).fora.filter(a => a[1]).pop(), so = (await plano()).soma; ok(await p.$eval('[data-ds-c="v"]', x => !x.hidden) === so && so, so ? 'valor por compra na calculadora' : 'sem o valor por compra, que aqui não mudava nada');
     if (so) { await p.$eval('[data-ds="v"]', q => { q.value = '100'; q.dispatchEvent(new Event('input', { bubbles: true })); }); await p.waitForTimeout(300); ok(await p.isVisible('[data-pl-oa]') && Math.abs(await re() - f[5] * 100) < 0.0051 && /100,00 USD em cada uma/.test(await txc('[data-ds-kpis]')), 'com 100 USD: de ' + r0 + ' para ' + await re() + ' USD, e o ano continua aberto'); }
     await an.click(); ok(!(await p.$('[data-pl-oa]')), 'o ano fecha');
   }

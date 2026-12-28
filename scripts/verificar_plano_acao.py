@@ -12,8 +12,8 @@ em cada sessão (compra x (1 - 0,001 n), com n = 0 na sessão m + 1); vende na p
 a abertura e esse preço, mas nunca a mais do que o preço do alvo. Se não, vende ao fecho da 126.ª sessão. Pode passar para o ano
 seguinte, e então as situações desse ano só entram depois de ela fechar. No fim dos dados, a que ainda não saiu está em aberto e vale
 ao último fecho.
-Dinheiro: 1 USD em cada compra nas ações de SOBREPOR (para já só a TSLA): entram todas as situações do plano, mesmo que a anterior ainda
-esteja aberta, e o resultado do ano é a soma, em USD (soma = true). Nas outras o mesmo dinheiro passa de uma para a seguinte: a que encontra a
+Dinheiro: 1 USD em cada compra: entram todas as situações do plano, mesmo que a anterior ainda
+esteja aberta, e o resultado do ano é a soma, em USD (soma = true). Com SOBREPOR=0 o mesmo dinheiro passa de uma para a seguinte: a que encontra a
 anterior aberta não entra e o resultado do ano é composto.
 Em cada ano (fora): a partir de 5 anos de histórico (o primeiro conta, mesmo incompleto); para o ano ISO Y só entram os anos ISO
 anteriores e as janelas acabadas antes da 1.ª sessão de Y; exige-se que a situação tenha acontecido em todos eles, com o mínimo de ANOS
@@ -29,11 +29,11 @@ por acabar não conta).
 uso: python verificar_plano_acao.py SIMB [GMIN=1] [ANOS=10] [CUSTO%=0.2] [PRAZO=63]     (JSON na última linha; o prazo só limita a procura)
 No ambiente, os outros valores da calculadora da página (28/12/2026), com os de origem: MARGEM=50 (% da subida que serve de alvo), TETO=3 (alvo
 máximo, %), INICIO=5 (anos de histórico antes do primeiro ano de «fora»), LIMITE=126 (sessões) e DESCE=0.1 (% por sessão) para a saída pelo tempo,
-VEZ=5 (sessões das vezes), SOBREPOR=0 ou 1 para obrigar a uma ou outra forma de pôr o dinheiro. O prazo da procura nunca passa do limite."""
+VEZ=5 (sessões das vezes), SOBREPOR=0 para o mesmo dinheiro passar de uma compra para a seguinte (1 de origem). O prazo da procura nunca passa do limite."""
 import sys, io, os, json, math, urllib.request, datetime as dt
 import pyarrow.parquet as pq
 s = sys.argv[1]; GM, A, CU, KM = [f(sys.argv[i]) if len(sys.argv) > i else d for i, f, d in ((2, float, 1), (3, int, 10), (4, float, .2), (5, int, 63))]
-SOBREPOR = {'TSLA'}; SOMA = os.environ.get('SOBREPOR', '1' if s in SOBREPOR else '0') == '1'
+SOMA = os.environ.get('SOBREPOR', '1') == '1'
 NS = 260; cu = CU / 100; G2 = round(GM * 2); amb = lambda n, v, f=float: f(os.environ.get(n, v))
 MARGEM, TETO, LIMITE, DESCE, INICIO, VEZ = amb('MARGEM', 50) / 100, max(amb('TETO', 3), GM), amb('LIMITE', 126, int), amb('DESCE', 0.1), amb('INICIO', 5, int), amb('VEZ', 5, int); T2 = round(TETO * 2); KM = min(KM, LIMITE)
 fx = os.environ.get('PARQUET') or 'https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s
