@@ -25,6 +25,6 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
   await abrir('45-3-2026'); await med('janela'); await p.evaluate(() => document.querySelector('[data-a="dsCenTab"]').click()); await med('janela com compra e venda'); await abrir('53-3-2026'); await med('janela com poucos anos');
   // a calculadora aberta com todos os valores mudados, e a janela que os explica
   await p.keyboard.press('Escape'); await larg(1366); for (const [k, v] of Object.entries({ sob: 1, k: 37, anos: 8, y: 7, m: 65, gm: 1.5, t: 4.5, d: 0.15, lim: 91, v: 1250.5, custo: 0.35, vez: 17, cen: 80 })) await p.$eval('[data-ds="' + k + '"]', (q, x) => { q.value = x; q.dispatchEvent(new Event('input', { bubbles: true })); }, v);
-  await med('calculadora com todos os valores mudados'); await p.evaluate(() => document.querySelector('[data-ds-calc] [data-a="dsInfo"]').click()); await med('janela dos valores');
+  await p.evaluate(() => { if (document.querySelector('#ds-calc').hidden) document.querySelector('[data-a="dsCalcAb"]').click(); }); await med('calculadora com todos os valores mudados'); await p.evaluate(() => document.querySelector('[data-ds-calc] [data-a="dsInfo"]').click()); await med('janela dos valores');
   if (er.length) mau++; console.log(mau ? mau + ' FALHAS ' + er.join(' | ') : 'TUDO OK, ' + n + ' medidas'); await b.close(); process.exit(mau ? 1 : 0);
 })().catch(e => { console.log('FALHA ' + String(e).slice(0, 500)); process.exit(1); });
