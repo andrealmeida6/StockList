@@ -861,3 +861,7 @@ Resultado desde 2020 com 1 USD em cada compra, situações escolhidas em cada an
 | Ótimo da página | 8 170 | 7 de 7 | +0,46% | +37,94 USD |
 
 Ótimo da página: ano mais lento com 20 sessões ou mais, volume mediano de 10 M USD ou mais por dia e último fecho abaixo da média de 200 sessões. O intervalo de 95% por compra é +0,28% a +0,65% (reamostragem por semanas). Os três limites foram escolhidos com estes anos; escolhidos só com 2020 a 2022, continuavam entre os melhores em 2023 a 2026. A lista só tem ações que ainda negoceiam.
+
+## 28/12/2026: tudo na outra máquina, nada no GitHub Actions
+
+Pedido do André. `scripts/diario.py` descarrega os preços, calcula o ótimo de todas as ações, confere uma amostra em Python e publica; as instruções para a outra máquina estão em `docs/correr-pendentes.md`. O `otimo_acoes.yml` foi apagado. A carga agendada do `precos.yml` é desligada pelo próprio programa na primeira carga feita com sucesso na outra máquina, para não haver dias sem preços. Sem essa carga deixa de haver o artefacto `parquets`, que `joao.yml`, `score.yml` e `otimo_previsao.yml` usavam: quando a Previsão precisar de ser refeita, esse cálculo tem de passar também para o `diario.py`.

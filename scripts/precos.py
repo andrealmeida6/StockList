@@ -234,7 +234,7 @@ class Storage:
         Com COPIA_LOCAL=<pasta> (22/12/2026) grava também uma cópia de todos os ficheiros, mudados ou não, nessa pasta:
         o precos.yml publica-a como artefacto e os workflows pesados leem dali, sem gastar o egress do Supabase."""
         if COPIA_LOCAL and not caminho.startswith("teste/"):
-            c = os.path.join(COPIA_LOCAL, caminho)
+            c = os.path.join(COPIA_LOCAL, *caminho.split("/"))
             os.makedirs(os.path.dirname(c), exist_ok=True)
             with open(c, "wb") as f:
                 f.write(dados)

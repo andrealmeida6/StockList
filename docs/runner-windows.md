@@ -1,5 +1,7 @@
 # Runner self-hosted na máquina Windows do André (20/12/2026)
 
+> Deixou de ser preciso a 28/12/2026: nada corre no GitHub Actions. O que há para correr está em `docs/correr-pendentes.md`.
+
 Pedido do André: "essa máquina é que vai correr as actions". A máquina Windows regista-se como runner self-hosted deste repositório. Os workflows que já existem passam a correr nela, e os secrets continuam guardados no GitHub, de onde o runner os recebe em cada execução.
 
 ## Como os workflows escolhem onde correr
