@@ -1190,7 +1190,10 @@
     data: function (j) { return e(fmt(deStr(EST.S.sem.d[j]))).replace(/\/(\d{4})$/, '<span class="ps-pl-l">/$1</span>'); },
     usd: function (v) { return preco(v) + '<span class="ps-pl-l"> USD</span>'; },
     luc: function (l) { return '<td class="' + (l > 0 ? 'ps-pos' : l < 0 ? 'ps-neg' : '') + '">' + pct(l) + '</td>'; },
-    th: '<td>Compra</td><td>Venda</td><td title="Diferença entre o preço de compra e o preço de venda, sem custos">Lucro</td>'
+    /* as duas colunas do lucro (28/12/2026, pedido do André): o valor por ação, feito com os preços tal como aparecem, e a percentagem; em ecrãs estreitos o valor fica por baixo da percentagem */
+    dif: function (z) { var p = z.o < 1 || z.v < 1, a = function (x) { return +preco(x).replace(/[^\d,]/g, '').replace(',', '.'); }, d = a(z.v) - a(z.o), t = p ? preco(Math.abs(+d.toPrecision(3))) : new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(d)); return (/[1-9]/.test(t) ? (d > 0 ? '+' : '-') : '') + t; },
+    lucs: function (z) { var c = z.l > 0 ? 'ps-pos' : z.l < 0 ? 'ps-neg' : '', d = dsPlCel.dif(z); return '<td class="ps-pl-x ' + c + '">' + d + ' USD</td><td class="' + c + '">' + pct(z.l) + '<span class="ps-pl-c ps-pl-vl" aria-hidden="true">' + d + '</span></td>'; },
+    th: '<td>Compra</td><td>Venda</td><td class="ps-pl-x" title="Venda menos compra, sem custos">Lucro por ação</td><td title="Venda menos compra, em percentagem do preço de compra, sem custos"><span class="ps-pl-l">Lucro em %</span><span class="ps-pl-c" aria-hidden="true">Lucro</span></td>'
   };
   var dsPlL = function (t) { return '<span class="ps-pl-l">' + t + '</span>'; }, dsPlC = function (t) { return '<span class="ps-pl-c" aria-hidden="true">' + t + '</span>'; };
   /* resultado de um ano: em % ou, nas ações de DS_SOB, em USD com o valor da calculadora em cada compra */
@@ -1220,7 +1223,7 @@
     var c = T.P[q], l = [], K = dsPlCel;
     T.anos.forEach(function (a) { a.ops.forEach(function (x) { if (x.q === q) l.push({ y: a.y, x: x }); }); });
     return '<tr class="ps-pl-det"><td colspan="9"><table class="ps-ds-opt" data-pl-op><thead><tr><td>Ano</td><td>Entrada</td>' + K.th + '<td>' + dsPlL('Chegou a +' + pctN(c.g) + '% na') + dsPlC('Chegou') + '</td><td class="ps-pl-x" title="A maior subida face ao preço de compra nas ' + DS.k + ' sessões seguintes">Até onde subiu</td><td class="ps-pl-x">Pior queda a meio</td></tr></thead><tbody>' +
-      l.reverse().map(function (o) { var z = dsPlVenda(c, o.x); return '<tr' + (o.x.h || o.x.ab ? '' : ' class="nao"') + '><td>' + o.y + '</td><td>' + K.data(o.x.j) + '</td><td>' + K.usd(z.o) + '</td><td>' + K.usd(z.v) + '</td>' + K.luc(z.l) + '<td>' + (o.x.h ? o.x.h + '.ª' + dsPlL(' sessão') : dsPlFim(c, o.x)) + '</td><td class="ps-pl-x">' + pct(o.x.mx) + '</td><td class="ps-pl-x ps-neg">' + pct(o.x.m) + '</td></tr>'; }).join('') + '</tbody></table></td></tr>';
+      l.reverse().map(function (o) { var z = dsPlVenda(c, o.x); return '<tr' + (o.x.h || o.x.ab ? '' : ' class="nao"') + '><td>' + o.y + '</td><td>' + K.data(o.x.j) + '</td><td>' + K.usd(z.o) + '</td><td>' + K.usd(z.v) + '</td>' + K.lucs(z) + '<td>' + (o.x.h ? o.x.h + '.ª' + dsPlL(' sessão') : dsPlFim(c, o.x)) + '</td><td class="ps-pl-x">' + pct(o.x.mx) + '</td><td class="ps-pl-x ps-neg">' + pct(o.x.m) + '</td></tr>'; }).join('') + '</tbody></table></td></tr>';
   };
   /* as operações do ótimo procurado para um ano, pela ordem do ano */
   var dsPlOpsAno = function (a) {
@@ -1229,7 +1232,7 @@
     return '<tr class="ps-pl-det"><td colspan="7"><div class="ps-ds-ops" tabindex="0" role="region" aria-label="Operações de ' + a.y + '"><table class="ps-ds-opt" data-pl-oa="' + a.y + '"><thead><tr><td>Entrada</td><td class="ps-pl-x">Dia</td><td><span class="ps-pl-l">Manter aberto até fazer</span><span class="ps-pl-c" aria-hidden="true">Até fazer</span></td>' + K.th + '<td>O que aconteceu</td></tr></thead><tbody>' +
       a.ops.map(function (x) {
         var c = a.P[x.q], z = dsPlVenda(c, x);
-        return '<tr' + (x.h || x.ab ? '' : ' class="nao"') + '><td>' + K.data(x.j) + '</td><td class="ps-pl-x">' + DIAS[c.d] + ', semana ' + c.w + '</td><td>+' + pctN(c.g) + '%</td><td>' + K.usd(z.o) + '</td><td>' + K.usd(z.v) + '</td>' + K.luc(z.l) + '<td>' + dsPlFim(c, x) + '</td></tr>';
+        return '<tr' + (x.h || x.ab ? '' : ' class="nao"') + '><td>' + K.data(x.j) + '</td><td class="ps-pl-x">' + DIAS[c.d] + ', semana ' + c.w + '</td><td>+' + pctN(c.g) + '%</td><td>' + K.usd(z.o) + '</td><td>' + K.usd(z.v) + '</td>' + K.lucs(z) + '<td>' + dsPlFim(c, x) + '</td></tr>';
       }).join('') + '</tbody></table></div><p class="ps-pl-r">Resultado do ano com ' + (dsSob() ? usd2(DS.v) + ' em cada compra' : 'o mesmo dinheiro em todas as operações seguidas') + (cs.length ? ', com ' + cs.join(' e ') : '') + ': <b class="' + (a.r > 0 ? 'ps-pos' : a.r < 0 ? 'ps-neg' : '') + '">' + dsPlRes(a.r, true) + '</b>' + (a.fe ? '. ' + (a.fe === 1 ? 'Uma situação não abriu' : a.fe + ' situações não abriram') + ' porque a bolsa esteve fechada nesse dia' : '') + (a.sa ? '. ' + (a.sa === 1 ? 'Uma situação não entrou' : a.sa + ' situações não entraram') + ' porque a anterior ainda estava aberta' : '') + (a.so ? '. ' + (a.so === 1 ? 'Uma compra entrou' : a.so + ' compras entraram') + ' com a anterior ainda aberta: no máximo estiveram ' + usd2(a.mx * DS.v) + ' em aberto ao mesmo tempo' : '') + '.</p></td></tr>';
   };
   /* o ótimo ou, com o botão, cada ano; a linha do tempo está na mesma secção, fora daqui, para não se perder ao redesenhar */

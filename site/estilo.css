@@ -887,7 +887,7 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-pl-t td,.ps-pl-t th{white-space:nowrap}
 @media(max-width:800px){.ps-ds-pl{padding:12px 10px}.ps-pl-x,.ps-pl-t tr>:first-child.ps-pl-n{display:none}.ps-pl-t{font-size:12px}.ps-pl-t td,.ps-pl-t th{padding-left:4px;padding-right:4px;white-space:normal}.ps-pl-t td .ps-mut{display:block;white-space:nowrap}.ps-pl-t td a{white-space:nowrap}.ps-pl-t caption{white-space:normal}}
 .ps-pl-c{display:none}
-@media(max-width:800px){.ps-pl-l{display:none}.ps-pl-c{display:inline}.ps-pl-t th,.ps-pl-t td{padding:7px 4px}}
+@media(max-width:800px){.ps-pl-l{display:none}.ps-pl-c{display:inline}.ps-pl-c.ps-pl-vl{display:block;font-size:10px;line-height:1.25}.ps-pl-t th,.ps-pl-t td{padding:7px 4px}}
 .ps-pl-t{min-width:0;width:100%}
 @media(max-width:359px){.ps-pl-t{font-size:11px}.ps-pl-t th,.ps-pl-t td{padding:6px 2px}.ps-ds-pl{padding:12px 6px}}
 /* 26/12/2026: a próxima entrada do ótimo e o detalhe de cada ano */
@@ -900,6 +900,8 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-pl-det .ps-ds-opt thead td{background:var(--primary-50);color:var(--muted);font-weight:600;font-size:12px}
 @media(max-width:800px){.ps-pl-det .ps-ds-opt td{padding:5px 3px;font-size:11px}}
 @media(min-width:801px) and (max-width:1280px){.ps-pl-t th,.ps-pl-t td{padding:8px 7px}.ps-pl-t thead th,.ps-pl-det .ps-ds-opt thead td{white-space:normal}.ps-pl-prx .ps-chip{display:none}.ps-pl-det .ps-ds-opt td{padding:6px 7px}}
+@media(max-width:411px){.ps-pl-det .ps-ds-opt[data-pl-oa] td,.ps-pl-det .ps-ds-opt[data-pl-op] td{padding:5px 2px;font-size:10.5px}}
+@media(min-width:801px) and (max-width:1000px){.ps-pl-det .ps-ds-ops .ps-ds-opt[data-pl-oa] td{padding:6px 4px}.ps-ds-pl .ps-pl-det [data-pl-oa] td:last-child{white-space:normal}}
 /* 26/12/2026: «i» em cada dia da semana atual */
 .ps-dia-c{position:relative;display:inline-flex}
 .ps-dia-c .ps-btn{padding-right:36px}
@@ -1018,7 +1020,7 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-pl-t[data-pl-anos]>tbody>tr>td{white-space:nowrap}.ps-pl-t[data-pl-anos]>tbody>tr.ps-pl-det>td{white-space:normal}
 .ps-pl-det .ps-ds-ops{max-height:420px}
 @media(max-width:380px){.ps-pl-t[data-pl-anos]>*>tr:not(.ps-pl-det)>:nth-child(2){display:none}.ps-pl-det .ps-ds-ops .ps-ds-opt td{padding:5px 2px;font-size:10.5px}}
-@media(max-width:359px){.ps-pl-det [data-pl-oa] td:nth-child(3),.ps-pl-det [data-pl-op] td:nth-child(6){display:none}.ps-ds-pl .ps-pl-det [data-pl-oa] td:last-child{white-space:normal;min-width:0}.ps-pl-cab h4{font-size:14px}.ps-pl-cab .ps-btn{padding:7px 9px;font-size:12px}}
+@media(max-width:359px){.ps-pl-det [data-pl-oa] td:nth-child(3),.ps-pl-det [data-pl-op] td:nth-child(7){display:none}.ps-ds-pl .ps-pl-det [data-pl-oa] td:last-child{white-space:normal;min-width:0}.ps-pl-cab h4{font-size:14px}.ps-pl-cab .ps-btn{padding:7px 9px;font-size:12px}}
 .ps-pl-det .ps-ds-ops .ps-ds-opt thead td{position:sticky;top:0;z-index:1}
 .ps-pl-det .ps-ds-opt tr.nao td{background:var(--err-50)}
 .ps-ds-pl .ps-pl-r{margin:10px 12px 4px;font-size:13px;color:var(--muted);white-space:normal}
