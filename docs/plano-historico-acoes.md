@@ -814,3 +814,25 @@ Pedido do André: o ótimo de uma situação dá pouco por ano; procurar outro �
   - **O que passou para outro sítio:** o «i» da compra e da venda está agora nas colunas Compra e Venda das operações de cada ano e de cada situação, com a venda pelo tempo na explicação; quando não há situações, o que falta (anos de histórico) ou o que mudar na calculadora aparece por baixo do título do ótimo.
   - **Calculadora:** o «Valor por entrada» só aparece na TSLA, a única com 1 USD em cada compra. Nas outras o resultado é em % e, sem esta tabela, o campo não mudava nada.
   - **Testes:** `testar_descritiva.js` compara agora com o Python o ótimo e todos os anos com outros valores da calculadora, e o exemplo da janela com a tabela; `testar_larguras_acao.js` abre cada situação e cada ano em 40 larguras (TSLA, KO, NVR, PLUG e ARM: nada sai do cartão).
+- **Calculadora com todos os valores da regra (28/12/2026, pedido do André: poder ajustar tudo o que agora há de parâmetros):** a página usa 13 valores e só 5 se podiam mudar. Agora mudam-se todos, em todas as páginas de ações, em cinco grupos:
+
+| Grupo | Valor (chave no código) | De origem | Limites |
+| --- | --- | --- | --- |
+| Situações | Prazo máximo (`k`) | 63 sessões | 1 a 63 |
+| | Anos mínimos (`anos`) | 10 anos | 3 a 40 |
+| | Histórico inicial (`y`) | 5 anos | 3 a 20 |
+| Alvo | Parte da subida (`m`) | 50% | 10 a 100 |
+| | Alvo mínimo (`gm`) | 1% | 0,5 a 20 |
+| | Alvo máximo (`t`) | 3% | 0,5 a 50 |
+| Saída pelo tempo | Baixa por sessão (`d`) | 0,1% | 0 a 5 |
+| | Limite em aberto (`lim`) | 126 sessões | 1 a 252 |
+| Dinheiro | Com a anterior aberta (`sob`) | Compra na TSLA, não compra nas outras | |
+| | Valor por compra (`v`) | 1 USD | só com «Compra» |
+| | Custos por operação (`custo`) | 0,2% | 0 a 10 |
+| Dias da semana | Contar em até (`vez`) | 5 sessões | 1 a 63 |
+| | Cenários em mais de (`cen`) | 75% dos anos | 50 a 95 |
+
+  - **Na página:** por baixo dos campos está o que teria acontecido com estes valores (situações, anos com ganho, média por ano e pior ano, os mesmos números de «Ver o que teria acontecido em cada ano») e, se algum mudou, a mesma linha com os de origem. Um campo mudado fica marcado e tem ao lado o valor de origem, que o repõe; «Repor os valores de origem» repõe todos. O «i» diz o que muda cada valor. Os textos, dicas e janelas do separador seguem os valores escolhidos. Um valor fora dos limites fica a vermelho e, ao sair do campo, passa para o permitido mais próximo. No telemóvel a calculadora começa fechada e o resultado fica à vista enquanto se mexe nos campos.
+  - **Noutra ação** a calculadora começa sempre com os valores de origem dessa ação. A regra e os resultados de origem não mudaram.
+  - **Onde se liga:** `DS0` (valores de origem) e `DS_CAMPOS` (nomes, limites e explicações) em `site/app.js`. O verificador `scripts/verificar_plano_acao.py` recebe os mesmos valores (quatro nos argumentos, os outros no ambiente: `MARGEM`, `TETO`, `INICIO`, `LIMITE`, `DESCE`, `SOBREPOR`, `VEZ`) e `scripts/verificar_dia_acao.py` também (`CEN`, `GMIN`, `ANOS`, `CUSTO`).
+  - **Verificação:** `scripts/testar_calculadora_acao.js` compara a página com o verificador em 30 combinações de valores de seis ações (TSLA, KO, NVR, PLUG, F e ARM). Uma simulação independente, escrita só a partir da regra, comparou 1 582 combinações: planos, anos e resultados iguais, menos em 3, em que um ano de resultado zero contava como ganho por um resto de arredondamento. Corrigido, e os 3 casos ficaram no teste.

@@ -23,14 +23,19 @@ Saída: plano [semana, dia, alvo, sessões do ano que mais demorou, subida em to
 bolsa fechada, saltadas, resultado, pior queda, saídas pelo tempo, vendidas no limite, as que entraram com outra ainda aberta, máximo de abertas ao mesmo tempo]; fora: o mesmo, com
 o n.º de situações do plano antes das duas últimas; ops [ano,
 data, semana, dia, alvo, sessões do ano que mais demorou, compra, venda, sessão em que chegou ao alvo ou 0, sessões aberta, estado, até onde subiu
-no prazo da procura, resultado, data da venda], com estado alvo | tempo | limite | aberta.
-uso: python verificar_plano_acao.py SIMB [GMIN=1] [ANOS=10] [CUSTO%=0.2] [PRAZO=63]     (JSON na última linha; o prazo só limita a procura;
-LIMITE=<sessões> e DESCE=<% por sessão> no ambiente mudam a saída pelo tempo, 126 e 0,1 de origem; SOBREPOR=0 ou 1 obriga a uma ou outra forma de pôr o dinheiro)"""
+no prazo da procura, resultado, data da venda], com estado alvo | tempo | limite | aberta; vezes: por semana-dia, [anos em que chegou, anos que
+contam]: nos dias do plano, ao alvo dentro do ano que mais demorou; nos outros, a GMIN em até VEZ sessões (bolsa fechada = falha; ano com o prazo
+por acabar não conta).
+uso: python verificar_plano_acao.py SIMB [GMIN=1] [ANOS=10] [CUSTO%=0.2] [PRAZO=63]     (JSON na última linha; o prazo só limita a procura)
+No ambiente, os outros valores da calculadora da página (28/12/2026), com os de origem: MARGEM=50 (% da subida que serve de alvo), TETO=3 (alvo
+máximo, %), INICIO=5 (anos de histórico antes do primeiro ano de «fora»), LIMITE=126 (sessões) e DESCE=0.1 (% por sessão) para a saída pelo tempo,
+VEZ=5 (sessões das vezes), SOBREPOR=0 ou 1 para obrigar a uma ou outra forma de pôr o dinheiro. O prazo da procura nunca passa do limite."""
 import sys, io, os, json, math, urllib.request, datetime as dt
 import pyarrow.parquet as pq
 s = sys.argv[1]; GM, A, CU, KM = [f(sys.argv[i]) if len(sys.argv) > i else d for i, f, d in ((2, float, 1), (3, int, 10), (4, float, .2), (5, int, 63))]
 SOBREPOR = {'TSLA'}; SOMA = os.environ.get('SOBREPOR', '1' if s in SOBREPOR else '0') == '1'
-NS = 260; cu = CU / 100; G2 = round(GM * 2); MARGEM, TETO, LIMITE, DESCE, INICIO = 0.5, max(3, GM), int(os.environ.get('LIMITE', 126)), float(os.environ.get('DESCE', 0.1)), 5; T2 = round(TETO * 2)
+NS = 260; cu = CU / 100; G2 = round(GM * 2); amb = lambda n, v, f=float: f(os.environ.get(n, v))
+MARGEM, TETO, LIMITE, DESCE, INICIO, VEZ = amb('MARGEM', 50) / 100, max(amb('TETO', 3), GM), amb('LIMITE', 126, int), amb('DESCE', 0.1), amb('INICIO', 5, int), amb('VEZ', 5, int); T2 = round(TETO * 2); KM = min(KM, LIMITE)
 fx = os.environ.get('PARQUET') or 'https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s
 t = pq.read_table(io.BytesIO(open(fx, 'rb').read() if os.path.exists(fx) else urllib.request.urlopen(fx).read())).to_pydict()
 n0 = len(t['data']); dia = lambda i: dt.date.fromisoformat(str(t['data'][i])[:10]); p = lambda c, i: t[c][i] or 0
@@ -112,10 +117,23 @@ for y in range(IY[0], IY[-1] + 1): a, o, abertas = correr(P, y, abertas); anos.a
 prim = IY[0] if slot(D[0]) < 5 else IY[0] + 1                         # 1.º ano completo do histórico
 abertas = []
 for y in range(IY[0] + INICIO, IY[-1] + 1): q = plano(y, min(A, y - prim)); a, o, abertas = correr(q, y, abertas); fora.append(a[:9] + [len(q)] + a[9:]); opsF += o; planosF[y] = [list(x) for x in q]
+vezes = {}
+def conta(l, g, k, u=None):                                           # u: prazo da procura, nos dias do plano; aí um ano por acabar conta se já chegou
+    r = [(0 if j is None else chega(j, g, k), j is None or j + (u or k) <= N) for _, j in l]; r = [x for x, acabou in r if acabou or (u and x)]
+    return [sum(1 for x in r if x), len(r)]
+for w in range(1, 54):
+    for d in range(1, 6):
+        l = []
+        for y in range(IY[0], IY[-1] + 1):
+            try: x = dt.date.fromisocalendar(y, w, d)
+            except ValueError: continue
+            if D[0] <= x <= D[-1]: l.append((y, pos.get(x)))
+        q = next((c for c in P if c[:2] == (w, d)), None); k = min(VEZ, KM)
+        if l: vezes['%d-%d' % (w, d)] = conta(l, q[2], q[3], q[5]) if q else conta(l, GM, k)
 print('%s, alvo ≥ %g%%, %d anos ou mais, custos %g%%: plano com %d situações' % (s, GM, A, CU, len(P)))
 for w, d, g, m, sb, k in P: print('  semana %d %s: +%g%%, chegou sempre em até %d sessões (subiu sempre +%g%% em até %d)' % (w, ' seg ter qua qui sex'.split(' ')[d], g, m, sb, k))
 print('  no passado:', ', '.join('%d %+.1f%% (%d/%d)' % (a[0], a[5] * 100, a[2], a[1]) for a in anos))
 print('  procurado só com os anos anteriores:', ', '.join('%d %+.1f%% (%d/%d no alvo, %d pelo tempo, %d no limite; %d fechadas, %d saltadas)' % (a[0], a[5] * 100, a[2], a[1], a[7], a[8], a[3], a[4]) for a in fora))
 print('  comprar e manter:', ', '.join('%d %+.1f%%' % (y, manter(y) * 100) for y in range(IY[0], IY[-1] + 1)))
-F = [a for a in fora if a[1]]; comp = lambda l: 0 if not l else round(sum(l) / len(l), 5) if SOMA else round(math.prod(1 + x for x in l) ** (1 / len(l)) - 1, 5)
-print(json.dumps({'soma': SOMA, 'saida': [LIMITE, DESCE], 'composta': [comp([a[5] for a in F]), comp([manter(a[0]) for a in F])], 'plano': [list(x) for x in P], 'anos': anos, 'fora': fora, 'manter': {y: manter(y) for y in range(IY[0], IY[-1] + 1)}, 'opsP': opsP, 'opsF': opsF, 'planosF': planosF}))
+F = [a for a in fora if a[1]]; comp = lambda l: 0 if not l else round(sum(l) / len(l), 5) if SOMA else round(max(0, math.prod(1 + x for x in l)) ** (1 / len(l)) - 1, 5)
+print(json.dumps({'soma': SOMA, 'saida': [LIMITE, DESCE], 'composta': [comp([a[5] for a in F]), comp([manter(a[0]) for a in F])], 'plano': [list(x) for x in P], 'anos': anos, 'fora': fora, 'manter': {y: manter(y) for y in range(IY[0], IY[-1] + 1)}, 'opsP': opsP, 'opsF': opsF, 'planosF': planosF, 'vezes': vezes}))

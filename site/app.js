@@ -1050,8 +1050,15 @@
      os anos (A ou mais; um ano em que o dia caiu no histórico sem cotação é falha; um ano com a janela ainda por
      acabar não conta). Para cada semana e dia, o alvo é o maior múltiplo de 0,5% atingido em todos os anos dentro do
      prazo máximo, e o prazo é o menor com que se chega a esse alvo. */
-  var DS0 = { k: 63, gm: 1, anos: 10, v: 1, custo: 0.2 }, DS = {}, DS_KM = 63, DS_AMIN = 3, DS_VEZ = 5;   // DS_VEZ: sessões com que se contam as vezes nos dias fora do ótimo
+  /* Valores da calculadora (28/12/2026, pedido do André: poder ajustar todos os parâmetros que a página usa), com os de origem.
+     k: prazo máximo da procura; anos: anos mínimos; y: anos de histórico antes do primeiro ano de «cada ano»; m: parte da subida que
+     serve de alvo, em %; gm e t: alvo mínimo e máximo, em %; d: quanto a ordem baixa por sessão depois do prazo, em %; lim: sessões que
+     uma compra fica aberta no máximo; sob: 1 compra na mesma com a anterior aberta, 0 espera que feche (a origem depende da ação, ver
+     DS_SOB); v: valor de cada compra; custo: compra e venda, em %; vez: sessões com que se contam as vezes nos dias fora do ótimo;
+     cen: % dos anos acima da qual um cenário aparece na janela do dia. */
+  var DS0 = { k: 63, anos: 10, y: 5, m: 50, gm: 1, t: 3, d: 0.1, lim: 126, sob: 0, v: 1, custo: 0.2, vez: 5, cen: 75 }, DS = {}, DS_KM = 63;
   Object.keys(DS0).forEach(function (k) { DS[k] = DS0[k]; });
+  var dsK = function () { return Math.min(DS.k, DS.lim); };      // a procura não passa do limite: nenhuma compra fica aberta mais do que isso
   var dsA = function () { return DS.anos; };
   var dsQ = function (v) { return v >= 0 ? Math.floor(v * 200 + 1e-4) : -1; };   // subida em passos de 0,5%; a folga cobre o arredondamento dos preços (float32): de 2,50 para 2,60 é +4%
   var dsSes = function (k) { return k + (k === 1 ? ' sessão' : ' sessões'); };
@@ -1081,20 +1088,20 @@
   /* Plano do ano (26/12/2026, pedido do André: um ótimo melhor dentro do «aconteceu sempre», com prazos mais longos).
      O mesmo dinheiro passa por várias situações seguidas que nunca se sobrepõem em nenhum ano do histórico; escolhe-se a
      cadeia com maior ganho composto (programação dinâmica sobre os 260 dias de entrada das semanas 1 a 52, prazos até
-     DS_KM). «Escolhido antes»: para o ano ISO Y só entram os anos anteriores e as janelas acabadas antes da 1.ª sessão de Y.
-     Mais conservador desde 27/12/2026 (pedido do André; estudo em 400 ações, scripts/alvo_conservador/): o alvo é m (metade) da
-     subida que aconteceu em todos os anos e nunca passa de t%; o que teria acontecido em cada ano só começa com y anos de histórico.
+     dsK()). «Escolhido antes»: para o ano ISO Y só entram os anos anteriores e as janelas acabadas antes da 1.ª sessão de Y.
+     Mais conservador desde 27/12/2026 (pedido do André; estudo em 400 ações, scripts/alvo_conservador/): o alvo é DS.m % (metade) da
+     subida que aconteceu em todos os anos e nunca passa de DS.t %; o que teria acontecido em cada ano só começa com DS.y anos de histórico.
      Saída pelo tempo (27/12/2026, pedido do André: atenuar as perdas sem sair do «aconteceu sempre»; estudo em 400 ações,
      scripts/sinais_saida/): até à sessão m (o ano que mais demorou) a ordem de venda está no alvo. A partir da sessão m + 1 deixa de
-     se esperar pelo alvo: a ordem passa para o preço de compra e desce DS_SAI.d % em cada sessão; vende na primeira sessão em que o
-     máximo lá chega, à abertura se abrir acima (nunca a mais do que o preço do alvo). Se não, vende ao fecho da sessão DS_SAI.lim
+     se esperar pelo alvo: a ordem passa para o preço de compra e desce DS.d % em cada sessão; vende na primeira sessão em que o
+     máximo lá chega, à abertura se abrir acima (nunca a mais do que o preço do alvo). Se não, vende ao fecho da sessão DS.lim
      (pode passar para o ano seguinte). O prazo da calculadora só limita a procura. Verificação: scripts/verificar_plano_acao.py. */
-  /* Dinheiro em cada compra (27/12/2026, pedido do André: sempre 1 USD por compra). Nas ações de DS_SOB, para já só a TSLA, entram todas as
-     situações do plano, mesmo que a anterior ainda esteja aberta, cada uma com o seu dinheiro (o valor da calculadora, 1 USD de origem);
-     o resultado do ano é a soma, em USD. Nas outras o mesmo dinheiro passa de uma para a seguinte: a situação que encontra a anterior
+  /* Dinheiro em cada compra (27/12/2026, pedido do André: sempre 1 USD por compra). Nas ações de DS_SOB, para já só a TSLA, é essa a origem;
+     nas outras escolhe-se na calculadora. Com DS.sob entram todas as situações do plano, mesmo que a anterior ainda esteja aberta, cada uma com o seu dinheiro (o valor da calculadora, 1 USD de origem);
+     o resultado do ano é a soma, em USD. Sem DS.sob o mesmo dinheiro passa de uma para a seguinte: a situação que encontra a anterior
      aberta não entra e o resultado do ano é composto, em %. O plano é o mesmo nos dois casos. */
-  var DS_SOB = { TSLA: 1 }, dsSob = function () { return !!(EST && DS_SOB[EST.sym]); };
-  var DS_PL = { m: 0.5, t: 3, y: 5 }, dsPlTeto = function () { return Math.max(DS_PL.t, DS.gm); };   // o teto cede a um alvo mínimo maior da calculadora
+  var DS_SOB = { TSLA: 1 }, dsSob = function () { return DS.sob === 1; };
+  var dsPlTeto = function () { return Math.max(DS.t, DS.gm); };   // o alvo máximo cede a um alvo mínimo maior
   var dsPlBase = function (S) {
     var B = dsBase(S); if (B.iy) return B;
     var R = B.R, N = B.N, ps = {}, i; B.iy = new Int16Array(N); B.sl = new Int16Array(N); B.cl = new Float64Array(N); B.lo = new Float64Array(N);
@@ -1103,18 +1110,17 @@
     return B;
   };
   /* uma operação: t (1 no alvo, 2 pelo tempo, 3 no limite, 0 ainda aberta), e (sessões aberta) e x (venda / compra - 1) */
-  var DS_SAI = { lim: 126, d: 0.1 };
   var dsOp = function (B, j, g, m) {
-    var R = B.R, N = B.N, o = R.o[j], h = dsHit(B, j, g, m), L = DS_SAI.lim;
+    var R = B.R, N = B.N, o = R.o[j], h = dsHit(B, j, g, m), L = DS.lim;
     if (h) return { t: 1, e: h, x: g / 100 };
     for (var q = m; q < L && j + q < N; q++) {
-      var lv = 0 - DS_SAI.d * (q - m), pv = o * (1 + lv / 100);
+      var lv = 0 - DS.d * (q - m), pv = o * (1 + lv / 100);
       if (R.h[j + q] >= pv) { if (R.o[j + q] > pv) pv = R.o[j + q]; var al = o * (1 + Math.round(g * 2) / 200); if (pv > al) pv = al; return { t: 2, e: q + 1, x: pv / o - 1 }; }
     }
     return j + L > N ? { t: 0, e: N - j, x: B.cl[N - 1] / o - 1 } : { t: 3, e: L, x: B.cl[j + L - 1] / o - 1 };
   };
   var dsPlano = function (S, yT, Amin) {
-    var B = dsPlBase(S), N = B.N, fim = N, n = 260, A = Amin || dsA(), G2 = Math.round(DS.gm * 2), T2 = Math.round(dsPlTeto() * 2), cu = DS.custo / 100, s, k, i;
+    var B = dsPlBase(S), N = B.N, fim = N, n = 260, A = Amin || dsA(), G2 = Math.round(DS.gm * 2), T2 = Math.round(dsPlTeto() * 2), KP = dsK(), cu = DS.custo / 100, s, k, i;
     if (yT != null) for (fim = 0; fim < N && B.iy[fim] < yT; fim++);
     var best = new Float64Array(n + 2), esc = new Array(n);
     var anosDe = function (s) { return yT == null ? B.comb[s].l : B.comb[s].l.filter(function (x) { return x.y < yT; }); };
@@ -1122,7 +1128,7 @@
       best[s] = best[s + 1];
       var l = anosDe(s);
       if (l.length < A || l.some(function (x) { return x.j < 0; })) continue;
-      for (var ult = -1, k = 1; k <= DS.k; k++) {
+      for (var ult = -1, k = 1; k <= KP; k++) {
         var mn = Infinity, c = 0, f = s + 1, dentro = true;
         for (i = 0; i < l.length; i++) {
           var j = l[i].j; if (j + k > fim) continue;
@@ -1131,7 +1137,7 @@
           else if (j + k < N) { var fy = B.iy[j + k] !== l[i].y ? n : Math.min(n, B.sl[j + k]); if (fy > f) f = fy; }   // 1.º dia livre nesse ano
         }
         if (c < A || !dentro) break;
-        var al = Math.min(T2, Math.floor(mn * DS_PL.m + 1e-9));                         // alvo com margem, em meios pontos
+        var al = Math.min(T2, Math.floor(mn * DS.m / 100 + 1e-9));                      // alvo com margem, em meios pontos
         if (al >= G2 && al > ult) { ult = al; var v = Math.log(1 + al / 200 - cu) + best[f]; if (v > best[s] + 1e-12) { best[s] = v; esc[s] = { g: al / 2, k: k, f: f, sb: mn / 2 }; } }
       }
     }
@@ -1145,8 +1151,8 @@
     return p;
   };
   /* aplica um plano num ano ISO: n operações, h no alvo, pt saídas pelo tempo, lm vendidas no limite, fe com a bolsa fechada, sa saltadas
-     (a anterior ainda aberta), so as que entraram com outra ainda aberta e mx quantas estiveram abertas ao mesmo tempo (só em DS_SOB),
-     r resultado (composto; em DS_SOB, a soma), dd pior queda a meio. fins: 1.ª sessão livre de cada operação, que passa de um ano para
+     (a anterior ainda aberta), so as que entraram com outra ainda aberta e mx quantas estiveram abertas ao mesmo tempo (só com DS.sob),
+     r resultado (composto; com DS.sob, a soma), dd pior queda a meio. fins: 1.ª sessão livre de cada operação, que passa de um ano para
      o outro. Em cada operação: e sessões aberta, h a do alvo, t e x como em dsOp, mx até onde subiu no prazo da procura, ab ainda
      aberta (vale ao último fecho) */
   var dsPlCorre = function (S, p, y, fins) {
@@ -1159,24 +1165,29 @@
       for (var i = j; i < j + e; i++) { var z = B.lo[i] / R.o[j] - 1; if (z < m) m = z; }
       o.n++; if (op.t === 1) o.h++; else if (op.t === 2) o.pt++; else if (op.t === 3) o.lm++; v = sob ? v + r : v * (1 + r); if (m < o.dd) o.dd = m;
       if (fins.length) o.so++; fins.push(j + e); o.mx = Math.max(o.mx, fins.length);
-      o.ops.push({ q: q, e: e, h: op.t === 1 ? e : 0, t: op.t, x: op.x, m: m, r: r, j: j, ab: !op.t, mx: B.M[j * DS_KM + Math.min(DS.k, N - j) - 1] });
+      o.ops.push({ q: q, e: e, h: op.t === 1 ? e : 0, t: op.t, x: op.x, m: m, r: r, j: j, ab: !op.t, mx: B.M[j * DS_KM + Math.min(dsK(), N - j) - 1] });
     });
-    o.r = sob ? v : v - 1; o.fins = fins; return o;
+    o.r = sob ? v : v - 1; if (Math.abs(o.r) < 1e-9) o.r = 0;      // um ano que deu zero não conta como ganho por causa de um resto de arredondamento
+    o.fins = fins; return o;
   };
   var dsPlManter = function (S, y) {
     var B = dsPlBase(S), a = -1, b = -1, dv = 0, i; for (i = 0; i < B.N; i++) if (B.iy[i] === y) { if (a < 0) a = i; else dv += B.dv[i]; b = i; }
     return a < 0 ? null : (B.cl[b] + dv) / B.R.o[a] - 1;
   };
   var dsPlTudo = function (S) {
-    var ch = [DS.k, DS.gm, DS.anos, DS.custo].join('|'); if (S.dspl && S.dspl.ch === ch) return S.dspl;
+    var ch = ['k', 'anos', 'y', 'm', 'gm', 't', 'd', 'lim', 'sob', 'custo'].map(function (k) { return DS[k]; }).join('|'); if (S.dspl && S.dspl.ch === ch) return S.dspl;
     var B = dsPlBase(S), a0 = B.iy[0], aU = B.iy[B.N - 1], P = dsPlano(S, null), anos = [], fora = [], y, lv = [];
     for (y = a0; y <= aU; y++) { var o = dsPlCorre(S, P, y, lv); lv = o.fins; o.bh = dsPlManter(S, y); anos.push(o); }
     /* cada ano como se estivéssemos no seu início: a mesma procura, só com os anos anteriores (todos os completos que havia, até ao
-       mínimo da calculadora), a partir de DS_PL.y anos de histórico */
+       mínimo da calculadora), a partir de DS.y anos de histórico */
     var prim = B.sl[0] <= 4 ? a0 : a0 + 1;
-    for (lv = [], y = a0 + DS_PL.y; y <= aU; y++) { var pp = dsPlano(S, y, Math.min(dsA(), y - prim)), f = dsPlCorre(S, pp, y, lv); lv = f.fins; f.P = pp; f.np = pp.length; f.bh = dsPlManter(S, y); fora.push(f); }
-    return (S.dspl = { ch: ch, P: P, anos: anos, fora: fora });
+    for (lv = [], y = a0 + DS.y; y <= aU; y++) { var pp = dsPlano(S, y, Math.min(dsA(), y - prim)), f = dsPlCorre(S, pp, y, lv); lv = f.fins; f.P = pp; f.np = pp.length; f.bh = dsPlManter(S, y); fora.push(f); }
+    S.dspl = { ch: ch, P: P, anos: anos, fora: fora };
+    if (!Object.keys(DS0).some(dsMudou)) S.dspl0 = S.dspl;      // com os valores de origem, para comparar na calculadora (é sempre a primeira conta de cada ação)
+    return S.dspl;
   };
+  /* média dos anos: composta, a taxa por ano que dá o mesmo dinheiro no fim de todos os anos seguidos; com DS.sob, a média simples */
+  var dsPlMed = function (l, sob) { return !l.length ? 0 : sob ? l.reduce(function (p, q) { return p + q; }, 0) / l.length : Math.pow(Math.max(0, l.reduce(function (p, q) { return p * (1 + q); }, 1)), 1 / l.length) - 1; };
   /* próxima entrada do ótimo do ano, a contar de um dia: { p: data, c: situação, q: n.º na tabela } ou null */
   var dsPlProx = function (desde) {
     var S = EST && EST.S; if (!S || !S.sem) return null;
@@ -1196,15 +1207,19 @@
     th: function () { return '<td>Compra ' + dsI('compra', 'Compra') + '</td><td>Venda ' + dsI('venda', 'Venda') + '</td><td class="ps-pl-x" title="Venda menos compra, sem custos">Lucro por ação</td><td title="Venda menos compra, em percentagem do preço de compra, sem custos"><span class="ps-pl-l">Lucro em %</span><span class="ps-pl-c" aria-hidden="true">Lucro</span></td>'; }
   };
   var dsPlL = function (t) { return '<span class="ps-pl-l">' + t + '</span>'; }, dsPlC = function (t) { return '<span class="ps-pl-c" aria-hidden="true">' + t + '</span>'; };
-  /* resultado de um ano: em % ou, nas ações de DS_SOB, em USD com o valor da calculadora em cada compra */
+  /* resultado de um ano: em % ou, com DS.sob, em USD com o valor da calculadora em cada compra */
   var dsPlRes = function (r, frase) { var u = dsSob() && usd2(r * DS.v, true).replace('−', '-'); return !u ? pct(r) : frase ? u : u.replace(' USD', dsPlL(' USD')); };
+  /* a saída pelo tempo, o limite e a parte da subida por extenso, com os valores da calculadora */
+  var dsFecha = function () { return DS.d > 0 ? 'fecha no primeiro que ocorrer: voltar ao preço de compra ou chegar à ordem de venda, que começa nesse preço e baixa ' + pctN(DS.d) + '% por sessão' : 'fecha quando voltar ao preço de compra'; };
+  var dsLim = function () { var m = DS.lim / 21; return dsSes(DS.lim) + (m % 1 ? '' : ' (' + m + (m === 1 ? ' mês)' : ' meses)')); };
+  var dsParte = function (a, o) { return DS.m === 100 ? 'toda ' + a : (DS.m === 50 ? 'metade ' : pctN(DS.m) + '% ') + o; };
   /* como acabou uma operação; a que demorou mais do que nos anos anteriores leva a nota «pelo tempo»: fechou no primeiro que ocorreu, voltar ao preço de compra ou chegar à ordem de venda.
      A ordem nunca está acima do preço de compra, por isso quem volta a esse preço já chegou à ordem: basta vigiar a ordem (decisão do André, 28/12/2026) */
   var dsPlTempo = function (c, x) {
-    var R = dsPlBase(EST.S).R, o = R.o[x.j], z = o * (1 + x.x), u = c.k + 1, q = DS_SAI.d * (x.e - u), v = o * (1 - q / 100);      // u: 1.ª sessão depois do prazo; q: % que a ordem já tinha baixado no dia da venda
-    return 'Nos anos anteriores chegou sempre a +' + pctN(c.g) + '% ' + (c.k === 1 ? 'logo na 1.ª sessão' : 'em ' + dsSes(c.k) + ' ou menos') + '. Desta vez não chegou, o que nunca tinha acontecido. A partir daí fecha no primeiro que ocorrer: voltar ao preço de compra ou chegar à ordem de venda, que começa nesse preço e baixa ' + pctN(DS_SAI.d) + '% por sessão. ' +
+    var R = dsPlBase(EST.S).R, o = R.o[x.j], z = o * (1 + x.x), u = c.k + 1, q = DS.d * (x.e - u), v = o * (1 - q / 100);      // u: 1.ª sessão depois do prazo; q: % que a ordem já tinha baixado no dia da venda
+    return 'Nos anos anteriores chegou sempre a +' + pctN(c.g) + '% ' + (c.k === 1 ? 'logo na 1.ª sessão' : 'em ' + dsSes(c.k) + ' ou menos') + '. Desta vez não chegou, o que nunca tinha acontecido. A partir daí ' + dsFecha() + '. ' +
       (x.x > -1e-9 ? (R.o[x.j + x.e - 1] > o ? 'Na ' + x.e + '.ª sessão abriu acima do preço de compra e vendeu a ' + preco(z) + ' USD' + (x.x > c.g / 100 - 1e-9 ? ', o preço do alvo.' : '.') : 'Voltou ao preço de compra na ' + x.e + '.ª sessão e vendeu a ' + preco(z) + ' USD.')
-        : (x.e - 1 > u ? 'Da ' + u + '.ª à ' + (x.e - 1) + '.ª sessão nunca voltou aos ' : 'Na ' + u + '.ª sessão não voltou aos ') + preco(o) + ' USD. Fechou na ' + x.e + '.ª sessão porque, ao baixar a ordem ' + pctN(DS_SAI.d) + '% em cada sessão, chegámos a um momento em que a ação atingiu o valor estipulado: depois de ' + (x.e - u) + (x.e - u === 1 ? ' descida, ' : ' descidas, ') + preco(v) + ' USD, ' + pctN(q) + '% abaixo da compra. ' +
+        : (x.e - 1 > u ? 'Da ' + u + '.ª à ' + (x.e - 1) + '.ª sessão nunca voltou aos ' : 'Na ' + u + '.ª sessão não voltou aos ') + preco(o) + ' USD. Fechou na ' + x.e + '.ª sessão porque, ao baixar a ordem ' + pctN(DS.d) + '% em cada sessão, chegámos a um momento em que a ação atingiu o valor estipulado: depois de ' + (x.e - u) + (x.e - u === 1 ? ' descida, ' : ' descidas, ') + preco(v) + ' USD, ' + pctN(q) + '% abaixo da compra. ' +
           (preco(z) !== preco(v) ? 'Vendeu à abertura desse dia, a ' + preco(z) + ' USD.' : 'Vendeu a esse valor.'));
   };
 
@@ -1222,7 +1237,7 @@
   var dsPlAnosOp = function (T, q) {
     var c = T.P[q], l = [], K = dsPlCel;
     T.anos.forEach(function (a) { a.ops.forEach(function (x) { if (x.q === q) l.push({ y: a.y, x: x }); }); });
-    return '<tr class="ps-pl-det"><td colspan="9"><table class="ps-ds-opt" data-pl-op><thead><tr><td>Ano</td><td>Entrada</td>' + K.th() + '<td>' + dsPlL('Chegou a +' + pctN(c.g) + '% na') + dsPlC('Chegou') + '</td><td class="ps-pl-x" title="A maior subida face ao preço de compra nas ' + DS.k + ' sessões seguintes">Até onde subiu</td><td class="ps-pl-x">Pior queda a meio</td></tr></thead><tbody>' +
+    return '<tr class="ps-pl-det"><td colspan="9"><table class="ps-ds-opt" data-pl-op><thead><tr><td>Ano</td><td>Entrada</td>' + K.th() + '<td>' + dsPlL('Chegou a +' + pctN(c.g) + '% na') + dsPlC('Chegou') + '</td><td class="ps-pl-x" title="A maior subida face ao preço de compra em até ' + dsSes(dsK()) + '">Até onde subiu</td><td class="ps-pl-x">Pior queda a meio</td></tr></thead><tbody>' +
       l.reverse().map(function (o) { var z = dsPlVenda(c, o.x); return '<tr' + (o.x.h || o.x.ab ? '' : ' class="nao"') + '><td>' + o.y + '</td><td>' + K.data(o.x.j) + '</td><td>' + K.usd(z.o) + '</td><td>' + K.usd(z.v) + '</td>' + K.lucs(z) + '<td>' + (o.x.h ? o.x.h + '.ª' + dsPlL(' sessão') : dsPlFim(c, o.x)) + '</td><td class="ps-pl-x">' + pct(o.x.mx) + '</td><td class="ps-pl-x ps-neg">' + pct(o.x.m) + '</td></tr>'; }).join('') + '</tbody></table></td></tr>';
   };
   /* as operações do ótimo procurado para um ano, pela ordem do ano */
@@ -1239,8 +1254,7 @@
   var dsPlHtml = function () {
     var S = EST.S; if (!S || !S.sem) return '';
     var T = dsPlTudo(S), P = T.P, h = hoje(), R = S.sem;
-    /* média composta: a taxa por ano que dá o mesmo dinheiro no fim de todos os anos seguidos; em DS_SOB, a média simples dos anos */
-    var sob = dsSob(), med = function (l) { return sob ? (l.length ? l.reduce(function (p, q) { return p + q; }, 0) / l.length : 0) : l.length ? Math.pow(Math.max(0, l.reduce(function (p, q) { return p * (1 + q); }, 1)), 1 / l.length) - 1 : 0; }, F = T.fora.filter(function (a) { return a.n; }), fm = med(F.map(function (a) { return a.r; })), bm = med(F.map(function (a) { return a.bh; })), ver = EST.plAb && F.length > 0;
+    var sob = dsSob(), F = T.fora.filter(function (a) { return a.n; }), fm = dsPlMed(F.map(function (a) { return a.r; }), sob), bm = dsPlMed(F.map(function (a) { return a.bh; }), sob), ver = EST.plAb && F.length > 0;
     var cls = function (v) { return v > 0 ? 'ps-pos' : v < 0 ? 'ps-neg' : ''; };
     var st = P.map(function () { return { e: [], m: 0 }; }); T.anos.forEach(function (a) { a.ops.forEach(function (x) { if (x.h) st[x.q].e.push(x.h); if (x.m < st[x.q].m) st[x.q].m = x.m; }); });
     var ac = 1, cu = DS.custo / 100, IH = isoSemana(h), prx = dsPlProx(h);
@@ -1255,28 +1269,28 @@
       if (!a.n) return '<tr><th scope="row">' + a.y + '</th><td>' + a0 + ' a ' + (a.y - 1) + '</td><td>sem entradas</td><td class="ps-pl-x">—</td><td class="ps-pl-x">—</td><td>—</td><td class="' + cls(a.bh) + '">' + dsPlRes(a.bh) + '</td></tr>';
       return '<tr><th scope="row"><button type="button" class="ps-ds-abb" data-a="dsPlAno" data-v="' + a.y + '" aria-expanded="' + ab + '" title="' + (ab ? 'Fechar' : 'Ver as operações deste ano') + '">' + a.y + '</button></th><td>' + a0 + ' a ' + (a.y - 1) + '</td><td>' + a.h + '<span class="ps-pl-l"> de </span><span class="ps-pl-c">/</span>' + a.n + '</td><td class="ps-pl-x">' + (a.pt + a.lm || '—') + '</td><td class="ps-pl-x ' + cls(a.dd) + '">' + pct(a.dd) + '</td><td class="' + cls(a.r) + '"><b>' + dsPlRes(a.r) + '</b></td><td class="' + cls(a.bh) + '">' + dsPlRes(a.bh) + '</td></tr>' + (ab ? dsPlOpsAno(a) : '');
     }).join('');
-    var dados = { plano: P.map(function (c) { return [c.w, c.d, c.g, c.k, c.sb, c.sk]; }), anos: T.anos.map(function (a) { return [a.y, a.n, a.h, a.fe, a.sa, +a.r.toFixed(5), +a.dd.toFixed(5), a.pt, a.lm, a.so, a.mx]; }), fora: T.fora.map(function (a) { return [a.y, a.n, a.h, a.fe, a.sa, +a.r.toFixed(5), +a.dd.toFixed(5), a.pt, a.lm, a.np, a.so, a.mx]; }), soma: sob, saida: [DS_SAI.lim, DS_SAI.d], manter: {}, composta: [+fm.toFixed(5), +bm.toFixed(5)] };
+    var dados = { plano: P.map(function (c) { return [c.w, c.d, c.g, c.k, c.sb, c.sk]; }), anos: T.anos.map(function (a) { return [a.y, a.n, a.h, a.fe, a.sa, +a.r.toFixed(5), +a.dd.toFixed(5), a.pt, a.lm, a.so, a.mx]; }), fora: T.fora.map(function (a) { return [a.y, a.n, a.h, a.fe, a.sa, +a.r.toFixed(5), +a.dd.toFixed(5), a.pt, a.lm, a.np, a.so, a.mx]; }), soma: sob, saida: [DS.lim, DS.d], val: [DS.k, DS.gm, DS.anos, DS.custo, DS.m, DS.t, DS.y], manter: {}, composta: [+fm.toFixed(5), +bm.toFixed(5)] };
     T.anos.forEach(function (a) { dados.manter[a.y] = +a.bh.toFixed(5); });
     return '<div data-pl-prox="' + (prx ? isoStr(prx.p) : '') + '" data-pl="' + e(JSON.stringify(dados)) + '">' +
       '<div class="ps-pl-cab"><h4><span id="ps-pl-h">' + (ver ? 'O que teria acontecido em cada ano' : 'Ótimo para todos os anos do histórico') + '</span>&nbsp;' + dsI('otimo', 'Ótimo', 'otimo') + '</h4>' +
         (F.length ? '<button type="button" class="ps-btn ps-btn-s" data-a="dsPlAnos">' + (ver ? '<span class="ps-pl-l">Voltar ao ótimo para todos os anos</span><span class="ps-pl-c">Voltar ao ótimo</span>' : '<span class="ps-pl-l">Ver o que teria acontecido em cada ano</span><span class="ps-pl-c">Ver cada ano</span>') + '</button>' : '') + '</div>' +
-      (ver ? '<p class="ps-pl-n2">Em cada ano, a partir de ' + DS_PL.y + ' anos de histórico, o ótimo é procurado só com os anos que já tinham passado e aplicado nesse ano' + (sob ? ', com ' + usd2(DS.v) + ' em cada compra' : '') + '. Clique num ano para ver todas as operações.</p>' +
-        '<table class="ps-sim ps-pl-t" data-pl-anos aria-labelledby="ps-pl-h"><thead><tr><th scope="col">Ano</th><th scope="col"><span class="ps-pl-l">Ótimo procurado nos anos</span><span class="ps-pl-c" aria-hidden="true">Procurado em</span></th><th scope="col"><span class="ps-pl-l">Chegaram ao alvo</span><span class="ps-pl-c" aria-hidden="true">No alvo</span></th><th scope="col" class="ps-pl-x" title="As que não chegaram ao alvo no máximo de sessões dos anos anteriores. Fecharam no primeiro que ocorreu: voltar ao preço de compra ou chegar à ordem de venda, que baixa ' + pctN(DS_SAI.d) + '% por sessão. Se nada disso ocorreu, ao fecho da ' + DS_SAI.lim + '.ª sessão">Pelo tempo</th><th scope="col" class="ps-pl-x" title="A maior descida abaixo do preço de compra numa operação desse ano">Pior queda a meio</th><th scope="col"' + (sob ? ' title="A soma do ganho de todas as compras do ano, com ' + usd2(DS.v) + ' em cada uma"' : '') + '><span class="ps-pl-l">Resultado do ano</span><span class="ps-pl-c" aria-hidden="true">Resultado</span></th><th scope="col" title="' + (sob ? 'Com ' + usd2(DS.v) + ', da' : 'Da') + ' primeira abertura ao último fecho do ano, com dividendos"><span class="ps-pl-l">Comprar e manter</span><span class="ps-pl-c" aria-hidden="true">Manter</span></th></tr></thead><tbody>' + anos + '</tbody>' +
+      (ver ? '<p class="ps-pl-n2">Em cada ano, a partir de ' + DS.y + ' anos de histórico, o ótimo é procurado só com os anos que já tinham passado e aplicado nesse ano' + (sob ? ', com ' + usd2(DS.v) + ' em cada compra' : '') + '. Clique num ano para ver todas as operações.</p>' +
+        '<table class="ps-sim ps-pl-t" data-pl-anos aria-labelledby="ps-pl-h"><thead><tr><th scope="col">Ano</th><th scope="col"><span class="ps-pl-l">Ótimo procurado nos anos</span><span class="ps-pl-c" aria-hidden="true">Procurado em</span></th><th scope="col"><span class="ps-pl-l">Chegaram ao alvo</span><span class="ps-pl-c" aria-hidden="true">No alvo</span></th><th scope="col" class="ps-pl-x" title="As que não chegaram ao alvo no máximo de sessões dos anos anteriores. ' + (DS.d > 0 ? 'Fecharam no primeiro que ocorreu: voltar ao preço de compra ou chegar à ordem de venda, que baixa ' + pctN(DS.d) + '% por sessão. Se nada disso ocorreu, ao fecho da ' : 'Fecharam quando voltaram ao preço de compra. Se não voltaram, ao fecho da ') + DS.lim + '.ª sessão">Pelo tempo</th><th scope="col" class="ps-pl-x" title="A maior descida abaixo do preço de compra numa operação desse ano">Pior queda a meio</th><th scope="col"' + (sob ? ' title="A soma do ganho de todas as compras do ano, com ' + usd2(DS.v) + ' em cada uma"' : '') + '><span class="ps-pl-l">Resultado do ano</span><span class="ps-pl-c" aria-hidden="true">Resultado</span></th><th scope="col" title="' + (sob ? 'Com ' + usd2(DS.v) + ', da' : 'Da') + ' primeira abertura ao último fecho do ano, com dividendos"><span class="ps-pl-l">Comprar e manter</span><span class="ps-pl-c" aria-hidden="true">Manter</span></th></tr></thead><tbody>' + anos + '</tbody>' +
         '<tfoot><tr><th scope="row" title="' + (sob ? 'A soma dos anos a dividir pelo número de anos' : 'A taxa por ano que dá o mesmo dinheiro no fim de todos os anos seguidos') + '">Média<span class="ps-pl-l">' + (sob ? ' por ano' : ' composta') + '</span></th><td></td><td></td><td class="ps-pl-x"></td><td class="ps-pl-x"></td><td class="' + cls(fm) + '"><b>' + dsPlRes(fm) + '</b></td><td class="' + cls(bm) + '">' + dsPlRes(bm) + '</td></tr></tfoot></table>' :
       !P.length ? '<p class="ps-pl-n2" data-ds-vazio>' + (EST.desc.hist < dsA() ? 'Esta ação tem ' + String(EST.desc.hist.toFixed(1)).replace('.', ',') + ' anos de histórico e são precisos ' + dsA() + '.' : 'Com os valores da calculadora, não há situações que tenham acontecido em todos os anos. Baixe o alvo mínimo ou aumente o prazo máximo.') + '</p>' :
-      '<table class="ps-sim ps-pl-t" data-pl-sit aria-labelledby="ps-pl-h"><thead><tr><th scope="col" class="ps-pl-n">N.º</th><th scope="col">Entrada</th><th scope="col"><span class="ps-pl-l">Próxima entrada</span><span class="ps-pl-c" aria-hidden="true">Próxima</span></th><th scope="col" class="ps-pl-y" title="A subida que a ação fez em todos os anos do histórico">Subiu em todos os anos</th><th scope="col" title="Metade da subida que aconteceu em todos os anos, no máximo ' + pctN(dsPlTeto()) + '%"><span class="ps-pl-l">Manter aberto até fazer</span><span class="ps-pl-c" aria-hidden="true">Até fazer</span></th><th scope="col" title="O ano que mais demorou a chegar ao alvo. Se demorar mais, sai pelo tempo"><span class="ps-pl-l">No máximo ficou aberto</span><span class="ps-pl-c" aria-hidden="true">Máx.</span></th><th scope="col" title="O ano em que chegou ao alvo mais depressa"><span class="ps-pl-l">No mínimo ficou aberto</span><span class="ps-pl-c" aria-hidden="true">Mín.</span></th><th scope="col" class="ps-pl-x" title="A maior descida abaixo do preço de compra antes de chegar ao alvo, em todos os anos">Pior queda a meio</th><th scope="col" class="ps-pl-x" title="Ganho acumulado desde o início do ano, depois de custos, quando todas chegam ao alvo">Acumulado no ano</th></tr></thead><tbody>' + linhas + '</tbody></table>') +
+      '<table class="ps-sim ps-pl-t" data-pl-sit aria-labelledby="ps-pl-h"><thead><tr><th scope="col" class="ps-pl-n">N.º</th><th scope="col">Entrada</th><th scope="col"><span class="ps-pl-l">Próxima entrada</span><span class="ps-pl-c" aria-hidden="true">Próxima</span></th><th scope="col" class="ps-pl-y" title="A subida que a ação fez em todos os anos do histórico">Subiu em todos os anos</th><th scope="col" title="' + dsParte('a', 'da').replace(/^[a-z]/, function (x) { return x.toUpperCase(); }) + ' subida que aconteceu em todos os anos, no máximo ' + pctN(dsPlTeto()) + '%"><span class="ps-pl-l">Manter aberto até fazer</span><span class="ps-pl-c" aria-hidden="true">Até fazer</span></th><th scope="col" title="O ano que mais demorou a chegar ao alvo. Se demorar mais, sai pelo tempo"><span class="ps-pl-l">No máximo ficou aberto</span><span class="ps-pl-c" aria-hidden="true">Máx.</span></th><th scope="col" title="O ano em que chegou ao alvo mais depressa"><span class="ps-pl-l">No mínimo ficou aberto</span><span class="ps-pl-c" aria-hidden="true">Mín.</span></th><th scope="col" class="ps-pl-x" title="A maior descida abaixo do preço de compra antes de chegar ao alvo, em todos os anos">Pior queda a meio</th><th scope="col" class="ps-pl-x" title="Ganho acumulado desde o início do ano, depois de custos, quando todas chegam ao alvo">Acumulado no ano</th></tr></thead><tbody>' + linhas + '</tbody></table>') +
       '</div>';
   };
   /* As situações da página são sempre as do ótimo (27/12/2026, pedido do André: cartões, semana, linha do tempo e tabelas têm de
      dizer o mesmo). q: n.º na tabela do ótimo, a partir de 0; k: o ano que mais demorou;
      kj: sessões em que se mede até onde subiu, as mesmas da coluna «Subiu em todos os anos». Os outros dias só contam as vezes que
-     chegaram ao alvo mínimo em DS_VEZ sessões. */
+     chegaram ao alvo mínimo em DS.vez sessões. */
   var descritiva = function (S) {
     var R = S.sem, N = R ? R.n : 0; if (N < 2) return null;
     var B = dsBase(S), hist = (deStr(R.d[N - 1]) - deStr(R.d[0])) / 864e5 / 365.25;
     var Q = {}; dsPlTudo(S).P.forEach(function (c, q) { Q[c.w + '-' + c.d] = { c: c, q: q }; });
     var lista = B.comb.map(function (C) {
-      var o = Q[C.w + '-' + C.d], s = o && o.c, g = s ? s.g : DS.gm, k = s ? s.k : Math.min(DS_VEZ, DS.k), det = [], sem = [], esp = 0;
+      var o = Q[C.w + '-' + C.d], s = o && o.c, g = s ? s.g : DS.gm, k = s ? s.k : Math.min(DS.vez, dsK()), det = [], sem = [], esp = 0;
       C.l.forEach(function (x) {
         if (x.j < 0) { esp++; sem.push(x.y); return; }
         var h = dsHit(B, x.j, g, k), kk = Math.max(s ? s.sk : k, h), mg = B.M[x.j * DS_KM + kk - 1];
@@ -1295,32 +1309,80 @@
   /* próxima entrada de uma situação num dia em que a bolsa abre */
   var dsProx = function (c, desde) { for (var d = desde, i = 0; i < 4; i++) { var p = proxima(c, d); if (!p) return null; if (!fechada(p)) return p; d = soma(p, 1); } return null; };
   var dsSit = function (R) { return R.lista.filter(function (c) { return c.todos; }).sort(ordDesc); };
-  var dsCampo = function (k, rot, un, passo, min, max, nota, dica) {
-    return '<label class="ps-calc-c" title="' + e(dica) + '"><span class="ps-calc-l">' + rot + '</span><span class="ps-calc-i"><input type="number" inputmode="decimal" data-ds="' + k + '" value="' + DS[k] + '" step="' + passo + '" min="' + min + '"' + (max != null ? ' max="' + max + '"' : '') + '><em>' + un + '</em></span><small>' + nota + '</small></label>';
+  /* calculadora: os grupos e, em cada campo, [chave, nome, unidade ou opções, passo, mínimo, máximo, o que muda] */
+  var DS_CAMPOS = [
+    ['Situações', [
+      ['k', 'Prazo máximo', 'sessões', 1, 1, DS_KM, 'Sessões dentro das quais a subida tem de acontecer em todos os anos.'],
+      ['anos', 'Anos mínimos', 'anos', 1, 3, 40, 'Anos de histórico que a situação tem de ter, todos certos.'],
+      ['y', 'Histórico inicial', 'anos', 1, 3, 20, 'Anos de histórico antes do primeiro ano de «O que teria acontecido em cada ano».']]],
+    ['Alvo', [
+      ['m', 'Parte da subida', '%', 5, 10, 100, 'O alvo é esta parte da subida que aconteceu em todos os anos.'],
+      ['gm', 'Alvo mínimo', '%', 0.5, 0.5, 20, 'As situações com um alvo mais baixo não entram. De 0,5 em 0,5.'],
+      ['t', 'Alvo máximo', '%', 0.5, 0.5, 50, 'O alvo nunca passa daqui, a não ser que o mínimo seja maior. De 0,5 em 0,5.']]],
+    ['Saída pelo tempo', [
+      ['d', 'Baixa por sessão', '%', 0.05, 0, 5, 'Passado o prazo dos outros anos, a ordem de venda começa no preço de compra e baixa isto em cada sessão. Com 0%, só vende quando voltar a esse preço.'],
+      ['lim', 'Limite em aberto', 'sessões', 1, 1, 252, 'Ao fim destas sessões vende-se sempre, ao fecho do dia. O prazo máximo também não passa daqui.']]],
+    ['Dinheiro', [
+      ['sob', 'Com a anterior aberta', ['Não compra', 'Compra'], 1, 0, 1, 'O que fazer se a compra anterior ainda não fechou. «Compra»: cada compra tem o seu dinheiro e o resultado vem em USD. «Não compra»: o mesmo dinheiro passa de uma para a seguinte e o resultado vem em\u00a0%.'],
+      ['v', 'Valor por compra', 'USD', 'any', 0.01, null, 'Quanto se coloca em cada compra.'],
+      ['custo', 'Custos por operação', '%', 0.05, 0, 10, 'A compra e a venda somadas, em percentagem do valor.']]],
+    ['Dias da semana', [
+      ['vez', 'Contar em até', 'sessões', 1, 1, DS_KM, 'Nos dias fora do ótimo, o botão diz em quantos anos a ação chegou ao alvo mínimo em até estas sessões (por exemplo 15/16).'],
+      ['cen', 'Cenários em mais de', '% dos anos', 5, 50, 95, 'O «i» de cada dia mostra os cenários que aconteceram em mais do que esta percentagem dos anos.']]]
+  ], DS_CAMPO = {};
+  DS_CAMPOS.forEach(function (g) { g[1].forEach(function (c) { DS_CAMPO[c[0]] = c; }); });
+  /* valor de origem nesta ação e se está mudado; o valor por compra só conta quando se compra na mesma */
+  var dsOri = function (k) { return k === 'sob' ? (EST && DS_SOB[EST.sym] ? 1 : 0) : DS0[k]; };
+  var dsMudou = function (k) { return DS[k] !== dsOri(k) && (k !== 'v' || dsSob()); };
+  var dsValTx = function (k, v) { var u = DS_CAMPO[k][2]; return Array.isArray(u) ? u[v] : pctN(v) + (u.charAt(0) === '%' ? '' : ' ') + u.replace(/^sessões$/, v === 1 ? 'sessão' : 'sessões').replace(/^anos$/, v === 1 ? 'ano' : 'anos'); };
+  var dsLims = function (c) { return Array.isArray(c[2]) || c[5] == null ? '' : pctN(c[4]) + ' a ' + pctN(c[5]); };
+  var dsCampo = function (c) {
+    var k = c[0], id = 'ds-c-' + k, op = Array.isArray(c[2]), volta = 'Voltar ao valor de origem: ' + dsValTx(k, dsOri(k));
+    return '<div class="ps-calc-c" data-ds-c="' + k + '"><span class="ps-calc-l"><label for="' + id + '" title="' + e(c[6]) + '">' + c[1] + '</label><button type="button" class="ps-dc-o" data-a="dsVolta" data-v="' + k + '" title="' + e(volta) + '" aria-label="' + e(c[1] + '. ' + volta) + '" hidden><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v6h6"/><path d="M4.6 15a8 8 0 1 0 1.2-8.4L4 10"/></svg>' + (op ? '' : '<span>' + pctN(dsOri(k)) + '</span>') + '</button></span><span class="ps-calc-i">' +
+      (op ? '<select id="' + id + '" data-ds="' + k + '">' + c[2].map(function (x, i) { return '<option value="' + i + '"' + (i === DS[k] ? ' selected' : '') + '>' + x + '</option>'; }).reverse().join('') + '</select>' :
+        '<input type="number" inputmode="decimal" id="' + id + '" data-ds="' + k + '" value="' + DS[k] + '" step="' + c[3] + '" min="' + c[4] + '"' + (c[5] != null ? ' max="' + c[5] + '"' : '') + (dsLims(c) ? ' title="De ' + dsLims(c) + '"' : '') + '><em>' + c[2].replace(/ (.*)/, function (_, x) { return dsPlL('&nbsp;' + x); }) + '</em>') + '</span></div>';
   };
   var dsPorCampos = function () { Object.keys(DS0).forEach(function (k) { var i = main.querySelector('[data-ds="' + k + '"]'); if (i) { i.value = DS[k]; i.classList.remove('ps-calc-err'); } }); };
   var dsLer = function (k, v) {
-    var x = parseFloat(String(v).replace(',', '.')); if (!isFinite(x)) return false;
-    if (k === 'gm') { if (x < 0.5 || x > 20 || Math.abs(x * 2 - Math.round(x * 2)) > 1e-9) return false; }
-    else if (k === 'k') { x = Math.round(x); if (x < 1 || x > DS_KM) return false; }
-    else if (k === 'anos') { x = Math.round(x); if (x < DS_AMIN || x > 40) return false; }
-    else if (k === 'custo') { if (x < 0 || x > 10) return false; }
-    else if (k === 'v') { if (x <= 0) return false; }
-    else return false;
+    var c = DS_CAMPO[k], x = parseFloat(String(v).replace(',', '.')); if (!c || !isFinite(x)) return false;
+    x = c[3] === 1 || c[3] === 5 ? Math.round(x) : Math.round(x * 100) / 100;
+    if (x < c[4] || (c[5] != null && x > c[5]) || (c[3] === 0.5 && x * 2 % 1)) return false;
     DS[k] = x; return true;
   };
+  /* ao sair de um campo: o que está fora dos limites passa para o valor permitido mais próximo e o que não é um número volta ao último valor */
+  var dsAcerta = function (i) {
+    var k = i.getAttribute('data-ds'), c = DS_CAMPO[k], x = parseFloat(String(i.value).replace(',', '.')), v = DS[k]; if (!c) return;
+    if (isFinite(x)) dsLer(k, Math.min(Math.max(c[3] === 0.5 ? Math.round(x * 2) / 2 : x, c[4]), c[5] == null ? Infinity : c[5]));
+    i.value = DS[k]; i.classList.remove('ps-calc-err'); if (DS[k] !== v) dsRefazer(i);
+  };
+  /* o que cada ano teria dado com os valores da calculadora e, se algum mudou, com os de origem: por baixo dos campos, para se ver logo o efeito */
+  var dsCalcRes = function () {
+    var lin = function (rot, T, sob, v) {
+      var F = T.fora.filter(function (a) { return a.n; }), p = F.slice().sort(function (a, b) { return a.r - b.r; })[0];
+      var cel = function (r, x) { return '<td class="' + (r > 0 ? 'ps-pos' : r < 0 ? 'ps-neg' : '') + '">' + (sob ? usd2(r * v, true).replace('−', '-') : pct(r)).replace(' USD', dsPlL(' USD')) + (x || '') + '</td>'; };
+      return '<tr><th scope="row">' + rot + '</th><td>' + T.P.length + '</td>' + (F.length ? '<td>' + F.filter(function (a) { return a.r > 0; }).length + ' de ' + F.length + '</td>' + cel(dsPlMed(F.map(function (a) { return a.r; }), sob)) + cel(p.r, ' <span class="ps-mut">(' + p.y + ')</span>') : '<td>—</td><td>—</td><td>—</td>') + '</tr>';
+    }, T = dsPlTudo(EST.S);
+    return '<table class="ps-sim ps-pl-t" aria-label="O que teria acontecido com estes valores"><thead><tr><th scope="col">' + dsPlL('O que teria acontecido') + '</th><th scope="col">' + dsPlL('Situações') + dsPlC('Sit.') + '</th><th scope="col" title="Anos em que o resultado foi positivo, em «O que teria acontecido em cada ano»">Anos com ganho</th><th scope="col">Média por ano</th><th scope="col">Pior ano</th></tr></thead><tbody>' + lin(dsPlL('Com estes valores') + dsPlC('Estes valores'), T, dsSob(), DS.v) + (Object.keys(DS0).some(function (k) { return k !== 'vez' && k !== 'cen' && dsMudou(k); }) ? lin(dsPlL('Com os de origem') + dsPlC('De origem'), EST.S.dspl0, dsOri('sob') === 1, DS0.v) : '') + '</tbody></table>';
+  };
   var dsCalcHtml = function () {
-    return '<div class="ps-sim-w ps-calcw ps-c5-calcw"><details class="ps-calc-d" open><summary>Calculadora</summary><div class="ps-calc-p"><div class="ps-calc-g">' +
-      dsCampo('k', 'Prazo máximo', 'sessões', 1, 1, DS_KM, 'para chegar ao alvo', 'Só entram situações que chegaram ao alvo dentro deste número de sessões em todos os anos, a contar com o dia de entrada (1 a ' + DS_KM + ')') +
-      dsCampo('gm', 'Alvo mínimo', '%', 0.5, 0.5, 20, 'subida em todos os anos', 'Só entram situações com um alvo igual ou superior a este (de 0,5 em 0,5)') +
-      dsCampo('anos', 'Anos mínimos', 'anos', 1, DS_AMIN, 40, 'todos certos', 'Número mínimo de anos de histórico da semana e do dia, todos com o alvo atingido') +
-      (dsSob() ? dsCampo('v', 'Valor por entrada', 'USD', 'any', 0.01, null, 'em cada compra', 'Quanto se coloca em cada compra') : '') +      // nas outras ações o resultado é em %, não depende do valor
-      dsCampo('custo', 'Custos por operação', '%', 0.05, 0, 10, 'compra + venda', 'Custos de compra e venda somados, em % do valor') +
-      '</div><div class="ps-calc-a"><small class="ps-calc-an">O alvo de cada situação é metade da subida que aconteceu em todos os anos, no máximo 3% ou o alvo mínimo, se for maior.</small><button type="button" class="ps-btn ps-btn-s" data-a="dsRepor">Repor os valores de origem</button></div></div></details></div>';
+    if (EST.calcAb == null) EST.calcAb = innerWidth > 800;      // no telemóvel começa fechada: são muitos campos
+    return '<section class="ps-ds-pl ps-dc" data-ds-calc><div class="ps-pl-cab"><h3><button type="button" class="ps-ds-abb" data-a="dsCalcAb" aria-expanded="' + EST.calcAb + '" aria-controls="ds-calc">Calculadora</button>&nbsp;' + dsI('calc', 'Calculadora', 'calc') + '</h3><button type="button" class="ps-btn ps-btn-s" data-a="dsRepor">' + dsPlL('Repor os valores de origem') + dsPlC('Repor') + '</button></div>' +
+      '<div id="ds-calc"' + (EST.calcAb ? '' : ' hidden') + '><div class="ps-dc-g">' + DS_CAMPOS.map(function (g, i) { return '<div class="ps-dc-s" role="group" aria-labelledby="ds-g-' + i + '"><h4 id="ds-g-' + i + '">' + g[0] + '</h4><div>' + g[1].map(dsCampo).join('') + '</div></div>'; }).join('') + '</div><div class="ps-dc-r" data-ds-res aria-live="polite"></div></div></section>';
+  };
+  /* depois de cada mudança: marca os campos mudados, com o valor de origem ao lado do nome, e refaz o resultado */
+  var dsCalcSinc = function () {
+    var c = main.querySelector('[data-ds-calc]'); if (!c) return; var mu = Object.keys(DS0).filter(dsMudou), b = c.querySelector('[data-a="dsRepor"]');
+    [].forEach.call(c.querySelectorAll('[data-ds-c]'), function (x) { var k = x.getAttribute('data-ds-c'), m = mu.indexOf(k) >= 0; x.classList.toggle('mudou', m); x.querySelector('[data-a="dsVolta"]').hidden = !m; if (k === 'v') x.hidden = !dsSob(); });
+    b.hidden = !mu.length; c.querySelector('[data-ds-res]').innerHTML = dsCalcRes();
+  };
+  var dsCalcInfoHtml = function () {
+    return '<form method="dialog"><h3 id="ds-dlg-t">O que muda cada valor</h3><table class="ps-dc-t" aria-labelledby="ds-dlg-t"><thead><tr><th scope="col">Valor</th><th scope="col">O que muda</th><th scope="col">De origem</th><th scope="col">Limites</th></tr></thead>' + DS_CAMPOS.map(function (g) {
+      return '<tbody><tr class="g"><th colspan="4" scope="rowgroup">' + g[0] + '</th></tr>' + g[1].map(function (c) { return '<tr data-dc-l="' + c[0] + '"><th scope="row">' + c[1] + '</th><td>' + c[6] + '</td><td>' + dsValTx(c[0], dsOri(c[0])) + '</td><td>' + (dsLims(c) || '—') + '</td></tr>'; }).join('') + '</tbody>';
+    }).join('') + '</table><div class="ps-s5-dlg-a"><button class="ps-btn ps-btn-s" value="fechar">Fechar</button></div></form>';
   };
   /* "i" da compra e da venda (24/12/2026, pedido do André): dica ao passar o rato ou com o teclado, explicação completa ao clicar */
-  var DS_DICA = { compra: 'Preço de abertura da ação no dia de entrada. Clique para saber mais.', venda: 'Preço do alvo, no dia em que o máximo da sessão lá chegou. Se passou o prazo, o preço a que saiu pelo tempo. Clique para saber mais.', dia: 'Todos os cenários com abertura neste dia que aconteceram em mais de 75% dos anos. Clique para ver.', dias: 'As entradas do ótimo nesta semana e o que dizem os números. Clique para saber mais.', otimo: 'Como se escolhe o ótimo, o alvo e quando se sai pelo tempo. Clique para saber mais.' };
-  var dsI = function (k, rot, sem) { return '<button type="button" class="ps-ds-i" data-a="dsInfo"' + (sem ? ' data-v="' + sem + '"' : '') + ' data-dica="' + e(DS_DICA[k]) + '" aria-label="' + e(rot + ': ' + DS_DICA[k]) + '" aria-haspopup="dialog">i</button>'; };
+  var DS_DICA = { compra: 'Preço de abertura da ação no dia de entrada. Clique para saber mais.', venda: 'Preço do alvo, no dia em que o máximo da sessão lá chegou. Se passou o prazo, o preço a que saiu pelo tempo. Clique para saber mais.', dia: 'Todos os cenários com abertura neste dia que aconteceram em mais de %cen% dos anos. Clique para ver.', dias: 'As entradas do ótimo nesta semana e o que dizem os números. Clique para saber mais.', otimo: 'Como se escolhe o ótimo, o alvo e quando se sai pelo tempo. Clique para saber mais.', calc: 'O que muda cada valor. Clique para saber mais.' };
+  var dsI = function (k, rot, sem) { var t = DS_DICA[k].replace('%cen', DS.cen); return '<button type="button" class="ps-ds-i" data-a="dsInfo"' + (sem ? ' data-v="' + sem + '"' : '') + ' data-dica="' + e(t) + '" aria-label="' + e(rot + ': ' + t) + '" aria-haspopup="dialog">i</button>'; };
   var dsInfoHtml = function () {
     var B = dsBase(EST.S), S = B.R, L = dsSit(EST.desc), c = L[0], ex = '';
     if (c) {
@@ -1333,7 +1395,7 @@
     return '<form method="dialog"><h3 id="ds-dlg-t">Como se calculam a compra e a venda</h3>' +
       '<p><b>Compra:</b> o preço de abertura da ação no dia de entrada.</p>' +
       '<p><b>Venda no alvo:</b> a compra mais a subida do alvo. Conta como vendida na primeira sessão em que o máximo do dia chega a esse preço, porque a ação esteve a esse valor algures durante a sessão. Se não chegar no primeiro dia, vê-se o seguinte, até ao máximo de sessões que demorou nos outros anos.</p>' +
-      '<p><b>Venda pelo tempo:</b> passado esse máximo, fecha no primeiro que ocorrer: voltar ao preço de compra ou chegar à ordem de venda, que começa nesse preço e baixa ' + pctN(DS_SAI.d) + '% por sessão. Se a sessão já abrir acima da ordem, vende à abertura, no máximo ao preço do alvo. Ao fim de ' + DS_SAI.lim + ' sessões (6 meses), vende-se ao fecho desse dia.</p>' +
+      '<p><b>Venda pelo tempo:</b> passado esse máximo, ' + dsFecha() + '. Se a sessão já abrir acima ' + (DS.d > 0 ? 'da ordem' : 'desse preço') + ', vende à abertura, no máximo ao preço do alvo. Ao fim de ' + dsLim() + ', vende-se ao fecho desse dia.</p>' +
       '<p><b>Lucro:</b> a venda menos a compra, por ação e em percentagem do preço de compra. O resultado do ano junta os dividendos' + (DS.custo > 0 ? ' e desconta ' + pctN(DS.custo) + '% de custos em cada operação' : '') + '.</p>' + ex +
       '<h3 class="ps-s5-dlg-h">O que convém saber</h3><ul><li><b>Não sabemos a hora.</b> Só há a abertura, o máximo, o mínimo e o fecho de cada dia. No dia em que chega ao alvo não se sabe se o mínimo foi antes ou depois.</li>' +
       '<li><b>O preço real pode variar.</b> Pode não conseguir comprar exatamente ao preço de abertura.</li>' +
@@ -1350,11 +1412,11 @@
     }
     return '<form method="dialog"><h3 id="ds-dlg-t">Como se escolhe o ótimo</h3>' +
       '<p><b>Até onde subiu sempre:</b> para cada semana e dia de entrada, vê-se a subida que a ação fez em todos os anos do histórico.</p>' +
-      '<p><b>Alvo com margem:</b> o alvo é metade dessa subida e nunca passa de ' + pctN(dsPlTeto()) + '%. Assim não se pede à ação tudo o que ela deu no ano mais fraco.</p>' +
-      '<p><b>Saída pelo tempo:</b> se passar o máximo de sessões que demorou nos outros anos sem chegar ao alvo (o que nunca tinha acontecido), deixa de se esperar por ele. Fecha no primeiro que ocorrer: voltar ao preço de compra ou chegar à ordem de venda, que começa nesse preço e baixa ' + pctN(DS_SAI.d) + '% por sessão, por isso pode vender abaixo da compra. Ao fim de ' + DS_SAI.lim + ' sessões (6 meses), vende-se ao fecho desse dia.</p>' +
+      '<p><b>Alvo' + (DS.m < 100 ? ' com margem' : '') + ':</b> o alvo é ' + dsParte('essa', 'dessa') + ' subida e nunca passa de ' + pctN(dsPlTeto()) + '%.' + (DS.m < 100 ? ' Assim não se pede à ação tudo o que ela deu no ano mais fraco.' : '') + '</p>' +
+      '<p><b>Saída pelo tempo:</b> se passar o máximo de sessões que demorou nos outros anos sem chegar ao alvo (o que nunca tinha acontecido), deixa de se esperar por ele. ' + dsFecha().replace('fecha', 'Fecha') + (DS.d > 0 ? ', por isso pode vender abaixo da compra' : '') + '. Ao fim de ' + dsLim() + ', vende-se ao fecho desse dia.</p>' +
       (dsSob() ? '<p><b>' + usd2(DS.v) + ' em cada compra:</b> fica a sequência de situações que mais rendeu no histórico, em que todas chegaram ao alvo. Se uma demorar e chegar o dia da seguinte, a seguinte compra-se na mesma, com outro ' + usd2(DS.v) + '.</p>' :
         '<p><b>Uma de cada vez:</b> o mesmo dinheiro passa de uma situação para a seguinte. Fica a sequência que mais rendeu no histórico, em que todas chegaram ao alvo.</p>') +
-      '<p><b>Em cada ano:</b> o que teria acontecido é procurado só com os anos anteriores e começa quando já há ' + DS_PL.y + ' anos de histórico.</p>' + ex +
+      '<p><b>Em cada ano:</b> o que teria acontecido é procurado só com os anos anteriores e começa quando já há ' + DS.y + ' anos de histórico.</p>' + ex +
       '<div class="ps-s5-dlg-a"><button class="ps-btn ps-btn-s" value="fechar">Fechar</button></div></form>';
   };
   /* dica do "i": num elemento fixo, para não ser cortada pela tabela com deslocamento */
@@ -1366,10 +1428,12 @@
   };
   var dsNComb = function (R) { return R.lista.filter(function (c) { return c.w <= 52 && c.esp >= dsA(); }).length; };   // combinações com anos suficientes
   /* janela do «i» de cada dia (26/12/2026, pedido do André): mapa de todos os cenários com abertura nesse dia que aconteceram em mais
-     de 75% dos anos. Linhas: a subida, de 0,5 em 0,5 pontos, a partir do alvo mínimo; colunas: as sessões que fica aberto no máximo;
+     de 75% dos anos (DS.cen, na calculadora). Linhas: a subida, de 0,5 em 0,5 pontos, a partir do alvo mínimo; colunas: as sessões que fica aberto no máximo;
      última coluna: o prazo mais curto em que aconteceu em todos os anos (o mesmo das situações e do ótimo). Ano com a bolsa fechada
      nesse dia = falha; ano com o prazo por acabar não conta. Verificação: scripts/verificar_dia_acao.py */
-  var CEN_K = [1, 2, 3, 5, 10, 15, 20, 30, 45, 63], CEN_X = { 2: 1, 15: 1, 45: 1 }, CEN_MIN = 0.75;
+  var CEN_K = [1, 2, 3, 5, 10, 15, 20, 30, 45, 63], CEN_X = { 2: 1, 15: 1, 45: 1 };
+  var cenSim = function (q) { return q[1] > 0 && q[0] * 100 > DS.cen * q[1]; };      // [anos que chegaram, anos que contam]
+  var cenCor = function (f) { var q = DS.cen / 100, z = (f - q) / (1 - q) - 1e-9; return f === 1 ? 'c5' : z > 0.68 ? 'c4' : z > 0.44 ? 'c3' : z > 0.2 ? 'c2' : 'c1'; };
   var cenConta = function (B, l, g, k) {
     var n = 0, h = 0; l.forEach(function (o) { if (o.j < 0) { n++; return; } if (o.j + k > B.N) return; n++; if (dsHit(B, o.j, g, k)) h++; }); return [h, n];
   };
@@ -1378,7 +1442,7 @@
     for (var g = Math.max(1, Math.ceil(DS.gm * 2 - 1e-9)) / 2; l.length; g += 0.5) {
       var c = CEN_K.map(function (k) { return cenConta(B, l, g, k); }), s = 0;
       for (var k = 1; k <= DS_KM && !s; k++) { var q = cenConta(B, l, g, k); if (q[1] >= A && q[0] === q[1]) s = k; }
-      if (!s && !c.some(function (q) { return q[1] && q[0] / q[1] > CEN_MIN; })) break;
+      if (!s && !c.some(cenSim)) break;
       L.push({ g: g, c: c, s: s });
     }
     return { l: l, L: L };
@@ -1391,7 +1455,7 @@
   var cenPadrao = function (M, w, d) {
     var q = cenNoOtimo(w, d), b = null;
     if (q >= 0) return dsPlTudo(EST.S).P[q];
-    M.L.forEach(function (x) { x.c.forEach(function (n, i) { var f = n[1] ? n[0] / n[1] : 0; if (f > CEN_MIN && (!b || f > b.f + 1e-9 || (Math.abs(f - b.f) < 1e-9 && x.g > b.g))) b = { g: x.g, k: f === 1 && x.s ? x.s : CEN_K[i], f: f }; }); });
+    M.L.forEach(function (x) { x.c.forEach(function (n, i) { var f = n[1] ? n[0] / n[1] : 0; if (cenSim(n) && (!b || f > b.f + 1e-9 || (Math.abs(f - b.f) < 1e-9 && x.g > b.g))) b = { g: x.g, k: f === 1 && x.s ? x.s : CEN_K[i], f: f }; }); });
     return b;
   };
   var cenDet = function () {
@@ -1432,19 +1496,19 @@
     var bt = function (g, k, cl, dica, tx) { var on = s && s.g === g && s.k === k; return '<button type="button" class="' + cl + '" data-a="dsCen" data-v="' + g + '|' + k + '" aria-pressed="' + !!on + '" tabindex="' + (on ? 0 : -1) + '" title="' + dica + '" aria-label="' + dica + '">' + tx + '</button>'; };
     var visto = false, linhas = M.L.map(function (r) {
       return '<tr><th scope="row">+' + pctN(r.g) + '%</th>' + r.c.map(function (q, i) {
-        var k = CEN_K[i], f = q[1] ? q[0] / q[1] : 0; if (f <= CEN_MIN) return '<td class="' + X(k) + '"><i></i></td>';
-        return '<td class="' + X(k) + '">' + bt(r.g, k, f === 1 ? 'c5' : f > 0.92 ? 'c4' : f > 0.86 ? 'c3' : f > 0.8 ? 'c2' : 'c1', '+' + pctN(r.g) + '% em ' + (k === 1 ? '1 sessão' : 'até ' + k + ' sessões') + ': ' + q[0] + ' de ' + q[1] + ' anos', Math.round(f * 100) + '<span class="ps-pl-l">%</span>') + '</td>';
+        var k = CEN_K[i], f = q[1] ? q[0] / q[1] : 0; if (!cenSim(q)) return '<td class="' + X(k) + '"><i></i></td>';
+        return '<td class="' + X(k) + '">' + bt(r.g, k, cenCor(f), '+' + pctN(r.g) + '% em ' + (k === 1 ? '1 sessão' : 'até ' + k + ' sessões') + ': ' + q[0] + ' de ' + q[1] + ' anos', Math.round(f * 100) + '<span class="ps-pl-l">%</span>') + '</td>';
       }).join('') + '<td class="s">' + (r.s ? bt(r.g, r.s, 's', '+' + pctN(r.g) + '% em ' + (r.s === 1 ? '1 sessão' : 'até ' + r.s + ' sessões') + ': aconteceu em todos os anos', r.s + '<span class="ps-pl-l">' + (r.s === 1 ? ' sessão' : ' sessões') + '</span>') : '<i></i>') + '</td></tr>';
     }).join('');
     var fe = l.filter(function (o) { return o.j < 0; }).map(function (o) { return o.y; }), lista = function (a) { return a.length > 1 ? a.slice(0, -1).join(', ') + ' e ' + a[a.length - 1] : String(a[0]); };
     var dados = { anos: l.length, linhas: M.L.map(function (r) { return [r.g, r.s, r.c]; }) };
     return '<form method="dialog" class="ps-cen-f' + (poucos ? ' poucos' : '') + '" data-cen="' + e(JSON.stringify(dados)) + '"><header><div class="ps-cen-t"><div><h3 id="ds-dlg-t">Cenários com abertura à ' + DIAS[d] + ', ' + e(fmt(x)) + '</h3>' +
-      '<p><span class="ps-pl-l">' + e(EST.sym) + ', os que aconteceram em mais de 75% dos anos</span><span class="ps-pl-c">Em mais de 75% dos anos</span></p></div><button class="ps-cen-x" value="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
+      '<p><span class="ps-pl-l">' + e(EST.sym) + ', os que aconteceram em mais de ' + DS.cen + '% dos anos</span><span class="ps-pl-c">Em mais de ' + DS.cen + '% dos anos</span></p></div><button class="ps-cen-x" value="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="ps-cen-n"><div class="ps-cen-s"><button type="button" data-a="dsInfo" data-v="' + ir(-1) + '" data-cen-f="a" aria-label="Semana anterior" title="Semana anterior">‹</button><b>Semana ' + w + '</b><button type="button" data-a="dsInfo" data-v="' + ir(1) + '" data-cen-f="s" aria-label="Semana seguinte" title="Semana seguinte">›</button></div><div class="ps-cen-d" role="group" aria-label="Dia de entrada">' + dias + '</div></div></header>' +
       (poucos || fe.length || fechada(x) ? '<p class="ps-cen-a">' + (fechada(x) ? 'A bolsa está fechada a ' + e(fmt(x)) + '. ' : '') + (poucos ? (l.length ? 'O histórico só tem ' + l.length + (l.length === 1 ? ' ano' : ' anos') + ' com a semana ' + w + ' (' + lista(l.map(function (o) { return o.y; })) + ').' : 'O histórico não tem nenhum ano com esta semana.') : '') + (fe.length ? (poucos ? ' ' : '') + 'Bolsa fechada neste dia em ' + lista(fe) + ': conta como falha.' : '') + '</p>' : '') +
       (M.L.length ? '<div class="ps-cen-b"><div class="ps-cen-m"><p class="ps-cen-e">No máximo fica aberto, em sessões</p><div class="ps-cen-r"><table class="ps-cen-g"><thead><tr><th scope="col">Manter aberto até fazer</th>' + CEN_K.map(function (k) { return '<th scope="col" class="' + X(k) + '">' + k + '</th>'; }).join('') + '<th scope="col" class="s" title="O prazo mais curto em que aconteceu em todos os anos">Sempre em</th></tr></thead><tbody>' + linhas + '</tbody></table></div>' +
-          '<p class="ps-cen-l esc"><span>mais de 75% dos anos</span><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i><i class="c5"></i><span>todos os anos</span></p></div><aside class="ps-cen-c" data-cen-det aria-live="polite">' + cenDet() + '</aside></div>' :
-        '<p class="ps-cen-0">Nenhum cenário com abertura neste dia aconteceu em mais de 75% dos anos.</p>') + '</form>';
+          '<p class="ps-cen-l esc"><span>mais de ' + DS.cen + '% dos anos</span><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i><i class="c5"></i><span>todos os anos</span></p></div><aside class="ps-cen-c" data-cen-det aria-live="polite">' + cenDet() + '</aside></div>' :
+        '<p class="ps-cen-0">Nenhum cenário com abertura neste dia aconteceu em mais de ' + DS.cen + '% dos anos.</p>') + '</form>';
   };
   /* semana atual (ao fim de semana, a seguinte): há alguma entrada nesta ação, com as situações apuradas? */
   var dsSemana = function (R) {
@@ -1477,9 +1541,11 @@
     if (m && !(at && at.todos)) E.combo = m.w + '-' + m.d;
     var p = function (s, h) { var x = main.querySelector(s); if (x) x.innerHTML = h; };
     p('[data-ds-kpis]', dsKpis(R)); p('[data-ds-sem]', dsSemana(R)); p('[data-ds-plano]', dsPlHtml());
-    desenharMapa(); desenharCombo(); desenharTabelaDesc();
+    desenharMapa(); desenharCombo(); desenharTabelaDesc(); dsCalcSinc();
   };
   var dsRedesenhar = function () { var E = EST; if (!E || !E.S || !E.desc) return; E.desc = descritiva(E.S); dsPintar(); };
+  /* refaz tudo sem tirar do sítio o elemento em que se mexeu: o que está por cima da calculadora pode crescer ou encolher */
+  var dsRefazer = function (x) { var y = x && x.getBoundingClientRect().top; dsRedesenhar(); if (x) window.scrollBy(0, x.getBoundingClientRect().top - y); };
 
   /* uma casa decimal com o arredondamento do Python (metades exatas para o par), como no oportunidades.json */
   var r1 = function (x) { var y = x * 10, f = Math.floor(y); return (Math.abs(y - f - 0.5) < 1e-9 ? (f % 2 ? f + 1 : f) : Math.round(y)) / 10; };
@@ -1515,7 +1581,7 @@
   };
   var dsOtimoSem = function (R, w) { return dsSitSem(R, w).filter(function (c) { return !dsSemEnt(R, c); }); };
   var dsDiasHtml = function (R, w) {
-    var L = dsSitSem(R, w), O = dsOtimoSem(R, w), kv = Math.min(DS_VEZ, DS.k);
+    var L = dsSitSem(R, w), O = dsOtimoSem(R, w), kv = Math.min(DS.vez, dsK());
     var li = L.map(function (c) {
       var a = c.det.map(function (x) { return x[0]; }), n1 = c.det.filter(function (x) { return x[3] === 1; }).length, o = O.indexOf(c) >= 0;
       return '<li' + (o ? ' class="otimo"' : '') + '><b class="ps-dtl-est">' + (o ? '★ ' : '') + (c.q + 1) + '.ª entrada do ótimo</b><br><b>Comprar à ' + DIAS[c.d] + ' e manter aberto até fazer +' + cG(c) + '%.</b> Aconteceu em ' + c.acertos + ' de ' + c.esp + ' anos (' + Math.min.apply(null, a) + ' a ' + Math.max.apply(null, a) + '), em até ' + dsSes(c.k) + '. ' +
@@ -1649,7 +1715,7 @@
       '<div class="ps-card-body"><div class="ps-kpis" data-ds-kpis></div><div data-ds-sem></div><section class="ps-ds-pl" data-ds-pl><h3>Plano do ano com as situações que aconteceram sempre</h3><div class="ps-tl ps-dtl" data-mapa></div><div data-ds-plano></div></section>' + dsCalcHtml() + '</div><dialog class="ps-s5-dlg" data-ds-dlg aria-labelledby="ds-dlg-t"></dialog>';
     dsPintar();
   };
-  var dsOrigem = function () { Object.keys(DS0).forEach(function (k) { DS[k] = DS0[k]; }); };
+  var dsOrigem = function () { Object.keys(DS0).forEach(function (k) { DS[k] = dsOri(k); }); };
   /* sem a série, mostra pelo menos as oportunidades do oportunidades.json */
   var descSemSerie = function (sym, msg) {
     var b = bloco('desc'); if (!b) return;
@@ -2900,6 +2966,7 @@
   };
   document.addEventListener('input', s5Mudar);
   document.addEventListener('change', s5Mudar);
+  document.addEventListener('change', function (ev) { if (ev.target.hasAttribute && ev.target.hasAttribute('data-ds') && EST && EST.desc) dsAcerta(ev.target); });
   var paginaAmanha = function () {
     var cab = '<header class="ps-pag-head"><h1>Previsão</h1>' + subPrevisao('amanha');
     if (!AM) {
@@ -2987,7 +3054,7 @@
         '<li>o solver foi validado contra a fórmula fechada sem saltos, a fórmula de Merton para puts europeias e Monte Carlo com saltos (Merton) e por subordinação Gama (Variance Gamma);</li>' +
         '<li>a probabilidade mostrada é a média dos dois modelos, a melhor no backtest;</li>' +
         '<li>o backtest refaz a previsão em datas passadas, só com dados até essa data, e compara com o que aconteceu.</li></ul>' +
-        '<p>Na página de cada ação, por baixo do gráfico dos preços, há quatro separadores. A <b>Estatística descritiva</b> (aberta por omissão) mostra o ótimo do ano: a sequência de situações que mais rendeu, com o alvo a metade da subida que aconteceu sempre e no máximo ' + pctN(DS_PL.t) + '%; se uma operação demorar mais do que nos outros anos, sai pelo tempo: fecha no primeiro que ocorrer, voltar ao preço de compra ou chegar à ordem de venda, que baixa ' + pctN(DS_SAI.d) + '% por sessão. A <b>Análise empírica</b> tem um gráfico da previsão contra o que aconteceu, a partir de qualquer data, todos os cálculos passo a passo e os três artigos aplicados a essa ação: a medida de Lévy admissível (Definição 2.1), as hipóteses dos Teoremas 3.6 e 4.2, a condição de martingala e o modelo de Frey–Stremme com saltos, com os números da ação. A <b>Análise João</b> segue a especificação de João: testa se a ação e o mercado são cointegrados, estima um VECM ou um VAR nos retornos com volatilidade GJR-GARCH, simula 10 000 trajetórias e dá, a 5, 21 e 63 sessões, o retorno esperado e as probabilidades de subida, de superar os custos e de tocar −10%, com o estudo do erro e todos os cálculos. A <b>Aplicação previsão</b> dá a previsão das próximas 5 sessões e uma calculadora com o que os sinais do modelo teriam rendido. As referências completas estão em <a href="#referencias">Referências</a>.</p>' +
+        '<p>Na página de cada ação, por baixo do gráfico dos preços, há quatro separadores. A <b>Estatística descritiva</b> (aberta por omissão) mostra o ótimo do ano: a sequência de situações que mais rendeu, com o alvo a metade da subida que aconteceu sempre e no máximo ' + pctN(DS0.t) + '%; se uma operação demorar mais do que nos outros anos, sai pelo tempo: fecha no primeiro que ocorrer, voltar ao preço de compra ou chegar à ordem de venda, que baixa ' + pctN(DS0.d) + '% por sessão. Uma calculadora deixa mudar todos os valores desta regra e compara o resultado com o de origem. A <b>Análise empírica</b> tem um gráfico da previsão contra o que aconteceu, a partir de qualquer data, todos os cálculos passo a passo e os três artigos aplicados a essa ação: a medida de Lévy admissível (Definição 2.1), as hipóteses dos Teoremas 3.6 e 4.2, a condição de martingala e o modelo de Frey–Stremme com saltos, com os números da ação. A <b>Análise João</b> segue a especificação de João: testa se a ação e o mercado são cointegrados, estima um VECM ou um VAR nos retornos com volatilidade GJR-GARCH, simula 10 000 trajetórias e dá, a 5, 21 e 63 sessões, o retorno esperado e as probabilidades de subida, de superar os custos e de tocar −10%, com o estudo do erro e todos os cálculos. A <b>Aplicação previsão</b> dá a previsão das próximas 5 sessões e uma calculadora com o que os sinais do modelo teriam rendido. As referências completas estão em <a href="#referencias">Referências</a>.</p>' +
         '<h2>Mercado ilíquido (Cruz e Ševčovič, 2018)</h2><p>O artigo "Option Pricing in Illiquid Markets with Jumps" junta ao modelo com saltos o efeito de um investidor grande, à maneira de Frey e Stremme: dS = μ S dt + σ S dW + ρ S dα + saltos. Quando o investidor faz cobertura de opções em delta, a volatilidade passa a v = σ / (1 − ρ S ∂<sub>S</sub>φ) e o preço resolve uma PIDE não linear.</p><ul>' +
         '<li><b>Implementação:</b> a PIDE (39) com o esquema semi-implícito da secção 4 (difusão implícita com v do passo anterior, integral explícito), para saltos de Merton e Variance Gamma. Perto da maturidade a cobertura limita ρ S Γ a 0,5 (Observação 4 do artigo).</li>' +
         '<li><b>Validação:</b> com ρ = 0 bate com as fórmulas exatas (Black–Scholes, Merton, Variance Gamma pela função característica) a menos de 0,01; o preço sobe com ρ e com os saltos, como no artigo.</li>' +
@@ -4362,7 +4429,7 @@
     dsInfo: function (v) {
       var d = main.querySelector('[data-ds-dlg]'); if (!d || !d.showModal || !EST || !EST.desc) return; dicaVer(null);
       var cen = /-/.test(v), at = document.activeElement, f = d.open && d.contains(at) ? at.getAttribute('data-cen-f') : null;      // dentro da janela muda-se de dia ou de semana sem perder o foco
-      d.classList.toggle('ps-cen', cen); d.innerHTML = cen ? cenHtml(v) : v === 'otimo' ? dsPlInfoHtml() : +v ? dsDiasHtml(EST.desc, +v) : dsInfoHtml();
+      d.classList.toggle('ps-cen', cen); d.classList.toggle('ps-dc-d', v === 'calc'); d.innerHTML = cen ? cenHtml(v) : v === 'otimo' ? dsPlInfoHtml() : v === 'calc' ? dsCalcInfoHtml() : +v ? dsDiasHtml(EST.desc, +v) : dsInfoHtml();
       if (!d.open) d.showModal(); d.scrollTop = 0; var x = f && d.querySelector('[data-cen-f="' + f + '"]'); if (x) x.focus({ preventScroll: true });
       var on = cen && d.querySelector('.ps-cen-g [aria-pressed="true"]'), r = d.querySelector('.ps-cen-r'); if (on && r) r.scrollTop = Math.max(0, on.closest('tr').offsetTop - r.clientHeight / 2);
     },
@@ -4373,7 +4440,12 @@
       if (!algum) { algum = d.querySelector('.ps-cen-g button'); if (algum) algum.tabIndex = 0; } cenPainel(d);
     },
     dsFechar: function () { if (!EST) return; EST.dsAb = false; desenharMapa(); desenharCombo(); corpoDesc(); var b = bloco('desc-tab'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
-    dsRepor: function () { if (!EST || !EST.S) return; dsOrigem(); dsPorCampos(); dsRedesenhar(); },
+    dsRepor: function () { if (!EST || !EST.S) return; dsOrigem(); dsPorCampos(); var c = main.querySelector('[data-ds-calc]'); dsRefazer(c); c.querySelector('[data-a="dsCalcAb"]').focus({ preventScroll: true }); },
+    dsVolta: function (k) { var i = main.querySelector('[data-ds="' + k + '"]'); if (!i || !EST || !EST.desc) return; DS[k] = dsOri(k); i.value = DS[k]; i.classList.remove('ps-calc-err'); dsRefazer(i); i.focus({ preventScroll: true }); },
+    dsCalcAb: function () {
+      var c = main.querySelector('[data-ds-calc]'); if (!c || !EST || !EST.desc) return; EST.calcAb = !EST.calcAb;
+      c.querySelector('[data-a="dsCalcAb"]').setAttribute('aria-expanded', EST.calcAb); c.querySelector('#ds-calc').hidden = !EST.calcAb; dsCalcSinc();
+    },
     tl: function (v) {
       U.tl = v && v !== U.tl ? v : null;
       var t = redesenharTl();
@@ -4524,8 +4596,7 @@
     }
     var dsf = ev.target.getAttribute && ev.target.getAttribute('data-ds');
     if (dsf && EST && EST.S) {
-      ev.target.classList.toggle('ps-calc-err', !dsLer(dsf, ev.target.value));
-      dsRedesenhar();
+      var bem = dsLer(dsf, ev.target.value); ev.target.classList.toggle('ps-calc-err', !bem); if (bem) dsRefazer(ev.target);
       return;
     }
     var c5f = ev.target.getAttribute && ev.target.getAttribute('data-c5');

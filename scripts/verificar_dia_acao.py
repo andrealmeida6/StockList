@@ -6,10 +6,11 @@ anos: anos do histórico que têm o dia. linhas: [alvo %, sessões, [[anos que l
 até 63, em que aconteceu em todos os anos (0 se nenhum; precisa de 10 anos, ou de todos os que houver se forem menos).
 det: por «alvo|prazo» do mapa: h de n anos, mn e med sessões até ao alvo, rm resultado médio (com dividendos e custos; quem falha vende
 no fecho do último dia), pior ano, dd maior queda abaixo da compra antes da venda, e cada ano: [ano, sessão ou 0, resultado, compra, venda, queda].
-uso: python verificar_dia_acao.py SIMB SEMANA-DIA [SEMANA-DIA ...]   (JSON)"""
-import sys, io, json, urllib.request, datetime as dt, pyarrow.parquet as pq
-s = sys.argv[1]; COL = (1, 2, 3, 5, 10, 15, 20, 30, 45, 63); CU = 0.002; EPS = 5e-7             # folga para o arredondamento dos preços (float32)
-t = pq.read_table(io.BytesIO(urllib.request.urlopen('https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s).read())).to_pylist()
+uso: python verificar_dia_acao.py SIMB SEMANA-DIA [SEMANA-DIA ...]   (JSON)
+No ambiente, os valores da calculadora da página (28/12/2026), com os de origem: CEN=75 (% dos anos), GMIN=1 (primeiro alvo, %), ANOS=10, CUSTO=0.2 (%)."""
+import sys, io, os, json, urllib.request, datetime as dt, pyarrow.parquet as pq
+s = sys.argv[1]; COL = (1, 2, 3, 5, 10, 15, 20, 30, 45, 63); CEN, GMIN, ANOS, CU = [float(os.environ.get(n, v)) for n, v in (('CEN', 75), ('GMIN', 1), ('ANOS', 10), ('CUSTO', .2))]; CU /= 100; EPS = 5e-7             # folga para o arredondamento dos preços (float32)
+fx = os.environ.get('PARQUET'); t = pq.read_table(io.BytesIO(open(fx, 'rb').read() if fx else urllib.request.urlopen('https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s).read())).to_pylist()
 for r in t: r['d'] = dt.date.fromisoformat(str(r['data'])[:10])
 t.sort(key=lambda r: r['d']); V = [r for r in t if all((r[c] or 0) > 0 for c in ('open', 'high', 'low', 'close'))]; div = {}
 for a, b in zip(V, V[1:]):                                          # dividendo por ação na data ex-dividendo, tirado do adj_close
@@ -33,10 +34,10 @@ for a in sys.argv[2:]:
         return prim[j, u]
     def conta(u, k):
         c = [(j is not None) and sess(j, u) <= k for _, j in anos if j is None or j + k <= N]; return [sum(c), len(c)]
-    minimo = 10 if len(anos) >= 10 else 1; linhas = []; u = 2
+    minimo = ANOS if len(anos) >= ANOS else 1; linhas = []; u = max(1, round(GMIN * 2))
     while anos:
         c = [conta(u, k) for k in COL]; se = next((k for k in range(1, 64) for q in [conta(u, k)] if q[1] >= minimo and q[0] == q[1]), 0)
-        if not se and not any(4 * h > 3 * n for h, n in c): break
+        if not se and not any(100 * h > CEN * n for h, n in c): break
         linhas.append([u / 2, se, c]); u += 1
     def det(g, k):
         l = []; n = 0; hs = []; rs = []; dd = None; pior = None
@@ -52,6 +53,6 @@ for a in sys.argv[2:]:
         return {'g': g, 'k': k, 'h': len(hs), 'n': n, 'mn': min(hs, default=0), 'med': round(sum(hs) / len(hs), 4) if hs else 0, 'rm': round(sum(rs) / len(rs), 5) if rs else 0, 'pior': pior and [pior[0], round(pior[1], 5)], 'dd': dd and [dd[0], round(dd[1], 5)], 'anos': l}
     D = {}
     for g, se, c in linhas:
-        for k in [k for k, (h, n) in zip(COL, c) if n and 4 * h > 3 * n] + ([se] if se else []): D['%g|%d' % (g, k)] = det(g, k)
+        for k in [k for k, (h, n) in zip(COL, c) if n and 100 * h > CEN * n] + ([se] if se else []): D['%g|%d' % (g, k)] = det(g, k)
     out[a] = {'anos': len(anos), 'linhas': linhas, 'det': D}
 print(json.dumps(out))
