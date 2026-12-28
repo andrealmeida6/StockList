@@ -848,3 +848,16 @@ Pedido do André: o ótimo de uma situação dá pouco por ano; procurar outro �
 | F | 10 de 12 | 10 de 12 | +0,02 | -0,18 | 2 USD |
 | AAPL | 9 de 12 | 10 de 12 | +0,07 | -0,04 | 2 USD |
 | NVDA | 11 de 12 | 12 de 12 | +0,13 | +0,02 | 2 USD |
+
+## 28/12/2026: Oportunidades com o ótimo de todas as ações
+
+Pedido do André: correr o motor para todas as ações e ter isso na página Oportunidades. `otimo_acoes.yml` corre a regra da página da ação (as mesmas funções do `site/app.js`) nas 5 569 ações: 3 056 têm ótimo, com 20 421 situações por ano. A página, o Início, o calendário, a etiqueta «sazonal» da Previsão e o Método passaram a usar estes dados.
+
+Resultado desde 2020 com 1 USD em cada compra, situações escolhidas em cada ano só com os anos anteriores, custos de 0,2%:
+
+| Situações | Compras | Anos com ganho | Por compra | Total |
+| --- | --- | --- | --- | --- |
+| Todas | 129 853 | 5 de 7 | +0,06% | +81,58 USD |
+| Ótimo da página | 8 170 | 7 de 7 | +0,46% | +37,94 USD |
+
+Ótimo da página: ano mais lento com 20 sessões ou mais, volume mediano de 10 M USD ou mais por dia e último fecho abaixo da média de 200 sessões. O intervalo de 95% por compra é +0,28% a +0,65% (reamostragem por semanas). Os três limites foram escolhidos com estes anos; escolhidos só com 2020 a 2022, continuavam entre os melhores em 2023 a 2026. A lista só tem ações que ainda negoceiam.

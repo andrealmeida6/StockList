@@ -142,14 +142,14 @@
       ord.forEach(function (tr) { frag.appendChild(tr); });
       tb.insertBefore(frag, ref);
     }
-    var total = 0;
+    var total = 0, lim = tab.hasAttribute('data-parcial') && !st.todas ? Infinity : st.limite;   // sem filtros, quem limita as linhas é o app.js
     ord.forEach(function (tr) {
       var ok = passa(tr, st, -1);
-      if (ok) { total++; ok = total <= st.limite; }
+      if (ok) { total++; ok = total <= lim; }
       if (tr.hidden === ok) tr.hidden = !ok;
     });
     var extra = function (html) { var tr = document.createElement('tr'); tr.className = 'tx-extra'; tr.innerHTML = '<td colspan="' + nc + '" class="ps-vazio">' + html + '</td>'; tb.appendChild(tr); };
-    if (total > st.limite) extra('<button type="button" class="ps-btn" data-tx-mais>Mostrar mais (' + (total - st.limite).toLocaleString('pt-PT') + ')</button>');
+    if (total > lim) extra('<button type="button" class="ps-btn" data-tx-mais>Mostrar mais (' + (total - lim).toLocaleString('pt-PT') + ')</button>');
     if (linhas.length && !total) extra('Nenhuma linha com estes filtros. <button type="button" class="ps-btn" data-tx-limpar>Limpar filtros</button>');
     ths.forEach(function (th, k) {
       var f = !!st.filtros[k], o = st.ordem && st.ordem.col === k ? st.ordem.dir : null;

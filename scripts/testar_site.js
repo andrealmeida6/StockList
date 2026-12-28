@@ -27,7 +27,7 @@ const { chromium, devices } = require('playwright');
   await p.click('.ps-login-btn');
   await p.waitForTimeout(1500);
 
-  const paginas = [['#inicio', 'Oportunidades sazonais'], ['#oportunidades', 'Oportunidades'], ['#previsao', 'Previsão'],
+  const paginas = [['#inicio', 'StockList'], ['#oportunidades', 'Oportunidades'], ['#previsao', 'Previsão'],
                    ['#metodo', 'Método'], ['#acao-CAPR', 'Capricor'], ['#pesquisa', 'Pesquisa'], ['#referencias', 'Referências']];
   for (const [hash, texto] of paginas) {
     await p.goto(base + '/' + hash);
@@ -37,11 +37,12 @@ const { chromium, devices } = require('playwright');
     if (pasta) await p.screenshot({ path: `${pasta}/${hash.slice(1)}.png` });
   }
 
-  // oportunidade sazonal: valores de entrada e de saída em cada ano
-  await p.goto(base + '/#acao-CAPR');
-  await p.waitForTimeout(800);
-  const cab = await p.locator('section.ps-card table thead').allInnerTexts();
-  verificar(cab.some(t => /valor de entrada/i.test(t) && /valor de saída/i.test(t)), 'CAPR: a tabela da oportunidade não tem os valores de entrada e de saída');
+  // oportunidades: a lista do ótimo de todas as ações e o que teria acontecido em cada ano
+  await p.goto(base + '/#oportunidades');
+  await p.waitForFunction(() => /compras de .*USD, com ganho em/.test((document.querySelector('[data-resumo-passado]') || {}).innerText || ''), null, { timeout: 30000 }).catch(() => verificar(false, 'oportunidades: falta o resumo dos anos'));
+  verificar(await p.locator('[data-corpo] tr').count() > 50, 'oportunidades: poucas linhas na tabela');
+  await p.click('details[data-passado] summary');
+  verificar(await p.locator('[data-oo-anos] tbody tr').count() >= 8, 'oportunidades: falta a tabela por ano');
 
   // pesquisa: escrever um símbolo e abrir a primeira ação; a previsão contra o real tem de desenhar o gráfico
   await p.goto(base + '/#pesquisa');
@@ -49,6 +50,7 @@ const { chromium, devices } = require('playwright');
   await p.fill('#ps-busca', 'AAPL');
   await p.press('#ps-busca', 'Enter');
   await p.waitForFunction(() => location.hash === '#acao-AAPL', null, { timeout: 10000 }).catch(() => verificar(false, 'pesquisa: Enter não abriu a AAPL'));
+  await p.click('#tab-emp');
   await p.waitForSelector('[data-graf="prev"] svg', { timeout: 90000 }).catch(() => verificar(false, 'AAPL: o gráfico da previsão contra o real não apareceu'));
   verificar(await p.locator('[data-bloco="calculos"] .ps-sec').count() >= 6, 'AAPL: faltam secções nos cálculos');
 
@@ -72,5 +74,5 @@ const { chromium, devices } = require('playwright');
     console.log('FALHOU:\n- ' + falhas.join('\n- '));
     process.exit(1);
   }
-  console.log('OK: login, ' + paginas.length + ' páginas, entrada e saída da CAPR, pesquisa e gráfico da AAPL, tabela da previsão e telemóvel sem erros');
+  console.log('OK: login, ' + paginas.length + ' páginas, oportunidades, pesquisa e gráfico da AAPL, tabela da previsão e telemóvel sem erros');
 })();

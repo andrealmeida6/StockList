@@ -3,16 +3,14 @@
 
    Site estático com navegação por hash simples (#inicio, #pesquisa, #oportunidades, #previsao, #acao-XXX, #metodo, #referencias).
    A página de cada ação lê a série do Parquet público do Supabase e refaz a previsão no browser (site/levy.js).
-   Lê site/dados/oportunidades.json, gerado por scripts/semanas_5pct.py --json.
-   O calendário mapeia cada dia (semana ISO + dia da semana) para as oportunidades
-   que acertaram +5% em todos os anos do histórico nessa semana e nesse dia de entrada.
+   Lê site/dados/otimo_acoes.json, gerado por scripts/otimo_acoes.js: o ótimo de cada ação, com a regra da página da ação.
+   O calendário mapeia cada dia (semana ISO + dia da semana) para as situações do ótimo com entrada nesse dia.
    ============================================================================ */
 (function () {
   'use strict';
 
-  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, pq: '', plim: 100, pmc0: 0, pmc1: 60, aq: '', am: 'l', alim: 200, tlp: null, pa: false, mc: '0', per: null };
-  var PS = null;   // site/dados/oportunidades_passado.json: as oportunidades de há um ano e o que aconteceu
-  var HS = null, HS_EST = '';   // site/dados/oportunidades_historico.json: as mesmas desde 2020 (só ao abrir o bloco)
+  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, opl: 100, ooAb: false, pq: '', plim: 100, pmc0: 0, pmc1: 60, aq: '', am: 'l', alim: 200, tlp: null, pa: false, mc: '0', per: null };
+  var OA = null, OP = null;   // site/dados/otimo_acoes.json e otimo_acoes_ops.json (página Oportunidades e Início)
   var main = document.getElementById('conteudo');
   var DIAS = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'];
 
@@ -50,15 +48,12 @@
     for (var y = a; y <= a + 2; y++) { var d = dataDe(y, op.w, op.d); if (d && d >= desde) return d; }
     return null;
   };
-  var opsDoDia = function (dt) { var d = isoDia(dt); return d > 5 ? [] : (IDX[isoSemana(dt).sem + '-' + d] || []); };
-  /* 5 sessões a partir da entrada, contando só dias úteis (sem feriados) */
-  var fimJanela = function (dt) { var d = dt, n = 1; while (n < D.criterios.sessoes) { d = soma(d, 1); if (isoDia(d) <= 5) n++; } return d; };
+  var opsDoDia = function (dt) { var d = isoDia(dt); return d > 5 || fechada(dt) ? [] : (IDX[isoSemana(dt).sem + '-' + d] || []); };
   var fmt = function (dt, op) {
     return new Intl.DateTimeFormat('pt-PT', Object.assign({ timeZone: 'UTC' }, op || { day: 'numeric', month: 'short', year: 'numeric' })).format(dt);
   };
-  var anosTxt = function (o) { return o.anos + '/' + (o.esp || o.anos); };
   var classe = function (op) { return op.anos >= 15 ? 'ok' : op.anos >= 12 ? 'rev' : ''; };
-  var nome = function (s) { return (D.acoes[s] && D.acoes[s].nome) || s; };
+  var nome = function (s) { return (SIMB_I[s] && SIMB_I[s].n) || s; };
   var rota = function (r) { return '#' + r.replace('/', '-'); };
 
   /* --- blocos ------------------------------------------------------------- */
@@ -86,8 +81,8 @@
     }
     var sel = deStr(U.cal.dia), opsSel = opsDoDia(sel), sem = isoSemana(sel);
     var det = opsSel.length
-      ? '<div class="ps-cal-sub">Entrada na abertura, alvo +' + Math.round(D.criterios.ganho * 100) + '% até ' + e(fmt(fimJanela(sel), { day: 'numeric', month: 'short' })) + '</div>' +
-        opsSel.map(function (o) { return '<a href="' + rota('acao/' + encodeURIComponent(o.s)) + '"><b>' + e(o.s) + ' <small class="ps-mut">' + e(nome(o.s)) + '</small></b><span>' + anosTxt(o) + ' anos, mín ' + pct(o.gmin) + '</span></a>'; }).join('')
+      ? '<div class="ps-cal-sub">Entrada na abertura, manter aberto até fazer:</div>' +
+        opsSel.map(function (o) { return '<a href="' + rota('acao/' + encodeURIComponent(o.s)) + '"><b>' + e(o.s) + ' <small class="ps-mut">' + e(nome(o.s)) + '</small></b><span>+' + pctN(o.g) + '%, ' + o.anos + ' anos</span></a>'; }).join('')
       : '<div class="ps-mut">' + (isoDia(sel) > 5 ? 'Fim de semana.' : 'Sem oportunidades neste dia.') + '</div>';
     return '<aside class="ps-cal ps-fundo-marca" aria-label="Calendário"><div class="ps-cal-h"><h2>Calendário</h2><div class="ps-cal-nav">' +
       '<button type="button" data-a="calMes" data-v="-1" aria-label="Mês anterior">‹</button><button type="button" data-a="calHoje">Hoje</button>' +
@@ -108,6 +103,7 @@
 
   /* --- páginas ------------------------------------------------------------ */
   var Paginas = {};
+  var ooN = function () { return { n: Object.keys(IDX_S).reduce(function (t, s) { return t + IDX_S[s]; }, 0), a: Object.keys(IDX_S).length }; };
 
   /* Início (04/12/2026, pedido do André): visão geral de todas as análises, e não só das oportunidades sazonais;
      o calendário das oportunidades fica à direita.
@@ -126,7 +122,7 @@
       S5 ? String(S5.modelos.length) : '…', 'modelos', '#previsao-semana', 'Ver os modelos', ' data-ini-s5a');
   };
   var iniAnApl = function () {
-    return analiseIni(ICONES.cal, 'Aplicação previsão, em cada ação', 'A calculadora das Oportunidades aplicada a uma ação: um dos modelos das 5 sessões decide quando comprar (probabilidade mínima), com o alvo, o prazo, o stop e os custos, a Visão macro com os dividendos, a linha do tempo e o ótimo.',
+    return analiseIni(ICONES.cal, 'Aplicação previsão, em cada ação', 'Uma calculadora em cada ação: um dos modelos das 5 sessões decide quando comprar (probabilidade mínima), com o alvo, o prazo, o stop e os custos, a Visão macro com os dividendos, a linha do tempo e o ótimo.',
       S5 ? String(S5.modelos.length * S5.criterios.length + 1) : '…', 'formas de comprar no ótimo', rota('pesquisa'), 'Escolher uma ação', ' data-ini-apl');
   };
   /* ranking dos modelos das 5 sessões: a mesma "Média" do "Quais são os melhores" da página 5 sessões (±5%) */
@@ -166,8 +162,8 @@
       (prox.length ? '<ul class="ps-list">' + prox.map(function (p) {
         var eHoje = isoStr(p.dt) === isoStr(h);
         return '<li class="ps-row"><span class="ps-row-ico' + (eHoje ? ' hoje' : '') + '"><b>' + p.dt.getUTCDate() + '</b><small>' + e(fmt(p.dt, { month: 'short' }).replace('.', '')) + '</small></span>' +
-          '<div class="ps-row-txt"><b>' + e(fmt(p.dt, { weekday: 'long' })) + (eHoje ? ', hoje' : '') + ', semana ' + isoSemana(p.dt).sem + '</b><span>Alvo até ' + e(fmt(fimJanela(p.dt), { day: 'numeric', month: 'short' })) + '</span>' +
-          '<div class="ps-tickers">' + p.ops.map(function (o) { return tk(o); }).join('') + '</div></div></li>';
+          '<div class="ps-row-txt"><b>' + e(fmt(p.dt, { weekday: 'long' })) + (eHoje ? ', hoje' : '') + ', semana ' + isoSemana(p.dt).sem + '</b><span>' + (p.ops.length === 1 ? '1 ação' : p.ops.length + ' ações') + '</span>' +
+          '<div class="ps-tickers">' + p.ops.slice(0, 8).map(function (o) { return tk(o); }).join('') + (p.ops.length > 8 ? '<a class="ps-tk" href="#" data-a="irDia" data-v="' + isoStr(p.dt) + '">mais ' + (p.ops.length - 8) + '</a>' : '') + '</div></div></li>';
       }).join('') + '</ul>' : '<div class="ps-vazio">Sem oportunidades nos próximos meses.</div>') + '</section>';
     return '<section class="ps-hero ps-fundo-marca">' +
       '<svg class="ps-hero-fx" aria-hidden="true"><defs><pattern id="ps-grelha" width="64" height="64" patternUnits="userSpaceOnUse"><rect x="6" y="6" width="52" height="52" rx="8"/></pattern></defs><rect width="100%" height="100%" fill="url(#ps-grelha)"/></svg>' +
@@ -179,14 +175,14 @@
         '<a class="ps-gk ps-gk-ok" href="' + rota('pesquisa') + '"><div class="ps-gk-l"><i></i>Ações com histórico</div><div class="ps-gk-v">' + num(nAcoes) + '</div></a>' +
         (comScore.length ? '<a class="ps-gk ps-gk-rev" href="' + rota('previsao') + '"><div class="ps-gk-l"><i></i>Com indicadores de previsão</div><div class="ps-gk-v">' + num(comScore.length) + '<small>ações</small></div></a>' : '') +
         (nJoao ? '<a class="ps-gk" href="' + rota('previsao') + '"><div class="ps-gk-l"><i></i>Com a Análise João validada</div><div class="ps-gk-v">' + num(nJoao) + '<small>ações</small></div></a>' : '') +
-        '<a class="ps-gk ps-gk-err" href="' + rota('oportunidades') + '"><div class="ps-gk-l"><i></i>Oportunidades sazonais</div><div class="ps-gk-v">' + D.resumo.combinacoes + '<small>em ' + D.resumo.acoes + ' ações</small></div></a>' +
+        '<a class="ps-gk ps-gk-err" href="' + rota('oportunidades') + '"><div class="ps-gk-l"><i></i>Oportunidades sazonais</div><div class="ps-gk-v">' + num(ooN().n) + '<small>em ' + num(ooN().a) + ' ações</small></div></a>' +
         (p0 ? '<a class="ps-gk dest" href="#" data-a="irDia" data-v="' + isoStr(p0.dt) + '"><div><div class="ps-gk-l"><i></i>Próxima oportunidade sazonal</div><div class="ps-gk-v dia">' + e(fmt(p0.dt, { weekday: 'long', day: 'numeric', month: 'long' })) + '</div>' +
-          '<div class="ps-small" style="margin-top:6px;opacity:.85">' + p0.ops.map(function (o) { return e(o.s); }).join(', ') + '</div></div><span class="ps-gk-cta">Ver no calendário</span></a>' : '') +
+          '<div class="ps-small" style="margin-top:6px;opacity:.85">' + p0.ops.slice(0, 8).map(function (o) { return e(o.s); }).join(', ') + (p0.ops.length > 8 ? ' e mais ' + (p0.ops.length - 8) : '') + '</div></div><span class="ps-gk-cta">Ver no calendário</span></a>' : '') +
       '</div></div></section>' +
       '<div class="ps-wrap"><div class="ps-ini"><div class="ps-ini-esq">' +
         '<section class="ps-card dock"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>As análises</h2></div><div class="ps-an-g">' +
           analiseIni(ICONES.gota, 'Pesquisa e página de cada ação', 'Qualquer ação pelo símbolo ou pelo nome: a série diária e quatro separadores, a estatística descritiva, a análise empírica com os modelos de Lévy, a Análise João e a Aplicação previsão.', num(nAcoes), 'ações', rota('pesquisa'), 'Pesquisar') +
-          analiseIni(ICONES.cal, 'Oportunidades sazonais', 'Semanas do ano em que a ação chegou a +' + Math.round(D.criterios.ganho * 100) + '% em ' + D.criterios.sessoes + ' sessões em todos os anos do histórico, sem exceções. Com a calculadora (alvo, prazo, stop e custos), a Visão macro, o filtro do market cap, o período alargável e o ótimo.', String(D.resumo.combinacoes), 'combinações', rota('oportunidades'), 'Ver as oportunidades') +
+          analiseIni(ICONES.cal, 'Oportunidades sazonais', 'O ótimo de cada ação: as semanas e os dias do ano em que a subida aconteceu em todos os anos do histórico, com o alvo, a próxima entrada e o que teriam dado em cada ano desde 2020.', num(ooN().n), 'situações', rota('oportunidades'), 'Ver as oportunidades') +
           analiseIni(ICONES.alvo, 'Previsão: scores e lucro com o ótimo', 'Por ação, o Score João (VECM, GJR-GARCH e simulação), o score do modelo treinado (regressão logística) e o lucro em ' + (OT26 ? OT26.ano : '2026') + ' com o ótimo da Aplicação previsão, com o filtro do market cap.', OT26 ? num(Object.keys(OT26I).length) : num(PV ? PV.acoes.length : 0), OT26 ? 'ações com o ótimo de ' + OT26.ano : 'ações com previsão', rota('previsao'), 'Ver a previsão') +
           iniAnS5() + iniAnApl() +
           analiseIni(ICONES.estrela, 'Método e validação', 'As fórmulas, os artigos aplicados, o backtest da previsão (Brier) e a verificação matemática independente de cada número; as fontes em Referências.', PV && PV.backtest ? num(PV.backtest.amostras) : '—', 'previsões no backtest', rota('metodo'), 'Ler o método') +
@@ -196,21 +192,46 @@
       '</div><div data-bloco="calendario">' + calendario() + '</div></div></div>';
   };
 
-  /* oportunidades com a próxima entrada, depois da pesquisa e do dia (sem a linha do tempo) */
-  /* escalões de market cap (14/12/2026, pedido do André): filtro das oportunidades e barras por escalão no "Há um ano".
-     Nas próximas entradas: market cap de hoje (AllSTK.xlsx). No "Há um ano": market cap estimado no dia da entrada
-     (scripts/semanas_5pct.py, caps_entrada: market cap de hoje × abertura da entrada / último fecho). */
+  /* --- Oportunidades (28/12/2026, pedido do André: «ter isso apanhado na página oportunidades») ------------------------
+     O ótimo de cada ação, calculado para todas com a regra da página da ação (scripts/otimo_acoes.js, a partir das funções
+     deste ficheiro). OA = site/dados/otimo_acoes.json: as situações do ótimo de cada ação. OP = site/dados/otimo_acoes_ops.json:
+     as compras desde 2020 das ações que já tinham 10 anos completos, escolhidas em cada ano só com os anos anteriores (lê-se
+     depois de a página aparecer). ESC são os valores da calculadora; ESC0 os de origem, que são a escolha a que a página chama
+     ótimo: a mesma para as próximas entradas, para o que aconteceu, para o Início e para a etiqueta «sazonal» da Previsão. */
   var MC_BINS = [['nano', '< 50 M USD', 0, 5e7], ['micro', '50 a 300 M USD', 5e7, 3e8], ['small', '300 M a 2 mM USD', 3e8, 2e9],
                  ['mid', '2 a 10 mM USD', 2e9, 1e10], ['large', '> 10 mM USD', 1e10, Infinity]];
   var mcBin = function (v) { if (!v) return 'sem'; for (var i = 0; i < MC_BINS.length; i++) if (v < MC_BINS[i][3]) return MC_BINS[i][0]; return 'large'; };
   var mcOk = function (v) { return U.mc === '0' || mcBin(v) === U.mc; };
-  var opsBase = function () {
-    var h = hoje(), q = U.q.trim().toLowerCase();
-    return D.oportunidades.map(function (o) { return { o: o, p: proxima(o, h) }; }).filter(function (x) {
-      var a = D.acoes[x.o.s] || {};
-      return (U.dia === '0' || +U.dia === x.o.d) && mcOk(a.market_cap) &&
-        (!q || (x.o.s + ' ' + (a.nome || '') + ' ' + (a.industria || '')).toLowerCase().indexOf(q) >= 0 || String(x.o.w) === q);
+  var ESC0 = { k: 20, vol: 10, med: 1, gm: 1, anos: 10, v: 1, custo: 0.2 }, ESC = {}, ESC_F = ['k', 'vol', 'med', 'gm', 'anos'], ESC_T = { k: 1, vol: 0, med: 0, gm: 1, anos: 10 };
+  Object.keys(ESC0).forEach(function (k) { ESC[k] = ESC0[k]; });
+  var escIgual = function (B) { return ESC_F.every(function (k) { return ESC[k] === B[k]; }); };
+  /* todas as situações, uma linha por situação */
+  var ooLista = function () {
+    if (OA._l) return OA._l;
+    var l = [];
+    Object.keys(OA.acoes).forEach(function (s) {
+      var a = OA.acoes[s];
+      a[7].forEach(function (p) { l.push({ s: s, w: p[0], d: p[1], g: p[2] / 2, sb: p[3] / 2, k: p[4], anos: p[7], vol: a[0], m: a[1], ag: a[2], an: a[3] }); });
     });
+    return (OA._l = l);
+  };
+  var ooCabe = function (o, E) { return o.k >= E.k && o.anos >= E.anos && o.g >= E.gm && o.vol >= E.vol * 1e6 && (!E.med || o.m < 0); };
+  /* índice por semana e dia das situações do ótimo (Início e etiqueta da Previsão) */
+  var ooIndexar = function () {
+    IDX = {}; IDX_S = {};
+    ooLista().forEach(function (o) { if (ooCabe(o, ESC0)) { (IDX[o.w + '-' + o.d] = IDX[o.w + '-' + o.d] || []).push(o); IDX_S[o.s] = (IDX_S[o.s] || 0) + 1; } });
+    Object.keys(IDX).forEach(function (k) { IDX[k].sort(function (a, b) { return b.anos - a.anos || b.vol - a.vol; }); });
+  };
+  var ooProx = function (o) {
+    var h = isoStr(hoje()); if (ooProx.h !== h) { ooProx.h = h; ooProx.c = {}; }
+    var q = o.w + '-' + o.d; return q in ooProx.c ? ooProx.c[q] : (ooProx.c[q] = (dsProx(o, hoje()) || {}));
+  };
+  var ooTexto = function (s) { var x = SIMB_I[s] || {}; return (s + ' ' + (x.n || '') + ' ' + (x.i || '')).toLowerCase(); };
+  var opsBase = function () {
+    var q = U.q.trim().toLowerCase();
+    return ooLista().filter(function (o) {
+      return ooCabe(o, ESC) && (U.dia === '0' || +U.dia === o.d) && mcOk((SIMB_I[o.s] || {}).mc) && (!q || String(o.w) === q || ooTexto(o.s).indexOf(q) >= 0);
+    }).map(function (o) { return { o: o, p: ooProx(o).getTime ? ooProx(o) : null }; });
   };
   /* linha do tempo: U.tl = 'w:<segunda-feira AAAA-MM-DD>' (semana), 'm:AAAA-MM' (mês) ou null */
   var noPeriodo = function (p, tl) {
@@ -258,103 +279,12 @@
     else if (selM) { var nm = base.filter(function (x) { return noPeriodo(x.p, tl); }).length; ler = MESES_L[+selM.slice(5) - 1] + ' de ' + selM.slice(0, 4) + ': <b>' + nOps(nm) + '</b>'; }
     else ler = 'Todas as semanas: <b>' + nOps(base.length) + '</b>';
     if (tl) ler += ' <button type="button" data-a="tl" data-v="">Ver todas</button>';
-    return '<div class="ps-tl-cab"><div><b>Linha do tempo</b><span class="ps-mut ps-small">: próxima entrada de cada oportunidade, por semana. Clique numa semana ou num mês.</span></div>' +
+    return '<div class="ps-tl-cab"><div><b>Linha do tempo</b><span class="ps-mut ps-small">: próxima entrada de cada situação, por semana</span></div>' +
       '<div class="ps-tl-ler" aria-live="polite" data-tl-ler>' + ler + '</div></div>' +
       '<div class="ps-tl-scroll"><div class="ps-tl-g" role="group" aria-label="Semanas dos próximos 12 meses" style="grid-template-columns:repeat(' + N + ',minmax(14px,1fr))">' + barras + rotulos + '</div></div>';
   };
-  /* --- linha do tempo do ano anterior (08/12/2026, pedido do André) -------------------------------------
-     As mesmas 53 semanas, um ano antes (52 semanas: cada barra fica por baixo da semana com o mesmo número), com as
-     oportunidades que existiam em cada dia, tal como existiam nesse dia (scripts/semanas_5pct.py --passado: só com
-     os anos anteriores, sem ver o resultado), e se chegaram ou não a +5%. */
-  /* critérios alargados (13/12/2026, pedido do André): a mesma entrada, mas +2,5% nas mesmas sessões, ou +5% em 30 sessões.
-     "só alargado" = não chegou a +5% nas sessões normais, mas passava com um dos critérios alargados. */
-  var altG = function () { return String(Math.round(((PS && PS.criterios.ganho_alt) || 0.025) * 1000) / 10).replace('.', ',') + '%'; };
-  var altS = function () { return (PS && PS.criterios.sessoes_alt) || 30; };
-  var soAlt = function (x) { return x.r === 0 && (x.ra === 1 || x.rl === 1); };
-  /* as 53 semanas da linha do tempo de cima, cada uma com a semana do mesmo número no ano ISO anterior
-     (null quando essa semana não existe: a semana 53 só existe em alguns anos) */
-  var semanasPassado = function () {
-    var s0 = soma(hoje(), 1 - isoDia(hoje())), out = [];
-    for (var i = 0; i < 53; i++) {
-      var f = soma(s0, 7 * i), q = isoSemana(f), s = dataDe(q.ano - 1, q.sem, 1);
-      out.push({ s: s, fim: s ? soma(s, 6) : null, qui: s ? soma(s, 3) : soma(f, -361), sem: q.sem, ano: q.ano - 1, chave: (q.ano - 1) + '-' + q.sem });
-    }
-    return out;
-  };
-  var linhaPS = function (l, F) {
-    return { s: l[0], w: l[1], d: l[2], dt: deStr(l[3]), ds: l[3], anos: l[4], r: l[5], g: l[6], ses: l[7], ent: l[8], sai: l[9], dsai: l[10], gmin: l[11], gmed: l[12],
-             ra: l[13], sa: l[14], rl: l[15], sl: l[16], f5: l[17], f30: l[18], sr: l[19], rr: l[20], pc: l[21], dv: l[22], mc: l[23] != null ? l[23] : (F.acoes[l[0]] || {}).mc };
-  };
-  /* pesquisa, dia de entrada e market cap (os filtros de cima) */
-  var filtroPS = function (x, F, q) {
-    var a = F.acoes[x.s] || {};
-    return (U.dia === '0' || +U.dia === x.d) && mcOk(x.mc) &&
-      (!q || (x.s + ' ' + (a.nome || '') + ' ' + (a.industria || '')).toLowerCase().indexOf(q) >= 0 || String(x.w) === q);
-  };
-  /* --- período do "Há um ano" (17/12/2026, pedido do André: alargar os anos com uma linha do tempo em slider) -----
-     site/dados/oportunidades_historico.json tem as mesmas entradas do oportunidades_passado.json desde 2020, calculadas
-     da mesma forma (scripts/semanas_5pct.py --historico: em cada dia só com os anos anteriores). Só se lê ao abrir o
-     bloco. U.per = null: o último ano, como antes (as semanas por baixo da linha do tempo de cima); U.per = [a, b]:
-     os meses a..b de hsMeses(). A linha do tempo, as barras, a calculadora e o ótimo seguem o período. */
-  var perAtivo = function () { return !!(U.per && HS); };
-  var fontePS = function () { return perAtivo() ? HS : PS; };
-  var hsLinhas = function () { return HS._x || (HS._x = HS.entradas.map(function (l) { return linhaPS(l, HS); })); };
-  var hsMeses = function () {
-    if (!HS) return [];
-    if (HS._m) return HS._m;
-    var ini = HS.entradas.length ? HS.entradas[0][3] : HS.desde, fim = HS.ate.slice(0, 7), y = +ini.slice(0, 4), k = +ini.slice(5, 7) - 1, m = [];
-    for (;;) { var c = y + '-' + (k < 9 ? '0' : '') + (k + 1); m.push(c); if (c >= fim) break; if (++k > 11) { k = 0; y++; } }
-    return (HS._m = m);
-  };
-  var passadoBase = function () {
-    var q = U.q.trim().toLowerCase();
-    if (perAtivo()) {
-      var M = hsMeses(), m0 = M[U.per[0]], m1 = M[U.per[1]];
-      return hsLinhas().filter(function (x) { var m = x.ds.slice(0, 7); return m >= m0 && m <= m1 && filtroPS(x, HS, q); });
-    }
-    if (!PS) return [];
-    var chaves = {};
-    semanasPassado().forEach(function (w) { if (w.s) chaves[w.chave] = true; });
-    return PS.entradas.map(function (l) { return linhaPS(l, PS); })
-      .filter(function (x) { return chaves[isoSemana(x.dt).ano + '-' + x.w] && filtroPS(x, PS, q); });
-  };
-  var contaRes = function (l) {
-    var c = { n: l.length, ok: 0, no: 0, sc: 0, pa: 0, alt: 0, ra: 0, rl: 0 };
-    l.forEach(function (x) {
-      if (x.r === 1) c.ok++; else if (x.r === 0) c.no++; else if (x.r === -1) c.sc++; else c.pa++;
-      if (soAlt(x)) { c.alt++; if (x.ra === 1) c.ra++; if (x.rl === 1) c.rl++; }
-    });
-    c.apur = c.ok + c.no + c.sc;
-    return c;
-  };
-  /* texto curto (dica das barras e cabeçalho do bloco) */
-  var resumoRes = function (c) {
-    var G = Math.round(D.criterios.ganho * 100);
-    return nOps(c.n) + (c.n ? ': ' + c.ok + ' chegaram a +' + G + '%' + (c.alt ? ', ' + c.alt + ' só com critério alargado' : '') + ', ' + (c.no + c.sc - c.alt) + ' não chegaram' + (c.pa ? ', ' + c.pa + ' por apurar' : '') : '');
-  };
-  /* barra horizontal empilhada com o número e a percentagem de cada parte da legenda */
-  var barraRes = function (c) {
-    if (!c.n) return '<div class="ps-hb ps-hb-vazia">Sem oportunidades</div>';
-    var G = Math.round(D.criterios.ganho * 100);
-    var partes = [['ok', c.ok, 'Chegou a +' + G + '%'], ['alt', c.alt, 'Só com critério alargado'], ['no', c.no + c.sc - c.alt, 'Não chegou (ou sem cotação)'], ['pa', c.pa, 'Por apurar']];
-    return '<div class="ps-hb" role="img" aria-label="' + e(partes.filter(function (x) { return x[1]; }).map(function (x) { return x[2] + ': ' + x[1] + ' (' + pp(x[1] / c.n) + ')'; }).join('; ')) + '">' +
-      partes.filter(function (x) { return x[1]; }).map(function (x) {
-        var f = x[1] / c.n, txt = f >= 0.09 ? x[1] + ' (' + pp(f) + ')' : f >= 0.03 ? String(x[1]) : '';
-        return '<span class="ps-hb-s ' + x[0] + '" style="flex:' + x[1] + ' 1 0" title="' + e(x[2] + ': ' + x[1] + ' (' + pp(f) + ')') + '">' + txt + '</span>';
-      }).join('') + '</div>';
-  };
-  /* regra de saída do André (14/12/2026; 15/12/2026: sem venda forçada): 1 USD em cada oportunidade, compra na
-     abertura do dia da entrada; vende logo que o máximo chegue a +5% nas primeiras 5 sessões; a partir da 6.ª sessão,
-     logo que chegue a +2,5%, demore o que demorar. As que ainda não chegaram ficam avaliadas ao último fecho dos dados.
-     Em todas somam-se os dividendos com data ex-dividendo depois do dia da compra e até ao dia da venda (inclusive:
-     quem vende nesse dia tinha a ação no fecho da véspera). Sem custos.
-     Calculadora: os mesmos passos com outros parâmetros, sobre o percurso diário de cada entrada (scripts/semanas_5pct.py:
-     abertura, máximo, mínimo e fecho de cada sessão até à última cotação, em retorno sobre a abertura da entrada, e os
-     dividendos do Yahoo em fração da abertura da entrada). Com "sessões máximas" > 0, se não chegar ao alvo vende no
-     fecho dessa sessão. Com stop: se o mínimo da sessão chegar ao stop, vende no stop (ou na abertura, se abrir abaixo);
-     se na mesma sessão chegar ao stop e ao alvo, conta o stop (conservador). No alvo vende sempre ao preço do alvo.
-     Não entram as entradas sem cotação (não houve compra). */
-  var CALC0 = { v: 1, g1: 5, n1: 5, g2: 2.5, nmax: 0, stop: 0, custo: 0, mc0: 0, mc1: 60, anos: 10, otg: 10, otn: 63 }, CALC = {}, CALC_SEL = [];
+  var mesTxt = function (m, longo) { var k = +m.slice(5, 7) - 1; return longo ? MESES_L[k] + ' de ' + m.slice(0, 4) : MESES_C[k] + ' ' + m.slice(0, 4); };
+  /* --- partilhado pela Aplicação previsão e pela Previsão: escala do market cap, textos e tabelas para procurar o ótimo --- */
   /* intervalo de market cap da calculadora (15/12/2026, pedido do André): slider duplo em escala logarítmica,
      posição p = 0…60 ↔ 10^(6 + p/10) USD (1 M a 1 000 mM USD, 10 passos por década); p = 0 é "sem mínimo" e
      p = 60 "sem máximo". Usa o market cap estimado no dia da entrada (mc_entrada); fora do intervalo completo, as
@@ -362,82 +292,8 @@
   var MC_P = 60;
   var mcDe = function (p) { var v = Math.pow(10, 6 + p / 10), d = Math.pow(10, Math.floor(Math.log10(v)) - 1); return Math.round(v / d) * d; };
   var mcTxt = function (v) { return v >= 1e9 ? String(+(v / 1e9).toPrecision(2)).replace('.', ',') + ' mM USD' : String(+(v / 1e6).toPrecision(2)).replace('.', ',') + ' M USD'; };
-  var mcTodo = function () { return CALC.mc0 <= 0 && CALC.mc1 >= MC_P; };
-  var mcDentro = function (x) {
-    if (mcTodo()) return true;
-    if (!x.mc) return false;
-    return (CALC.mc0 <= 0 || x.mc >= mcDe(CALC.mc0)) && (CALC.mc1 >= MC_P || x.mc <= mcDe(CALC.mc1));
-  };
-  var mcIntervalo = function () {
-    if (mcTodo()) return 'todos os market caps';
-    return CALC.mc0 <= 0 ? 'até ' + mcTxt(mcDe(CALC.mc1)) : CALC.mc1 >= MC_P ? 'a partir de ' + mcTxt(mcDe(CALC.mc0)) : 'de ' + mcTxt(mcDe(CALC.mc0)) + ' a ' + mcTxt(mcDe(CALC.mc1));
-  };
-  /* anos mínimos da calculadora (15/12/2026, pedido do André): só entram as oportunidades com pelo menos este número
-     de anos, todos com acerto (N em N). O mínimo é o critério dos dados (criterios.min_anos, 10) e o máximo o maior
-     número de anos das entradas. Com o mínimo dos dados entram todas. */
-  var ANOS_MIN = function () { return (PS && PS.criterios.min_anos) || CALC0.anos; };
-  var ANOS_MAX = function () { var m = ANOS_MIN(), F = fontePS(); if (F) F.entradas.forEach(function (l) { if (l[4] > m) m = l[4]; }); return m; };
-  var calcDentro = function (x) { return mcDentro(x) && (CALC.anos <= ANOS_MIN() || x.anos >= CALC.anos); };
-  Object.keys(CALC0).forEach(function (k) { CALC[k] = CALC0[k]; });
-  var CALC_MAX = function () { var F = fontePS(); return (F && F.criterios.sessoes_calc) || 30; };
-  /* resultado de uma entrada com os parâmetros P: { r: retorno total, d: dos quais dividendos, s: sessão da venda (ou
-     da avaliação), m: 'g1' | 'g2' | 'stop' | 'fim' | 'aberta' }, ou null se não houve compra */
-  var operar = function (x, P) {
-    var pc = x.pc;
-    if (!pc) return null;
-    var n = pc[1].length, g1 = P.g1 / 100, g2 = P.g2 / 100, sl = P.stop > 0 ? -P.stop / 100 : null, c = P.custo / 100;
-    var lim = P.nmax > 0 ? Math.min(P.nmax, n) : n, res = null;
-    for (var k = 0; k < lim && !res; k++) {
-      var t = k < P.n1 ? g1 : g2;
-      if (sl != null && pc[2][k] <= sl) res = { p: Math.min(sl, pc[0][k]), s: k + 1, m: 'stop' };
-      else if (pc[1][k] >= t) res = { p: t, s: k + 1, m: k < P.n1 ? 'g1' : 'g2' };
-    }
-    if (!res) res = P.nmax > 0 && n >= P.nmax ? { p: pc[3][P.nmax - 1], s: P.nmax, m: 'fim' } : { p: pc[3][n - 1], s: n, m: 'aberta' };
-    var d = 0;
-    (x.dv || []).forEach(function (q) { if (q[0] >= 1 && q[0] <= res.s - 1) d += q[1]; });
-    return { r: res.p + d - c, d: d, s: res.s, m: res.m };
-  };
   var pctN = function (v) { return String(Math.round(v * 100) / 100).replace('.', ','); };   // número já em %, sem o sinal % (calculadoras). 18/12/2026: chamava-se pct e tapava o pct(x, c) da linha 25
   var usd2 = function (v, sinal) { var a = Math.abs(v), t = a >= 1000 ? num(Math.round(a)) : a.toFixed(2).replace('.', ','); return (sinal ? (v < 0 ? '−' : v > 0 ? '+' : '') : '') + t + ' USD'; };
-  var pOp = function (soma, n) { return (soma >= 0 ? '+' : '−') + Math.abs(soma / n * 100).toFixed(1).replace('.', ',') + '%'; };
-  var tabelaRegra = function (l) {
-    var P = CALC, q = {}, tot = { n: 0, r: 0, d: 0 }, semDiv = 0, ultima = PS && PS.dados_ate ? fmt(deStr(PS.dados_ate)) : 'último fecho';
-    l.filter(calcDentro).forEach(function (x) {
-      var o = operar(x, P); if (!o) return;
-      var g = q[o.m] = q[o.m] || { n: 0, r: 0, d: 0 }; g.n++; g.r += o.r; g.d += o.d;
-      tot.n++; tot.r += o.r; tot.d += o.d; if (x.dv == null) semDiv++;
-    });
-    var linhas = [['g1', 'Fechou a +' + pctN(P.g1) + '% até à ' + P.n1 + '.ª sessão'], ['g2', 'Fechou a +' + pctN(P.g2) + '% a partir da ' + (P.n1 + 1) + '.ª sessão'],
-                  ['stop', 'Fechou no stop (−' + pctN(P.stop) + '%)'], ['fim', 'Vendida no fecho da ' + P.nmax + '.ª sessão'],
-                  ['aberta', 'Ainda não chegou: avaliada ao fecho de ' + ultima]];
-    var lin = function (rot, g, forte) {
-      var lucro = g.r * P.v, cl = lucro > 0 ? 'ps-pos' : lucro < 0 ? 'ps-neg' : '', b = forte ? ['<b>', '</b>'] : ['', ''];
-      return '<tr' + (forte ? ' class="ps-regra-tot"' : '') + '><th scope="row">' + rot + '</th><td>' + g.n + '</td><td>' + usd2(g.n * P.v) + '</td>' +
-        '<td class="' + cl + '">' + b[0] + usd2(lucro, true) + b[1] + (g.n ? ' <span class="ps-mut ps-regra-pc">(' + pOp(g.r, g.n) + ')</span>' : '') + '</td><td>' + (g.d ? usd2(g.d * P.v, true) : '—') + '</td></tr>';
-    };
-    var corpo = linhas.filter(function (x) { return q[x[0]]; }).map(function (x) { return lin(x[1], q[x[0]]); }).join('') +
-      (tot.n ? lin('Total', tot, true) : '<tr><th scope="row">Total</th><td colspan="4" class="ps-mut">sem operações</td></tr>');
-    var crit = 'Vende a +' + pctN(P.g1) + '% até à ' + P.n1 + '.ª sessão e a +' + pctN(P.g2) + '% depois' + (P.stop > 0 ? '; stop a −' + pctN(P.stop) + '%' : '') +
-      (P.nmax > 0 ? '; vende no fecho da ' + P.nmax + '.ª sessão se não chegar' : '; sem prazo') + (P.custo > 0 ? '; custos ' + pctN(P.custo) + '%' : '') + (mcTodo() ? '' : '; market cap ' + mcIntervalo()) +
-      (CALC.anos > ANOS_MIN() ? '; pelo menos ' + CALC.anos + ' anos, todos com acerto' : '');
-    return '<table class="ps-sim ps-regra"><caption>Visão macro: ' + usd2(P.v) + ' em cada oportunidade<span class="ps-regra-crit">' + crit + '</span></caption>' +
-      '<thead><tr><th scope="col">Critério</th><th scope="col"><span class="ps-lg">Operações</span><span class="ps-ct" aria-hidden="true">N.º</span></th><th scope="col">Total colocado</th><th scope="col">Lucro</th><th scope="col">Dos quais dividendos</th></tr></thead><tbody>' + corpo + '</tbody></table>' +
-      '<p class="ps-small ps-mut"><span class="ps-regra-divm">Dividendos recebidos: ' + (tot.d ? usd2(tot.d * P.v, true) : 'nenhum') + '. </span>Compra na abertura do dia da entrada; no alvo vende ao preço do alvo. Dividendos do Yahoo com data ex-dividendo entre a compra e a venda.' +
-      (semDiv ? ' Faltam os dividendos de ' + semDiv + ' operaç' + (semDiv === 1 ? 'ão' : 'ões') + ' (o Yahoo não respondeu).' : '') + (P.custo > 0 ? '' : ' Sem custos.') + '</p>';
-  };
-  /* uma barra empilhada por escalão de market cap (da seleção), com o resultado da calculadora em cada escalão */
-  var barrasMc = function (l) {
-    var gr = {}; l.filter(calcDentro).forEach(function (x) { var b = mcBin(x.mc); (gr[b] = gr[b] || []).push(x); });
-    var bins = MC_BINS.map(function (b) { return [b[0], b[1]]; }).concat([['sem', 'Sem market cap']]).filter(function (b) { return gr[b[0]]; });
-    if (!bins.length) return '<div class="ps-mcb"></div>';   // fica o contentor, para a calculadora o voltar a preencher
-    return '<div class="ps-mcb"><div class="ps-mcb-cab"><b>Por market cap</b><span class="ps-small ps-mut">: estimado no dia da entrada; à direita, o lucro com os critérios da calculadora</span></div>' +
-      bins.map(function (b) {
-        var g = gr[b[0]], soma = 0, nf = 0;
-        g.forEach(function (x) { var o = operar(x, CALC); if (o) { nf++; soma += o.r; } });
-        var res = nf ? '<span class="' + (soma > 0 ? 'ps-pos' : soma < 0 ? 'ps-neg' : '') + '">' + usd2(soma * CALC.v, true) + '</span> <span class="ps-mut">em ' + nf + ' (' + pOp(soma, nf) + ')</span>' : '<span class="ps-mut">sem compras</span>';
-        return '<div class="ps-mcb-l"><span class="ps-mcb-r">' + b[1] + ' <span class="ps-mut">(' + g.length + ')</span></span>' + barraRes(contaRes(g)) + '<span class="ps-mcb-v" data-mcb="' + b[0] + '">' + res + '</span></div>';
-      }).join('') + '</div>';
-  };
   /* ótimo conjunto da calculadora (17/12/2026, pedido do André: o ótimo é o que maximiza o lucro, não pode dar
      prejuízo): a combinação de todos os campos (alvo inicial, até à sessão, alvo depois, prazo, stop, anos mínimos e
      intervalo do market cap) que dá o maior lucro na seleção, com os custos da calculadora e pelo menos OT_MIN
@@ -484,39 +340,6 @@
     if (T < lim) return (tA < BIG ? P.g1 : P.g2) / 100 + E.cd[T] - E.c;
     return E.f[lim - 1] + E.cd[lim - 1] - E.c;
   };
-  /* melhor (anos, intervalo do slider) para os retornos r: devolve { r, n, anos, a, b } ou null */
-  var otAnosMc = function (L, r, a0, a1) {
-    var NB = MC_P + 2, S = OT_SB.fill(0), C = OT_CB.fill(0), sr = 0, sn = 0, best = null, ord = L.ord;
-    var i = 0;
-    for (var lv = a1; lv >= a0; lv--) {
-      for (; i < ord.length && L[ord[i]].anos >= lv; i++) { var E = L[ord[i]], v = r[ord[i]]; if (E.bin < 0) { sr += v; sn++; } else { S[E.bin] += v; C[E.bin]++; } }
-      // intervalo completo (com as entradas sem market cap)
-      var tr = sr, tn = sn; for (var j = 0; j < NB; j++) { tr += S[j]; tn += C[j]; }
-      if (tn >= OT_MIN && (!best || tr > best.r + 1e-12)) best = { r: tr, n: tn, anos: lv, a: 0, b: MC_P };
-      // outros intervalos: bins s..t, com s = 0 (a = 0) ou a + 1 (a = 1..59) e t = b (b = 1..59) ou 61 (b = 60), sem o
-      // completo. Para cada t, o melhor s é o de menor soma acumulada entre os que deixam pelo menos OT_MIN operações
-      // (um prefixo dos s, que cresce com t): uma passagem só.
-      var P = OT_P, Q = OT_Q; P[0] = 0; Q[0] = 0;
-      for (j = 0; j < NB; j++) { P[j + 1] = P[j] + S[j]; Q[j + 1] = Q[j] + C[j]; }
-      var ptr = 0, mA = Infinity, sA = -1, m2 = Infinity, s2 = -1;
-      for (var t = 1; t < NB; t++) {
-        if (t === MC_P) continue;                                  // b vai de 1 a 59, e 60 é o bin 61
-        while (ptr < OT_S.length && Q[OT_S[ptr]] <= Q[t + 1] - OT_MIN) {
-          var sv = OT_S[ptr];
-          if (P[sv] < mA) { mA = P[sv]; sA = sv; }
-          if (sv > 0 && P[sv] < m2) { m2 = P[sv]; s2 = sv; }
-          ptr++;
-        }
-        var ms = t === NB - 1 ? s2 : sA, mv = t === NB - 1 ? m2 : mA;
-        if (ms < 0) continue;
-        var rr = P[t + 1] - mv;
-        if (!best || rr > best.r + 1e-12) best = { r: rr, n: Q[t + 1] - Q[ms], anos: lv, a: ms === 0 ? 0 : ms - 1, b: t === NB - 1 ? MC_P : t };
-      }
-    }
-    return best;
-  };
-  var OT_SB = new Float64Array(62), OT_CB = new Int32Array(62), OT_P = new Float64Array(63), OT_Q = new Int32Array(63);
-  var OT_S = [0]; for (var i_ = 2; i_ <= 60; i_++) OT_S.push(i_);   // inícios possíveis dos bins
   var otCombos = function (lim, mx) {
     var nM = Math.min(lim.n, mx), out = [];
     var G = OT_G.filter(function (g) { return g <= lim.g; }); if (G[G.length - 1] !== lim.g) G.push(lim.g);
@@ -545,186 +368,96 @@
     else for (i = 1; i <= nM; i++) v.push(i);
     return v;
   };
-  /* procura completa; fim(res) com res = { P: {g1, n1, g2, nmax, stop, anos, mc0, mc1}, r, n } ou null */
-  var otProcurar = function (lista, custo, a0, a1, mx, fim, vivo, lim) {
-    lim = lim || { g: 10, n: 63 };
-    var L = otPrep(lista, custo, lim);
-    if (L.length < OT_MIN) { fim(null); return; }
-    L.ord = L.map(function (_, i) { return i; }).sort(function (x, y) { return L[y].anos - L[x].anos; });
-    var r = new Float64Array(L.length), aval = function (P) {
-      for (var i = 0; i < L.length; i++) r[i] = otRet(L[i], P);
-      return otAnosMc(L, r, a0, a1);
-    };
-    var cs = otCombos(lim, mx), j = 0, best = null, P = null;
-    // passo 2: afinação campo a campo em valores finos (com os anos e o market cap de novo em cada valor), por partes
-    var CAMPOS = ['g1', 'n1', 'g2', 'nmax', 'stop'], volta = 0, ci = 0, vi = 0, melhorou = false, fino = null;
-    var afinar = function () {
-      if (!vivo()) return;
-      var t0 = Date.now();
-      while (Date.now() - t0 < 40) {
-        if (!fino) fino = otFino(CAMPOS[ci], lim, mx);
-        if (vi < fino.length) {
-          var k = CAMPOS[ci], v = fino[vi++];
-          if (v === P[k]) continue;
-          var Q = otQ(k === 'g1' ? v : P.g1, k === 'n1' ? v : P.n1, k === 'g2' ? v : P.g2, k === 'nmax' ? v : P.nmax, k === 'stop' ? v : P.stop);
-          var x = aval(Q);
-          if (x && x.r > best.r + 1e-9) { best = x; P = Q; melhorou = true; }
-          continue;
-        }
-        fino = null; vi = 0;
-        if (++ci < CAMPOS.length) continue;
-        ci = 0;
-        if (!melhorou || ++volta >= 6) { fim({ P: { g1: P.g1, n1: P.n1, g2: P.g2, nmax: P.nmax, stop: P.stop, anos: best.anos, mc0: best.a, mc1: best.b }, r: best.r, n: best.n }); return; }
-        melhorou = false;
-      }
-      setTimeout(afinar, 0);
-    };
-    var passo = function () {
-      if (!vivo()) return;
-      var t0 = Date.now();
-      for (; j < cs.length && Date.now() - t0 < 40; j++) {
-        var x = aval(cs[j]);
-        if (x && (!best || x.r > best.r + 1e-12)) { best = x; P = cs[j]; }
-      }
-      if (j < cs.length) { setTimeout(passo, 0); return; }
-      if (!best) { fim(null); return; }
-      setTimeout(afinar, 0);
-    };
-    setTimeout(passo, 0);
-  };
-  var CALC_OT = ['g1', 'n1', 'g2', 'nmax', 'stop', 'anos'];
-  var OT = { chave: null, res: undefined, tok: 0 };                 // res: undefined = a calcular; null = sem resultado
-  var otChave = function () { return CALC_SEL.map(function (x) { return x.s + (+x.dt); }).join(',') + '|' + CALC.custo + '|' + CALC.otg + '|' + CALC.otn; };
-  var otBom = function () { return OT.res && OT.res.r > 1e-9; };
-  var otAgendar = function () {
-    var k = otChave(); if (k === OT.chave) return;
-    OT.chave = k; OT.res = undefined; var tok = ++OT.tok;
-    otProcurar(CALC_SEL, CALC.custo, ANOS_MIN(), ANOS_MAX(), CALC_MAX(), function (res) { if (tok !== OT.tok) return; OT.res = res; otMostrar(); }, function () { return tok === OT.tok; }, { g: CALC.otg, n: Math.min(CALC.otn, CALC_MAX()) });
-  };
-  var otMostrar = function () {
-    CALC_OT.forEach(function (k) { var c = main.querySelector('[data-calc-o="' + k + '"]'); if (c) c.innerHTML = calcOtHtml(k); });
-    var mo = main.querySelector('[data-mc-o]'); if (mo) mo.innerHTML = mcMarcas();
-    var ot = main.querySelector('[data-mc-ot]'); if (ot) ot.innerHTML = mcOtimoHtml();
-  };
+  var pOp = function (soma, n) { return (soma >= 0 ? '+' : '−') + Math.abs(soma / n * 100).toFixed(1).replace('.', ',') + '%'; };
   var calcOtTxt = function (k, v) {
     return k === 'nmax' ? (v ? v + (v === 1 ? ' sessão' : ' sessões') : 'sem prazo') : k === 'stop' ? (v ? pctN(v) + '%' : 'sem stop') : k === 'n1' ? (v ? v + '.ª sessão' : '0') : k === 'anos' ? v + ' anos' : pctN(v) + '%';
   };
-  var calcOtHtml = function (k) {
-    if (OT.res === undefined) return '<span class="ps-calc-o1 ps-on">ótimo: a calcular…</span>';
-    if (!otBom()) return '';
-    var v = OT.res.P[k];
-    if (v === CALC[k]) return '<span class="ps-calc-o1 ps-on" title="O valor atual é o da combinação com mais lucro">ótimo: o atual</span>';
-    return '<button type="button" class="ps-calc-o1" data-a="calcOt" data-v="' + k + ':' + v + '" title="Valor deste campo na combinação de todos os campos com mais lucro. Clique para o usar.">ótimo: ' + calcOtTxt(k, v) + '</button>';
-  };
-  var calcCampo = function (k, rot, un, passo, min, max, nota, dica) {
-    return '<label class="ps-calc-c" title="' + e(dica) + '"><span class="ps-calc-l">' + rot + '</span><span class="ps-calc-i"><input type="number" inputmode="decimal" data-calc="' + k + '" value="' + CALC[k] + '" step="' + passo + '" min="' + min + '"' + (max != null ? ' max="' + max + '"' : '') + '><em>' + un + '</em></span><small>' + nota + '</small>' +
-      (CALC_OT.indexOf(k) >= 0 ? '<span class="ps-calc-o" data-calc-o="' + k + '">' + calcOtHtml(k) + '</span>' : '') + '</label>';
-  };
-  var calculadora = function (l) {
-    CALC_SEL = l; otAgendar();
-    var a0 = ANOS_MIN(); if (CALC0.anos !== a0) { if (CALC.anos === CALC0.anos) CALC.anos = a0; CALC0.anos = a0; }   // o valor de origem é o critério dos dados
-    var mx = CALC_MAX(), mud = Object.keys(CALC0).some(function (k) { return CALC[k] !== CALC0[k]; });
-    return '<div class="ps-sim-w ps-calcw" data-calc-w><details class="ps-calc-d"' + (mud ? ' open' : '') + '><summary>Calculadora: mudar os critérios' + (mud ? ' <b class="ps-alt">(alterada)</b>' : '') + '</summary>' +
-      '<div class="ps-calc-p"><div class="ps-calc-g">' +
-      calcCampo('v', 'Valor por oportunidade', 'USD', 'any', 0.01, null, 'em cada compra', 'Quanto se coloca em cada oportunidade') +
-      calcCampo('g1', 'Alvo inicial', '%', 0.1, 0.1, 100, 'vende logo que chegue', 'Vende logo que o máximo da sessão chegue a este ganho') +
-      calcCampo('n1', 'Alvo inicial até à', 'sessão', 1, 0, mx, '0 = só o alvo depois', 'Número de sessões com o alvo inicial') +
-      calcCampo('g2', 'Alvo depois', '%', 0.1, 0.1, 100, 'a partir da sessão seguinte', 'Alvo a partir da sessão seguinte') +
-      calcCampo('nmax', 'Prazo máximo', 'sessões', 1, 0, mx, '0 = sem prazo', 'Se não chegar ao alvo, vende no fecho desta sessão; 0 = fica até chegar (as que ainda não chegaram ficam avaliadas ao último fecho)') +
-      calcCampo('stop', 'Stop', '%', 0.5, 0, 100, '0 = sem stop', 'Vende se o mínimo da sessão cair esta percentagem abaixo da entrada') +
-      calcCampo('custo', 'Custos por operação', '%', 0.05, 0, 10, 'compra + venda', 'Custos de compra e venda somados, em % do valor') +
-      '</div><div class="ps-calc-f">' +
-      calcCampo('anos', 'Anos mínimos', 'anos', 1, a0, ANOS_MAX(), a0 + ' = todas (N em N)', 'Só entram as oportunidades com pelo menos este número de anos, todos com acerto (por exemplo 12 = 12 em 12). Com ' + a0 + ' entram todas.') +
-      mcSlider() + '</div><div class="ps-calc-lim"><span class="ps-calc-lim-t"><b>Limites do ótimo</b><small>onde se procura a combinação a verde</small></span>' +
-      calcCampo('otg', 'Alvos até', '%', 0.5, 0.5, 100, 'alvo inicial e alvo depois', 'O ótimo só procura alvos (inicial e depois) até este valor, de 0,5 em 0,5') +
-      calcCampo('otn', 'Prazo até', 'sessões', 1, 1, Math.min(mx, 1000), 'o ótimo tem sempre prazo', 'O ótimo só procura prazos máximos de 1 até este número de sessões (63 ≈ 3 meses); não procura "sem prazo"') +
-      '</div><div class="ps-calc-a"><small class="ps-calc-an">A verde, o valor de cada campo na combinação de todos os campos com mais lucro nesta seleção (clique num valor para o usar). Só aparece se essa combinação der lucro, e só procura alvos e prazos dentro dos limites do ótimo. É escolhida depois de ver o resultado: otimista.</small><button type="button" class="ps-btn ps-btn-s" data-a="calcRepor">Repor os valores de origem</button></div></div></details>' +
-      '<div data-regra-t>' + tabelaRegra(l) + '</div></div>';
-  };
-  var mcSlider = function () {
-    return '<div class="ps-calc-mc"><div class="ps-calc-mc-cab"><span class="ps-calc-l">Market cap</span><b data-mc-txt>' + mcIntervalo() + '</b><small>estimado no dia da entrada; escala logarítmica</small></div>' +
-      '<div class="ps-dr" data-mc-dr><span class="ps-dr-t"></span><span class="ps-dr-f" data-mc-f style="' + mcFill() + '"></span><span data-mc-o>' + mcMarcas() + '</span>' +
-      '<input type="range" min="0" max="' + MC_P + '" step="1" value="' + CALC.mc0 + '" data-calc="mc0"' + (CALC.mc0 > MC_P / 2 ? ' class="ps-cima"' : '') + ' aria-label="Market cap mínimo">' +
-      '<input type="range" min="0" max="' + MC_P + '" step="1" value="' + CALC.mc1 + '" data-calc="mc1" aria-label="Market cap máximo"></div>' +
-      '<div class="ps-dr-esc" aria-hidden="true">' + ['1 M', '10 M', '100 M', '1 mM', '10 mM', '100 mM', '1 000 mM'].map(function (t, i) { return '<span style="left:' + (i / 6 * 100).toFixed(4) + '%">' + t + '</span>'; }).join('') + '</div>' +
-      '<p class="ps-calc-ot" data-mc-ot>' + mcOtimoHtml() + '</p></div>';
-  };
   var otIntervalo = function (a, b) { return a <= 0 && b >= MC_P ? 'todos os market caps' : a <= 0 ? 'até ' + mcTxt(mcDe(b)) : b >= MC_P ? 'a partir de ' + mcTxt(mcDe(a)) : 'de ' + mcTxt(mcDe(a)) + ' a ' + mcTxt(mcDe(b)); };
-  var mcOtimoHtml = function () {
-    if (OT.res === undefined) return '<span class="ps-mut">A procurar a combinação de critérios com mais lucro…</span>';
-    if (!otBom()) return '<span class="ps-mut">Nenhuma combinação dos critérios dá lucro nesta seleção (com pelo menos ' + OT_MIN + ' operações).</span>';
-    var o = OT.res, P = o.P, tudo = Object.keys(P).every(function (k) { return CALC[k] === P[k]; });
-    return '<span class="ps-calc-ot-i" aria-hidden="true"></span>Ótimo (todos os campos juntos): <b>' + otIntervalo(P.mc0, P.mc1) + '</b>: <span class="ps-pos">' + usd2(o.r * CALC.v, true) + '</span> em ' + o.n + ' operaç' + (o.n === 1 ? 'ão' : 'ões') + ' (' + pOp(o.r, o.n) + ')' +
-      (tudo ? ' <span class="ps-mut">(aplicado)</span>' : ' <button type="button" class="ps-btn ps-btn-s ps-calc-ot-b" data-a="calcOtTudo">Aplicar tudo</button>') +
-      '<small> Escolhido depois de ver o resultado: otimista</small>';
+  /* --- o que teria acontecido em cada ano --- */
+  var ooDt = function (i) { return utc(2010, 0, 1 + i); };
+  /* cada compra: semana (segunda-feira), mês e ano. O ano é o da semana, como na página da ação; as compras dos últimos ou dos
+     primeiros dias de um ano que são da semana 1 ou da 53 de outro contam em janeiro ou em dezembro do ano da semana */
+  var ooPreparar = function (j) {
+    var n = j.a.length, dia = {}, y0 = +j.desde.slice(0, 4), y1 = +j.dados_ate.slice(0, 4), m1 = +j.dados_ate.slice(5, 7), M = [], y, k;
+    for (y = y0; y <= y1; y++) for (k = 1; k <= (y === y1 ? m1 : 12); k++) M.push(y + '-' + (k < 10 ? '0' : '') + k);
+    j.M = M; j.mes = new Int16Array(n); j.ano = new Int16Array(n); j.sem = new Int16Array(n); j.seg = new Int16Array(n);
+    for (var i = 0; i < n; i++) {
+      var q = j.i[i], x = dia[q];
+      if (!x) {
+        var dt = ooDt(q), c = isoSemana(dt), a = dt.getUTCFullYear(), me = c.ano > a ? 0 : c.ano < a ? 11 : dt.getUTCMonth();
+        x = dia[q] = [Math.max(0, Math.min(M.length - 1, (c.ano - y0) * 12 + me)), c.ano, c.sem, Math.floor((q - 3) / 7)];
+      }
+      j.mes[i] = x[0]; j.ano[i] = x[1]; j.sem[i] = x[2]; j.seg[i] = x[3];
+    }
+    return j;
   };
-  var mcMarcas = function () {
-    if (!otBom()) return '';
-    var P = OT.res.P;
-    return [P.mc0, P.mc1].map(function (p, i) { return '<span class="ps-dr-o" style="left:' + (p / MC_P * 100) + '%" title="Ótimo: ' + (i ? (p >= MC_P ? 'sem máximo' : 'máximo ' + mcTxt(mcDe(p))) : (p <= 0 ? 'sem mínimo' : 'mínimo ' + mcTxt(mcDe(p)))) + '"></span>'; }).join('');
+  var ooCap = function (i) { var x = SIMB_I[OP.acoes[OP.a[i]]]; return x && x.mc ? x.mc * Math.pow(10, OP.p[i] / 1000) : 0; };
+  /* compras que cabem em E; com `filtros`, também na pesquisa, no dia de entrada e no market cap da página */
+  var ooSel = function (E, filtros) {
+    var r = [], n = OP.a.length, vm = E.vol > 0 ? Math.round(1000 * Math.log10(E.vol * 1e6)) : -1, g = Math.round(E.gm * 2), q = filtros ? U.q.trim().toLowerCase() : '', d = filtros ? +U.dia : 0, mc = filtros && U.mc !== '0';
+    var tx = q ? OP.acoes.map(function (s) { return ooTexto(s).indexOf(q) >= 0; }) : null;
+    for (var i = 0; i < n; i++) {
+      if (OP.k[i] < E.k || OP.n[i] < E.anos || OP.g[i] < g || OP.v[i] < vm || (E.med && !(OP.m[i] < 0))) continue;
+      if (d && (OP.i[i] - 3) % 7 + 1 !== d) continue;
+      if (tx && !tx[OP.a[i]] && String(OP.sem[i]) !== q) continue;
+      if (mc && mcBin(ooCap(i)) !== U.mc) continue;
+      r.push(i);
+    }
+    return r;
   };
-  var mcFill = function () { return 'left:' + (CALC.mc0 / MC_P * 100) + '%;right:' + (100 - CALC.mc1 / MC_P * 100) + '%'; };
-  var calcRedesenhar = function () {
-    var t = main.querySelector('[data-mc-txt]'); if (t) t.textContent = mcIntervalo();
-    var f = main.querySelector('[data-mc-f]'); if (f) f.setAttribute('style', mcFill());
-    var i0 = main.querySelector('[data-calc="mc0"]'); if (i0) i0.classList.toggle('ps-cima', CALC.mc0 > MC_P / 2);   // com os dois cursores à direita, o do mínimo fica por cima
-    otAgendar(); otMostrar();
-    var rt = main.querySelector('[data-regra-t]'); if (rt) rt.innerHTML = tabelaRegra(CALC_SEL);
-    var mb = main.querySelector('.ps-mcb'); if (mb) mb.outerHTML = barrasMc(CALC_SEL);
+  var ooR = function (i, custo) { return (OP.x[i] + OP.d[i]) / 1e5 - custo / 100; };
+  /* soma de um grupo de compras: n, t (por saída: 0 aberta, 1 alvo, 2 tempo, 3 limite), r (resultado) e d (dividendos) */
+  var ooConta = function (l, custo) {
+    var c = { n: l.length, t: [0, 0, 0, 0], r: 0, d: 0 }, cu = custo == null ? ESC.custo : custo;
+    for (var j = 0; j < l.length; j++) { var i = l[j]; c.t[OP.t[i]]++; c.r += ooR(i, cu); c.d += OP.d[i] / 1e5; }
+    return c;
   };
-  /* lê um campo da calculadora; devolve false se o valor não for válido (fica o anterior) */
-  var calcLer = function (k, v) {
-    var x = parseFloat(String(v).replace(',', '.')), mx = CALC_MAX();
-    if (!isFinite(x)) return false;
-    if (k === 'mc0' || k === 'mc1') { CALC[k] = k === 'mc0' ? Math.min(x, CALC.mc1) : Math.max(x, CALC.mc0); return true; }
-    if (k === 'anos') { x = Math.round(x); if (x < ANOS_MIN() || x > ANOS_MAX()) return false; }
-    else if (k === 'otg') { if (x < 0.5 || x > 100 || Math.abs(x * 2 - Math.round(x * 2)) > 1e-9) return false; x = Math.round(x * 2) / 2; }   // de 0,5 em 0,5
-    else if (k === 'otn') { x = Math.round(x); if (x < 1 || x > Math.min(mx, 1000)) return false; }
-    else if (k === 'n1' || k === 'nmax') { x = Math.round(x); if (x < 0 || x > mx) return false; }
-    else if (k === 'v' ? x <= 0 : x < 0 || (k !== 'stop' && k !== 'custo' && x <= 0) || x > 100) return false;
-    CALC[k] = x;
-    return true;
+  /* maior número de compras abertas no mesmo dia */
+  var ooMax = function (l) {
+    var D1 = new Int32Array(9000), m = 0, s = 0;
+    for (var j = 0; j < l.length; j++) { D1[OP.i[l[j]]]++; D1[OP.f[l[j]] + 1]--; }
+    for (j = 0; j < D1.length; j++) { s += D1[j]; if (s > m) m = s; }
+    return m;
   };
-  var legendaPassado = function () {
-    return '<div class="ps-tl-cab"><div class="ps-leg" aria-hidden="true"><span><i class="r ps-tlp-ok"></i>Chegou a +' + Math.round(D.criterios.ganho * 100) + '%</span><span><i class="r ps-tlp-alt"></i>Só com critério alargado (+' + altG() + ' em ' + D.criterios.sessoes + ' sessões ou +' + Math.round(D.criterios.ganho * 100) + '% em ' + altS() + ' sessões)</span><span><i class="r ps-tlp-no"></i>Não chegou (ou sem cotação)</span><span><i class="r ps-tlp-pa"></i>Por apurar</span></div>';
+  var ooAnos = function (l, custo) {
+    var g = {}; l.forEach(function (i) { (g[OP.ano[i]] = g[OP.ano[i]] || []).push(i); });
+    return Object.keys(g).sort().map(function (y) { var c = ooConta(g[y], custo); c.y = +y; c.l = g[y]; return c; });
   };
-  /* segmentos empilhados de uma barra (de baixo para cima: chegou, só alargado, não chegou, por apurar) */
+  var ooPc = function (r, n) { return (r >= 0 ? '+' : '−') + Math.abs(r / n * 100).toFixed(2).replace('.', ',') + '%'; };
+  var ooU = function (v) { return v % 1 ? usd2(v) : num(v) + ' USD'; };
+  var ooCl = function (v) { return v > 0 ? 'ps-pos' : v < 0 ? 'ps-neg' : ''; };
+  var nCompras = function (n) { return num(n) + (n === 1 ? ' compra' : ' compras'); };
+  var OO_T = function () { return [['ok', 1, 'Chegou ao alvo'], ['alt', 2, 'Fechou pelo tempo'], ['no', 3, 'Vendida ao fim de ' + OA.valores.lim + ' sessões'], ['pa', 0, 'Ainda aberta']]; };
+  var ooResumo = function (c) { return nCompras(c.n) + (c.n ? ': ' + OO_T().filter(function (t) { return c.t[t[1]]; }).map(function (t) { return t[2].toLowerCase() + ' ' + num(c.t[t[1]]); }).join(', ') : ''); };
+  var barraRes = function (c) {
+    if (!c.n) return '<div class="ps-hb ps-hb-vazia">Sem compras</div>';
+    var P = OO_T().filter(function (x) { return c.t[x[1]]; });
+    return '<div class="ps-hb" role="img" aria-label="' + e(ooResumo(c)) + '">' + P.map(function (x) {
+      var n = c.t[x[1]], f = n / c.n, txt = f >= 0.09 ? num(n) + ' (' + pp(f) + ')' : f >= 0.04 ? num(n) : '';
+      return '<span class="ps-hb-s ' + x[0] + '" style="flex:' + n + ' 1 0" title="' + e(x[2] + ': ' + num(n) + ' (' + pp(f) + ')') + '">' + txt + '</span>';
+    }).join('') + '</div>';
+  };
+  /* segmentos empilhados de uma barra (de baixo para cima: alvo, tempo, limite, aberta) */
   var segsRes = function (c, max) {
-    var alt = function (n) { return max ? (n / max * 100).toFixed(1) + '%' : '0'; };
-    return c.n ? (c.pa ? '<span class="sg pa" style="height:' + alt(c.pa) + '"></span>' : '') + (c.no + c.sc - c.alt ? '<span class="sg no" style="height:' + alt(c.no + c.sc - c.alt) + '"></span>' : '') +
-      (c.alt ? '<span class="sg alt" style="height:' + alt(c.alt) + '"></span>' : '') + (c.ok ? '<span class="sg ok" style="height:' + alt(c.ok) + '"></span>' : '') : '<i></i>';
+    return c.n ? OO_T().slice().reverse().filter(function (x) { return c.t[x[1]]; }).map(function (x) { return '<span class="sg ' + x[0] + '" style="height:' + (c.t[x[1]] / max * 100).toFixed(1) + '%"></span>'; }).join('') : '<i></i>';
   };
-  var mesTxt = function (m, longo) { var k = +m.slice(5, 7) - 1; return longo ? MESES_L[k] + ' de ' + m.slice(0, 4) : MESES_C[k] + ' ' + m.slice(0, 4); };
-  /* intervalo de meses do slider: o escolhido, ou os meses do último ano (as semanas por baixo da linha do tempo de cima) */
-  var perIntervalo = function () {
-    var M = hsMeses();
-    if (U.per) return U.per;
-    var sem = semanasPassado().filter(function (w) { return w.s; }), a = M.indexOf(isoStr(sem[0].s).slice(0, 7)), b = M.indexOf(isoStr(sem[sem.length - 1].fim).slice(0, 7));
-    return [Math.max(0, a), b < 0 ? M.length - 1 : b];
-  };
+  var perIntervalo = function () { return U.per || [0, OP.M.length - 1]; };
   var perTxt = function () {
-    if (!perAtivo()) return 'Último ano <span class="ps-mut">(as semanas por baixo da linha do tempo de cima)</span>';
-    var M = hsMeses(), a = U.per[0], b = U.per[1], n = b - a + 1;
+    var M = OP.M, iv = perIntervalo(), a = iv[0], b = iv[1], n = b - a + 1;
     return (a === b ? mesTxt(M[a], true) : 'De ' + mesTxt(M[a]) + ' a ' + mesTxt(M[b])) + ' <span class="ps-mut">(' + (n === 1 ? '1 mês' : n + ' meses') + ')</span>';
   };
-  var PER_AT = [['', 'Último ano'], ['n:24', '2 anos'], ['n:36', '3 anos'], ['n:60', '5 anos'], ['tudo', 'Tudo']];
+  var PER_AT = [['n:12', 'Último ano'], ['n:24', '2 anos'], ['n:36', '3 anos'], ['n:60', '5 anos'], ['tudo', 'Tudo']];
   var perAtalho = function () {
-    if (!U.per) return '';
-    var M = hsMeses(), a = U.per[0], b = U.per[1];
-    if (b !== M.length - 1) return null;
-    if (a === 0) return 'tudo';
-    var n = b - a + 1; return [24, 36, 60].indexOf(n) >= 0 && M.length > n ? 'n:' + n : null;
+    var N = OP.M.length, iv = perIntervalo(); if (iv[1] !== N - 1) return null;
+    return iv[0] === 0 ? 'tudo' : 'n:' + (iv[1] - iv[0] + 1);
   };
+  var perFill = function (iv) { var N = Math.max(OP.M.length - 1, 1); return 'left:' + (iv[0] / N * 100) + '%;right:' + (100 - iv[1] / N * 100) + '%'; };
   var periodoHtml = function () {
-    if (!PS) return '';
-    if (!HS) return '<p class="ps-per-v ps-small ps-mut">' + (HS_EST === 'a carregar' ? 'A carregar o histórico desde 2020…' : HS_EST === '404' ? 'O histórico desde 2020 ainda não foi calculado (scripts/semanas_5pct.py --historico).' :
-      HS_EST ? 'Não foi possível ler o histórico (' + e(HS_EST) + ').' : '') + '</p>';
-    var M = hsMeses(), N = M.length, iv = perIntervalo(), q = U.q.trim().toLowerCase(), pos = {}, cs = M.map(function () { return []; }), max = 0, at = perAtalho();
-    M.forEach(function (m, i) { pos[m] = i; });
-    hsLinhas().forEach(function (x) { var i = pos[x.ds.slice(0, 7)]; if (i != null && filtroPS(x, HS, q)) cs[i].push(x); });
-    cs = cs.map(contaRes); cs.forEach(function (c) { max = Math.max(max, c.n); });
+    var M = OP.M, N = M.length, iv = perIntervalo(), cs = M.map(function () { return []; }), max = 0, at = perAtalho();
+    OO_SEL.forEach(function (i) { cs[OP.mes[i]].push(i); });
+    cs = cs.map(function (l) { return ooConta(l); }); cs.forEach(function (c) { max = Math.max(max, c.n); });
     var barras = cs.map(function (c, i) {
-      var tip = mesTxt(M[i], true).replace(/^./, function (z) { return z.toUpperCase(); }) + ': ' + resumoRes(c).replace(/<[^>]+>/g, '');
+      var tip = mesTxt(M[i], true).replace(/^./, function (z) { return z.toUpperCase(); }) + ': ' + ooResumo(c);
       return '<button type="button" class="ps-per-b' + (i < iv[0] || i > iv[1] ? ' fora' : '') + (c.n ? '' : ' zero') + '" data-a="per" data-v="r:' + i + ':' + i + '" aria-label="' + e(tip + ' (ver só este mês)') + '" data-tip="' + e(tip) + '">' + segsRes(c, max) + '</button>';
     }).join('');
     var esc = M.map(function (m, i) { return { m: m, i: i }; }).filter(function (o) { return o.i === 0 || o.m.slice(5) === '01'; }).map(function (o) {
@@ -732,122 +465,180 @@
       return '<span style="left:' + (N > 1 ? o.i / (N - 1) * 100 : 0).toFixed(4) + '%"><button type="button" data-a="per" data-v="r:' + o.i + ':' + f + '" title="Ver só ' + a + '">' + a + '</button></span>';
     }).join('');
     return '<div class="ps-per-cab"><span class="ps-calc-l">Período</span><b data-per-txt>' + perTxt() + '</b><span class="ps-per-at" role="group" aria-label="Atalhos do período">' +
-      PER_AT.map(function (a) { var on = a[0] === at; return '<button type="button" data-a="per" data-v="' + a[0] + '" aria-pressed="' + on + '">' + a[1] + '</button>'; }).join('') + '</span></div>' +
-      '<div class="ps-per-ler ps-small ps-mut" data-per-ler>Oportunidades de cada mês desde ' + mesTxt(M[0], true) + ', com os filtros de cima. Arraste os extremos ou clique num mês.</div>' +
+      PER_AT.map(function (a) { return '<button type="button" data-a="per" data-v="' + a[0] + '" aria-pressed="' + (a[0] === at) + '">' + a[1] + '</button>'; }).join('') + '</span></div>' +
+      '<div class="ps-per-ler ps-small ps-mut" data-per-ler>Compras de cada mês</div>' +
       '<div class="ps-per-h" style="--m:' + Math.max(N - 1, 1) + ';grid-template-columns:repeat(' + N + ',1fr)" data-per-h>' + barras + '</div>' +
       '<div class="ps-dr ps-per-dr"><span class="ps-dr-t"></span><span class="ps-dr-f" data-per-f style="' + perFill(iv) + '"></span>' +
       '<input type="range" min="0" max="' + (N - 1) + '" step="1" value="' + iv[0] + '" data-per="0"' + (iv[0] > (N - 1) / 2 ? ' class="ps-cima"' : '') + ' aria-label="Primeiro mês do período" aria-valuetext="' + mesTxt(M[iv[0]], true) + '">' +
       '<input type="range" min="0" max="' + (N - 1) + '" step="1" value="' + iv[1] + '" data-per="1" aria-label="Último mês do período" aria-valuetext="' + mesTxt(M[iv[1]], true) + '"></div>' +
       '<div class="ps-dr-esc ps-per-esc">' + esc + '</div>';
   };
-  var perFill = function (iv) { var N = Math.max(hsMeses().length - 1, 1); return 'left:' + (iv[0] / N * 100) + '%;right:' + (100 - iv[1] / N * 100) + '%'; };
-  /* enquanto se arrasta: só o texto, o preenchimento e os meses de fora; o resto (linha do tempo e calculadora) logo a seguir */
+  /* enquanto se arrasta: só o texto, o preenchimento e os meses de fora; o resto logo a seguir */
   var PER_T = null;
   var perAtualizar = function () {
     var w = main.querySelector('[data-periodo]'); if (!w) return;
-    var iv = perIntervalo(), M = hsMeses(), at = perAtalho();
+    var iv = perIntervalo(), M = OP.M, at = perAtalho();
     var t = w.querySelector('[data-per-txt]'); if (t) t.innerHTML = perTxt();
     var f = w.querySelector('[data-per-f]'); if (f) f.setAttribute('style', perFill(iv));
     [].forEach.call(w.querySelectorAll('.ps-per-b'), function (b, i) { b.classList.toggle('fora', i < iv[0] || i > iv[1]); });
     [].forEach.call(w.querySelectorAll('.ps-per-at button'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-v') === at)); });
-    [].forEach.call(w.querySelectorAll('[data-per]'), function (i) { var k = +i.getAttribute('data-per'); i.setAttribute('aria-valuetext', mesTxt(M[iv[k]], true)); });
+    [].forEach.call(w.querySelectorAll('[data-per]'), function (i) { i.setAttribute('aria-valuetext', mesTxt(M[iv[+i.getAttribute('data-per')]], true)); });
     var i0 = w.querySelector('[data-per="0"]'); if (i0) i0.classList.toggle('ps-cima', iv[0] > (M.length - 1) / 2);
     clearTimeout(PER_T); PER_T = setTimeout(function () { redesenharPassado(true); }, 120);
   };
-  var redesenharPeriodo = function () { var w = main.querySelector('[data-periodo]'); if (w) w.innerHTML = periodoHtml(); };
-  var carregarHist = function () {
-    if (HS || HS_EST === 'a carregar' || HS_EST === '404') return;
-    HS_EST = 'a carregar'; redesenharPeriodo();
-    fetch('site/dados/oportunidades_historico.json', { cache: 'no-cache' }).then(function (r) {
-      if (r.status === 404) throw new Error('404');
-      if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
-    }).then(function (j) {
-      if (!j || !j.entradas) throw new Error('sem entradas');
-      var u = j.unidade_percurso ? Math.round(1 / j.unidade_percurso) : 1;   // percurso em inteiros: 1234 -> 0,1234 (o mesmo número)
-      if (u !== 1) j.entradas.forEach(function (l) { if (l[21]) l[21] = l[21].map(function (c) { return c.map(function (v) { return v / u; }); }); });
-      HS = j; HS_EST = 'ok';
-      if (U.per) redesenharPassado(); else redesenharPeriodo();
-    }).catch(function (err) { HS_EST = err.message; redesenharPeriodo(); });
-  };
-  /* linha do tempo do período escolhido: semanas até 18 meses; acima disso, só o resumo (os meses já estão no histograma) */
-  var timelineHist = function () {
-    var base = passadoBase(), M = hsMeses(), iv = U.per, nm = iv[1] - iv[0] + 1, tl = U.tlp || '', bk = [], pos = {}, max = 0, sem = nm <= 18;
-    var selW = tl.charAt(0) === 'w' ? tl.slice(2) : '', selM = tl.charAt(0) === 'm' ? tl.slice(2) : '';
+  /* as compras do período: semanas até 18 meses (acima disso ficam os meses do histograma), saídas, market cap, anos */
+  var passadoHtml = function () {
+    var M = OP.M, iv = perIntervalo(), nm = iv[1] - iv[0] + 1, sem = nm <= 18, l = OO_SEL.filter(function (i) { return OP.mes[i] >= iv[0] && OP.mes[i] <= iv[1]; }), grelha = '', sel = l, ler = perTxt();
+    var leg = '<div class="ps-tl-cab"><div class="ps-leg" aria-hidden="true">' + OO_T().map(function (t) { return '<span><i class="r ps-tlp-' + t[0] + '"></i>' + t[2] + '</span>'; }).join('') + '</div>';
     if (sem) {
-      var d0 = deStr(M[iv[0]] + '-01'), u = M[iv[1]], ult = soma(utc(+u.slice(0, 4), +u.slice(5, 7), 1), -1);
-      for (var s = soma(d0, 1 - isoDia(d0)); s <= ult; s = soma(s, 7)) { pos[isoStr(s)] = bk.length; bk.push({ v: 'w:' + isoStr(s), s: s, fim: soma(s, 6), qui: soma(s, 3), l: [] }); }
-      base.forEach(function (x) { var k = pos[isoStr(soma(x.dt, 1 - isoDia(x.dt)))]; if (k != null) bk[k].l.push(x); });
-    } else {
-      for (var i = iv[0]; i <= iv[1]; i++) { pos[M[i]] = bk.length; bk.push({ v: 'm:' + M[i], m: M[i], l: [] }); }
-      base.forEach(function (x) { var k = pos[x.ds.slice(0, 7)]; if (k != null) bk[k].l.push(x); });
+      var s0 = 1e9, s1 = -1, pos = {}, bk = [], max = 0, tl = U.tlp;
+      l.forEach(function (i) { var s = OP.seg[i]; if (s < s0) s0 = s; if (s > s1) s1 = s; (pos[s] = pos[s] || []).push(i); });
+      for (var s = s0; s <= s1; s++) { var c = ooConta(pos[s] || []); max = Math.max(max, c.n); bk.push({ s: s, a: ooDt(3 + 7 * s), c: c }); }
+      if (bk.length) {
+        var gr = [];
+        bk.forEach(function (b, k) { var m = isoStr(soma(b.a, 3)).slice(0, 7), g = gr[gr.length - 1]; if (g && g.m === m) g.n++; else gr.push({ m: m, k: k, n: 1 }); });
+        grelha = '<div class="ps-tl-scroll"><div class="ps-tl-g" role="group" aria-label="Compras de cada semana do período" style="grid-template-columns:repeat(' + bk.length + ',minmax(' + (bk.length > 54 ? 9 : 14) + 'px,1fr))">' + bk.map(function (b, k) {
+          var w = isoSemana(b.a), tip = 'Semana ' + w.sem + ' de ' + w.ano + ', ' + intervaloTl(b.a, soma(b.a, 6)) + ': ' + ooResumo(b.c);
+          return '<button type="button" class="ps-tl-b ps-tlp-b' + (b.s === tl ? ' on' : '') + (b.c.n ? '' : ' zero') + '" style="grid-column:' + (k + 1) + '" data-a="tlp" data-v="' + b.s + '" aria-pressed="' + (b.s === tl) + '" aria-label="' + e(tip) + '" data-tip="' + e(tip) + '">' + segsRes(b.c, max) + '</button>';
+        }).join('') + gr.map(function (g, k) {
+          var j = M.indexOf(g.m); return '<button type="button" class="ps-tl-m" style="grid-column:' + (g.k + 1) + ' / span ' + g.n + '" data-a="per" data-v="r:' + Math.max(0, j) + ':' + Math.max(0, j) + '" title="Ver só ' + mesTxt(g.m, true) + '">' + (g.n > 1 ? MESES_C[+g.m.slice(5) - 1] + (k === 0 || g.m.slice(5) === '01' ? ' ' + g.m.slice(0, 4) : '') : '') + '</button>';
+        }).join('') + '</div></div>';
+      }
+      if (tl != null && pos[tl]) { sel = pos[tl]; var a = ooDt(3 + 7 * tl), wk = isoSemana(a); ler = 'Semana ' + wk.sem + ' de ' + wk.ano + ', ' + intervaloTl(a, soma(a, 6)); }
     }
-    bk.forEach(function (b) { b.c = contaRes(b.l); max = Math.max(max, b.c.n); });
-    var barras = bk.map(function (b, k) {
-      var v = b.v.slice(2), on = b.v === tl || (sem && selM && (isoStr(b.s).slice(0, 7) === selM || isoStr(b.fim).slice(0, 7) === selM));
-      var nome = sem ? 'Semana ' + isoSemana(b.s).sem + ' de ' + isoSemana(b.s).ano + ', ' + intervaloTl(b.s, b.fim) : mesTxt(v, true).replace(/^./, function (z) { return z.toUpperCase(); });
-      var tip = nome + ': ' + resumoRes(b.c).replace(/<[^>]+>/g, '');
-      return '<button type="button" class="ps-tl-b ps-tlp-b' + (on ? ' on' : '') + (b.c.n ? '' : ' zero') + '" style="grid-column:' + (k + 1) + '" data-a="tlp" data-v="' + b.v + '" aria-pressed="' + (b.v === tl) + '" aria-label="' + e(tip) + '" data-tip="' + e(tip) + '">' + segsRes(b.c, max) + '</button>';
-    }).join('');
-    var grupos = [];
-    bk.forEach(function (b, k) { var c = sem ? isoStr(b.qui).slice(0, 7) : b.m.slice(0, 4), g = grupos[grupos.length - 1]; if (g && g.c === c) g.span++; else grupos.push({ c: c, ini: k, span: 1 }); });
-    var rotulos = grupos.map(function (g, k) {
-      var col = 'grid-column:' + (g.ini + 1) + ' / span ' + g.span;
-      if (sem) { var mes = +g.c.slice(5) - 1; return '<button type="button" class="ps-tl-m' + (g.c === selM ? ' on' : '') + '" style="' + col + '" data-a="tlp" data-v="m:' + g.c + '" aria-pressed="' + (g.c === selM) + '" title="Ver as oportunidades de ' + mesTxt(g.c, true) + '">' + MESES_C[mes] + (mes === 0 || k === 0 ? ' ' + g.c.slice(0, 4) : '') + '</button>'; }
-      var a = iv[0] + g.ini; return '<button type="button" class="ps-tl-m" style="' + col + '" data-a="per" data-v="r:' + a + ':' + (a + g.span - 1) + '" title="Mudar o período para ' + g.c + '">' + g.c + '</button>';
-    }).join('');
-    var sel = base.filter(function (x) { return noPeriodo(x.dt, tl); }), cs = contaRes(sel), ler;
-    if (selW) { var ws = deStr(selW); ler = 'Semana ' + isoSemana(ws).sem + ' de ' + isoSemana(ws).ano + ', ' + intervaloTl(ws, soma(ws, 6)); }
-    else if (selM) ler = mesTxt(selM, true).replace(/^./, function (z) { return z.toUpperCase(); });
-    else ler = perTxt();
-    ler += ': ' + nOps(cs.n) + (tl ? ' <button type="button" data-a="tlp" data-v="">Ver todo o período</button>' : '');
-    return legendaPassado() +
-      '<div class="ps-tl-ler" aria-live="polite">' + ler + '</div></div>' + (!sem ? '' :
-      '<div class="ps-tl-scroll"><div class="ps-tl-g" role="group" aria-label="Semanas do período escolhido, com as oportunidades que chegaram e não chegaram a +' + Math.round(D.criterios.ganho * 100) + '%" style="grid-template-columns:repeat(' + bk.length + ',minmax(14px,1fr))">' + barras + rotulos + '</div></div>') + barraRes(cs) + barrasMc(sel) + calculadora(sel);
+    var T = ooConta(sel);
+    return leg + '<div class="ps-tl-ler" aria-live="polite" data-tlp-ler>' + ler + ': <b>' + nCompras(T.n) + '</b>' + (sel !== l ? ' <button type="button" data-a="tlp" data-v="">Ver todo o período</button>' : '') + '</div></div>' + grelha +
+      barraRes(T) + (T.n ? tabelaAnos(sel) + tabelaSaidas(T) + barrasMc(sel) : '');
   };
-  var timelinePassado = function () {
-    if (perAtivo()) return timelineHist();
-    var base = passadoBase(), sem = semanasPassado(), N = sem.length, max = 0, pos = {};
-    sem.forEach(function (w, k) { w.l = []; pos[w.chave] = k; });
-    base.forEach(function (x) { var k = pos[isoSemana(x.dt).ano + '-' + x.w]; if (k != null) sem[k].l.push(x); });
-    sem.forEach(function (w) { w.c = contaRes(w.l); max = Math.max(max, w.c.n); });
-    var meses = [];
-    sem.forEach(function (w, k) { var c = isoStr(w.qui).slice(0, 7), m = meses[meses.length - 1]; if (m && m.c === c) m.span++; else meses.push({ c: c, ini: k, span: 1, d: w.qui }); });
-    var tl = U.tlp || '', selW = tl.charAt(0) === 'w' ? tl.slice(2) : '', selM = tl.charAt(0) === 'm' ? tl.slice(2) : '';
-    var alt = function (n) { return max ? (n / max * 100).toFixed(1) + '%' : '0'; };
-    var barras = sem.map(function (w, k) {
-      if (!w.s) { var t0 = 'Semana ' + w.sem + ': não existe no ano ISO de ' + w.ano; return '<span class="ps-tl-b ps-tlp-b zero" style="grid-column:' + (k + 1) + '" role="img" aria-label="' + t0 + '" data-tip="' + t0 + '"><i></i></span>'; }
-      var v = isoStr(w.s), on = v === selW || (selM && (v.slice(0, 7) === selM || isoStr(w.fim).slice(0, 7) === selM)), c = w.c;
-      var tip = 'Semana ' + w.sem + ', ' + intervaloTl(w.s, w.fim) + ': ' + resumoRes(c).replace(/<[^>]+>/g, '');
-      var seg = c.n ? (c.pa ? '<span class="sg pa" style="height:' + alt(c.pa) + '"></span>' : '') + (c.no + c.sc - c.alt ? '<span class="sg no" style="height:' + alt(c.no + c.sc - c.alt) + '"></span>' : '') + (c.alt ? '<span class="sg alt" style="height:' + alt(c.alt) + '"></span>' : '') + (c.ok ? '<span class="sg ok" style="height:' + alt(c.ok) + '"></span>' : '') : '<i></i>';
-      return '<button type="button" class="ps-tl-b ps-tlp-b' + (on ? ' on' : '') + (c.n ? '' : ' zero') + '" style="grid-column:' + (k + 1) + '" data-a="tlp" data-v="w:' + v + '" aria-pressed="' + (v === selW) + '" aria-label="' + e(tip) + '" data-tip="' + e(tip) + '">' + seg + '</button>';
-    }).join('');
-    var rotulos = meses.map(function (m, k) {
-      var mes = m.d.getUTCMonth(), ano = m.d.getUTCFullYear(), nm = MESES_L[mes] + ' de ' + ano;
-      return '<button type="button" class="ps-tl-m' + (m.c === selM ? ' on' : '') + '" style="grid-column:' + (m.ini + 1) + ' / span ' + m.span + '" data-a="tlp" data-v="m:' + m.c + '" aria-pressed="' + (m.c === selM) + '" title="Ver as oportunidades de ' + nm + '">' + MESES_C[mes] + (mes === 0 || k === 0 ? ' ' + ano : '') + '</button>';
-    }).join('');
-    var sel = base.filter(function (x) { return noPeriodo(x.dt, tl); }), cs = contaRes(sel), ler;
-    if (selW) { var ws = deStr(selW); ler = 'Semana ' + isoSemana(ws).sem + ', ' + intervaloTl(ws, soma(ws, 6)); }
-    else if (selM) ler = MESES_L[+selM.slice(5) - 1] + ' de ' + selM.slice(0, 4);
-    else ler = 'Todas as semanas';
-    ler += ': ' + nOps(cs.n) + (tl ? ' <button type="button" data-a="tlp" data-v="">Ver todas</button>' : '');
-    return legendaPassado() +
-      '<div class="ps-tl-ler" aria-live="polite">' + ler + '</div></div>' +
-      '<div class="ps-tl-scroll"><div class="ps-tl-g" role="group" aria-label="Semanas de há um ano, com as oportunidades que chegaram e não chegaram a +' + Math.round(D.criterios.ganho * 100) + '%" style="grid-template-columns:repeat(' + N + ',minmax(14px,1fr))">' + barras + rotulos + '</div></div>' + barraRes(cs) + barrasMc(sel) + calculadora(sel);
+  var tabelaAnos = function (l) {
+    var A = ooAnos(l), T = ooConta(l), V = ESC.v;
+    var lin = function (rot, c, lista, tot) {
+      return '<tr' + (tot ? ' class="ps-regra-tot"' : '') + '><th scope="row">' + rot + '</th><td>' + num(c.n) + '</td><td>' + num(c.t[1]) + ' <span class="ps-mut ps-regra-pc">(' + pp(c.t[1] / c.n) + ')</span></td>' +
+        '<td class="' + ooCl(c.r) + '">' + usd2(c.r * V, true) + ' <span class="ps-mut ps-regra-pc">(' + ooPc(c.r, c.n) + ')</span></td><td>' + ooU(ooMax(lista) * V) + '</td></tr>';
+    };
+    return '<table class="ps-sim ps-regra ps-oo-t" data-oo-anos><caption>' + ooU(V) + ' em cada compra, em cada ano</caption><thead><tr><th scope="col">Ano</th><th scope="col">Compras</th><th scope="col">Chegaram ao alvo</th><th scope="col">Lucro (por compra)</th><th scope="col">Máximo investido ao mesmo tempo</th></tr></thead><tbody>' +
+      A.map(function (c) { return lin(c.y, c, c.l); }).join('') + lin('Total', T, l, true) + '</tbody></table>';
   };
-  var blocoPassado = function () {
-    if (!PS) return '<div class="ps-card-body ps-mut ps-small">O histórico das oportunidades de há um ano ainda não foi calculado (scripts/semanas_5pct.py --passado).</div>';
-    var G = Math.round(D.criterios.ganho * 100);
-    if (U.pa) setTimeout(carregarHist, 0);   // o histórico só se lê com o bloco aberto
-    return '<div class="ps-per-w" data-periodo>' + periodoHtml() + '</div><div class="ps-tl" data-timeline-passado>' + timelinePassado() + '</div>';
+  var tabelaSaidas = function (T) {
+    var V = ESC.v, g = {}, lin = function (rot, c, tot) {
+      return '<tr' + (tot ? ' class="ps-regra-tot"' : '') + '><th scope="row">' + rot + '</th><td>' + num(c.n) + '</td><td>' + ooU(c.n * V) + '</td><td class="' + ooCl(c.r) + '">' + usd2(c.r * V, true) + ' <span class="ps-mut ps-regra-pc">(' + ooPc(c.r, c.n) + ')</span></td><td>' + (c.d ? usd2(c.d * V, true) : '—') + '</td></tr>';
+    };
+    OO_ULT.forEach(function (i) { (g[OP.t[i]] = g[OP.t[i]] || []).push(i); });
+    return '<table class="ps-sim ps-regra ps-oo-t" data-oo-saidas><caption>Como fecharam</caption><thead><tr><th scope="col">Saída</th><th scope="col">Compras</th><th scope="col">Total colocado</th><th scope="col">Lucro (por compra)</th><th scope="col">Dos quais dividendos</th></tr></thead><tbody>' +
+      OO_T().filter(function (t) { return g[t[1]]; }).map(function (t) { return lin(t[2] + (t[1] ? '' : ', ao fecho de ' + fmt(deStr(OP.dados_ate))), ooConta(g[t[1]])); }).join('') + lin('Total', T, true) + '</tbody></table>';
+  };
+  /* uma barra por escalão de market cap, estimado no dia da compra (o de hoje × preço da compra / último fecho) */
+  var barrasMc = function (l) {
+    var gr = {}; l.forEach(function (i) { var b = mcBin(ooCap(i)); (gr[b] = gr[b] || []).push(i); });
+    return '<div class="ps-mcb"><div class="ps-mcb-cab"><b>Por market cap</b></div>' + MC_BINS.map(function (b) { return [b[0], b[1]]; }).concat([['sem', 'Sem market cap']]).filter(function (b) { return gr[b[0]]; }).map(function (b) {
+      var c = ooConta(gr[b[0]]);
+      return '<div class="ps-mcb-l"><span class="ps-mcb-r">' + b[1] + ' <span class="ps-mut">(' + num(c.n) + ')</span></span>' + barraRes(c) + '<span class="ps-mcb-v"><span class="' + ooCl(c.r) + '">' + usd2(c.r * ESC.v, true) + '</span> <span class="ps-mut">(' + ooPc(c.r, c.n) + ' por compra)</span></span></div>';
+    }).join('') + '</div>';
+  };
+  var OO_SEL = [], OO_ULT = [], OP_EST = '';
+  var ooEspera = function () { return OP_EST && OP_EST !== 'a carregar' ? 'Não foi possível ler os dados (' + e(OP_EST) + ').' : 'A carregar…'; };
+  var resumoPassado = function () {
+    if (!OP) return ooEspera();
+    var iv = perIntervalo(), l = OO_SEL.filter(function (i) { return OP.mes[i] >= iv[0] && OP.mes[i] <= iv[1]; }), c = ooConta(l), A = ooAnos(l), g = A.filter(function (a) { return a.r > 0; }).length;
+    return c.n ? nCompras(c.n) + ' de ' + mesTxt(OP.M[iv[0]]) + ' a ' + mesTxt(OP.M[iv[1]]) + ': <b class="' + ooCl(c.r) + '">' + usd2(c.r * ESC.v, true) + '</b>, com ganho em ' + g + ' de ' + A.length + (A.length === 1 ? ' ano' : ' anos') : 'Sem compras com estes filtros';
   };
   var redesenharPassado = function (semPeriodo) {
-    if (!semPeriodo) redesenharPeriodo();
-    var t = main.querySelector('[data-timeline-passado]');
-    if (t) { var sc = t.querySelector('.ps-tl-scroll'), x = sc ? sc.scrollLeft : 0; t.innerHTML = timelinePassado(); sc = t.querySelector('.ps-tl-scroll'); if (sc) sc.scrollLeft = x; }
-    var r = main.querySelector('[data-resumo-passado]'); if (r) r.innerHTML = resumoPassado();
+    var r = main.querySelector('[data-resumo-passado]'), w = main.querySelector('[data-periodo]'), t = main.querySelector('[data-timeline-passado]');
+    if (OP && !semPeriodo) OO_SEL = ooSel(ESC, true);
+    if (r) r.innerHTML = resumoPassado();
+    if (!t || !U.pa) return t;                                  // fechado: só o resumo
+    if (!OP) { t.innerHTML = '<div class="ps-vazio">' + ooEspera() + '</div>'; return t; }
+    if (!semPeriodo) w.innerHTML = periodoHtml();
+    var sc = t.querySelector('.ps-tl-scroll'), x = sc ? sc.scrollLeft : 0, iv = perIntervalo();
+    OO_ULT = OO_SEL.filter(function (i) { return OP.mes[i] >= iv[0] && OP.mes[i] <= iv[1] && (U.tlp == null || iv[1] - iv[0] > 17 || OP.seg[i] === U.tlp); });
+    t.innerHTML = passadoHtml(); sc = t.querySelector('.ps-tl-scroll'); if (sc) sc.scrollLeft = x;
     return t;
   };
-  var resumoPassado = function () { return PS ? resumoRes(contaRes(passadoBase())) : 'ainda não calculado'; };
+  var carregarOps = function () {
+    if (OP || OP_EST === 'a carregar') return;
+    OP_EST = 'a carregar';
+    fetch('site/dados/otimo_acoes_ops.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (j) { OP = ooPreparar(j); OP_EST = 'ok'; }).catch(function (err) { OP_EST = err.message; })
+      .then(function () { redesenharPassado(); ooSinc(); });
+  };
+  /* --- calculadora: [chave, nome, unidade ou opções, passo, mínimo, máximo, o que muda] --- */
+  var OO_CAMPOS = [
+    ['Situações', [
+      ['k', 'Ano mais lento, pelo menos', 'sessões', 1, 1, 63, 'Sessões que a subida demorou no ano em que demorou mais. Com um valor alto ficam as situações que já deram tempo à ação.'],
+      ['anos', 'Anos mínimos', 'anos', 1, 10, 17, 'Anos completos de histórico, todos com a subida.'],
+      ['gm', 'Alvo mínimo', '%', 0.5, 1, 3, 'As situações com um alvo mais baixo não entram. De 0,5 em 0,5.']]],
+    ['Ação', [
+      ['vol', 'Volume por dia, pelo menos', 'M USD', 'any', 0, 10000, 'Valor negociado por dia (mediana de 60 sessões). No passado conta o da véspera de cada compra; nas próximas entradas, o de hoje.'],
+      ['med', 'Preço na véspera', ['Qualquer', 'Abaixo da média'], 1, 0, 1, '«Abaixo da média»: o último fecho antes da compra está abaixo da média das últimas 200 sessões. Nas próximas entradas conta o de hoje, por isso a lista muda à medida que os preços mudam.']]],
+    ['Dinheiro', [
+      ['v', 'Valor por compra', 'USD', 'any', 0.01, null, 'Quanto se coloca em cada compra.'],
+      ['custo', 'Custos por operação', '%', 0.05, 0, 10, 'A compra e a venda somadas, em percentagem do valor.']]]
+  ], OO_CAMPO = {};
+  OO_CAMPOS.forEach(function (g) { g[1].forEach(function (c) { OO_CAMPO[c[0]] = c; }); });
+  var ooVal = function (k, v) { var u = OO_CAMPO[k][2]; return Array.isArray(u) ? u[v] : pctN(v) + (u === '%' ? '' : ' ') + u; };
+  var ooLims = function (c) { return Array.isArray(c[2]) || c[5] == null ? '' : pctN(c[4]) + ' a ' + num(c[5]); };
+  var ooCampo = function (c) {
+    var k = c[0], id = 'oo-c-' + k, op = Array.isArray(c[2]), volta = 'Voltar ao valor de origem: ' + ooVal(k, ESC0[k]);
+    return '<div class="ps-calc-c" data-oo-c="' + k + '"><span class="ps-calc-l"><label for="' + id + '" title="' + e(c[6]) + '">' + c[1] + '</label><button type="button" class="ps-dc-o" data-a="ooVolta" data-v="' + k + '" title="' + e(volta) + '" aria-label="' + e(c[1] + '. ' + volta) + '" hidden><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v6h6"/><path d="M4.6 15a8 8 0 1 0 1.2-8.4L4 10"/></svg>' + (op ? '' : '<span>' + pctN(ESC0[k]) + '</span>') + '</button></span><span class="ps-calc-i">' +
+      (op ? '<select id="' + id + '" data-oo="' + k + '">' + c[2].map(function (x, i) { return '<option value="' + i + '"' + (i === ESC[k] ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' :
+        '<input type="number" inputmode="decimal" id="' + id + '" data-oo="' + k + '" value="' + ESC[k] + '" step="' + c[3] + '" min="' + c[4] + '"' + (c[5] != null ? ' max="' + c[5] + '"' : '') + (ooLims(c) ? ' title="De ' + ooLims(c) + '"' : '') + '><em>' + c[2] + '</em>') + '</span></div>';
+  };
+  var ooLer = function (k, v) {
+    var c = OO_CAMPO[k], x = parseFloat(String(v).replace(',', '.')); if (!c || !isFinite(x)) return false;
+    x = c[3] === 1 ? Math.round(x) : Math.round(x * 100) / 100;
+    if (x < c[4] || (c[5] != null && x > c[5]) || (c[3] === 0.5 && x * 2 % 1)) return false;
+    ESC[k] = x; return true;
+  };
+  /* ao sair de um campo: fora dos limites passa para o valor permitido mais próximo; o que não é número volta ao último valor */
+  var ooAcerta = function (i) {
+    var k = i.getAttribute('data-oo'), c = OO_CAMPO[k], x = parseFloat(String(i.value).replace(',', '.')), v = ESC[k]; if (!c) return;
+    if (isFinite(x)) ooLer(k, Math.min(Math.max(c[3] === 0.5 ? Math.round(x * 2) / 2 : x, c[4]), c[5] == null ? Infinity : c[5]));
+    i.value = ESC[k]; i.classList.remove('ps-calc-err'); if (ESC[k] !== v) ooRefazer();
+  };
+  var ooI = function (v, rot, t) { return '<button type="button" class="ps-ds-i" data-a="ooInfo" data-v="' + v + '" data-dica="' + e(t) + '" aria-label="' + e(rot + ': ' + t) + '" aria-haspopup="dialog">i</button>'; };
+  var ooEscolhaHtml = function () {
+    var n = ooLista().filter(function (o) { return ooCabe(o, ESC0); }).length;
+    return '<div class="ps-oo-esc"><span class="ps-per-at" role="group" aria-label="Situações a ver"><button type="button" data-a="ooEsc" data-v="o" aria-pressed="' + escIgual(ESC0) + '">★ Ótimo (' + num(n) + ')</button><button type="button" data-a="ooEsc" data-v="t" aria-pressed="' + escIgual(ESC_T) + '">Todas (' + num(ooLista().length) + ')</button></span>' +
+      ooI('otimo', 'Ótimo', 'Quais são as situações do ótimo e o que teriam dado. Clique para saber mais.') + '</div>';
+  };
+  var ooCalcHtml = function () {
+    return '<section class="ps-dc ps-oo-dc" data-oo-calc><div class="ps-pl-cab"><h3><button type="button" class="ps-ds-abb" data-a="ooCalcAb" aria-expanded="' + !!U.ooAb + '" aria-controls="oo-calc">Calculadora</button>&nbsp;' + ooI('calc', 'Calculadora', 'O que muda cada valor. Clique para saber mais.') + '</h3><button type="button" class="ps-btn ps-btn-s" data-a="ooRepor">Repor</button></div>' +
+      '<div id="oo-calc"' + (U.ooAb ? '' : ' hidden') + '><div class="ps-dc-g ps-oo-g">' + OO_CAMPOS.map(function (g, i) { return '<div class="ps-dc-s" role="group" aria-labelledby="oo-g-' + i + '"><h4 id="oo-g-' + i + '">' + g[0] + '</h4><div>' + g[1].map(ooCampo).join('') + '</div></div>'; }).join('') + '</div><div class="ps-dc-r" data-oo-res aria-live="polite"></div></div></section>';
+  };
+  /* resultado de todas as compras desde 2020 com os valores da calculadora e, se algum mudou, com os de origem */
+  var ooRes = function (E) { var l = ooSel(E), c = ooConta(l, E.custo); c.A = ooAnos(l, E.custo); c.g = c.A.filter(function (a) { return a.r > 0; }).length; c.p = c.A.slice().sort(function (a, b) { return a.r - b.r; })[0]; return c; };
+  var ooCalcRes = function () {
+    if (!OP) return '';
+    var lin = function (rot, c, v) {
+      return '<tr><th scope="row">' + rot + '</th><td>' + num(c.n) + '</td>' + (c.n ? '<td>' + c.g + ' de ' + c.A.length + '</td><td class="' + ooCl(c.r) + '">' + ooPc(c.r, c.n) + '</td><td class="' + ooCl(c.r) + '">' + usd2(c.r / c.A.length * v, true) + '</td><td class="ps-oo-x ' + ooCl(c.p.r) + '">' + usd2(c.p.r * v, true) + ' <span class="ps-mut">(' + c.p.y + ')</span></td>' : '<td>—</td><td>—</td><td>—</td><td class="ps-oo-x">—</td>') + '</tr>';
+    };
+    return '<table class="ps-sim ps-pl-t" aria-label="O que teria acontecido desde 2020 com estes valores"><thead><tr><th scope="col">Desde ' + OP.desde.slice(0, 4) + '</th><th scope="col">Compras</th><th scope="col">Anos com ganho</th><th scope="col">Por compra</th><th scope="col">Média por ano</th><th scope="col" class="ps-oo-x">Pior ano</th></tr></thead><tbody>' +
+      lin('Estes valores', ooRes(ESC), ESC.v) + (Object.keys(ESC0).some(function (k) { return ESC[k] !== ESC0[k]; }) ? lin('De origem', ooRes(ESC0), ESC0.v) : '') + '</tbody></table>';
+  };
+  /* marca os campos mudados, os botões da escolha e o resultado da calculadora */
+  var ooSinc = function () {
+    var c = main.querySelector('[data-oo-calc]'); if (!c) return;
+    var mu = Object.keys(ESC0).filter(function (k) { return ESC[k] !== ESC0[k]; });
+    [].forEach.call(c.querySelectorAll('[data-oo-c]'), function (x) { var m = mu.indexOf(x.getAttribute('data-oo-c')) >= 0; x.classList.toggle('mudou', m); x.querySelector('[data-a="ooVolta"]').hidden = !m; });
+    c.querySelector('[data-a="ooRepor"]').hidden = !mu.length;
+    [].forEach.call(main.querySelectorAll('[data-a="ooEsc"]'), function (b) { b.setAttribute('aria-pressed', String(escIgual(b.getAttribute('data-v') === 'o' ? ESC0 : ESC_T))); });
+    if (U.ooAb) c.querySelector('[data-oo-res]').innerHTML = ooCalcRes();
+  };
+  var ooPorCampos = function () { Object.keys(ESC0).forEach(function (k) { var i = main.querySelector('[data-oo="' + k + '"]'); if (i) { i.value = ESC[k]; i.classList.remove('ps-calc-err'); } }); };
+  var ooCorpo = function () { var c = main.querySelector('[data-corpo]'); if (c) c.innerHTML = linhasOps(); };
+  var ooRefazer = function () { U.opl = 100; ooCorpo(); redesenharTl(); redesenharPassado(); ooSinc(); };
+  var ooInfoHtml = function (v) {
+    var fim = '<div class="ps-s5-dlg-a"><button class="ps-btn ps-btn-s" value="fechar">Fechar</button></div></form>', D0 = OA.valores;
+    if (v === 'calc') return '<form method="dialog"><h3 id="oo-dlg-t">O que muda cada valor</h3><table class="ps-dc-t" aria-labelledby="oo-dlg-t"><thead><tr><th scope="col">Valor</th><th scope="col">O que muda</th><th scope="col">De origem</th><th scope="col">Limites</th></tr></thead>' + OO_CAMPOS.map(function (g) {
+      return '<tbody><tr class="g"><th colspan="4" scope="rowgroup">' + g[0] + '</th></tr>' + g[1].map(function (c) { return '<tr><th scope="row">' + c[1] + '</th><td>' + c[6] + '</td><td>' + ooVal(c[0], ESC0[c[0]]) + '</td><td>' + (ooLims(c) || '—') + '</td></tr>'; }).join('') + '</tbody>';
+    }).join('') + '</table>' + fim;
+    var a = OP && ooRes(ESC0), t = OP && ooRes(Object.assign({}, ESC0, ESC_T)), li = function (n, c) { return '<tr><th scope="row">' + n + '</th><td>' + num(c.n) + '</td><td>' + c.g + ' de ' + c.A.length + '</td><td>' + ooPc(c.r, c.n) + '</td></tr>'; };
+    return '<form method="dialog"><h3 id="oo-dlg-t">O ótimo de todas as ações</h3>' +
+      '<p>Cada ação tem o seu ótimo, com a regra da página da ação: a mesma semana e o mesmo dia de entrada, uma subida que aconteceu em todos os anos (' + D0.anos + ' ou mais) e um alvo a ' + D0.m + '% dessa subida, no máximo ' + pctN(D0.t) + '%. Compra na abertura e vende no alvo. Se demorar mais do que nos outros anos, fecha no primeiro que ocorrer: voltar ao preço de compra ou chegar à ordem que baixa ' + pctN(D0.d) + '% por sessão, e ao fim de ' + D0.lim + ' sessões vende sempre.</p>' +
+      '<p>Dessas situações, a página mostra as que, juntas, deram ganho em mais anos:</p><ul><li>o ano mais lento demorou <b>' + ESC0.k + ' sessões ou mais</b>;</li><li>a ação negoceia <b>' + ESC0.vol + ' M USD ou mais por dia</b>;</li><li>na véspera da compra, o preço está <b>abaixo da média das últimas 200 sessões</b>.</li></ul>' +
+      (a ? '<table class="ps-sim ps-pl-t" aria-label="Resultado desde 2020"><thead><tr><th scope="col">Desde ' + OP.desde.slice(0, 4) + '</th><th scope="col">Compras</th><th scope="col">Anos com ganho</th><th scope="col">Por compra</th></tr></thead><tbody>' + li('★ Ótimo', a) + li('Todas', t) + '</tbody></table>' : '') +
+      '<p>Em cada ano, as situações são escolhidas só com os anos anteriores e os custos já estão descontados. Os três limites foram escolhidos a olhar para estes mesmos anos e a lista só tem ações que ainda hoje negoceiam, por isso conte com menos no futuro.</p>' + fim;
+  };
 
   /* volta a desenhar a linha do tempo sem perder o deslizamento horizontal (no telemóvel) */
   var redesenharTl = function () {
@@ -860,39 +651,43 @@
   var linhasOps = function () {
     var l = opsBase().filter(function (x) { return noPeriodo(x.p, U.tl); });
     var ord = {
-      data: function (a, b) { return (a.p || 0) - (b.p || 0); },
-      anos: function (a, b) { return b.o.anos - a.o.anos || b.o.gmin - a.o.gmin; },
-      gmin: function (a, b) { return b.o.gmin - a.o.gmin; },
-      gmed: function (a, b) { return b.o.gmed - a.o.gmed; },
-      semana: function (a, b) { return a.o.w - b.o.w || a.o.d - b.o.d; }
+      data: function (a, b) { return (a.p || 0) - (b.p || 0) || b.o.vol - a.o.vol; },
+      sb: function (a, b) { return b.o.sb - a.o.sb || b.o.anos - a.o.anos; },
+      anos: function (a, b) { return b.o.anos - a.o.anos || b.o.sb - a.o.sb; },
+      vol: function (a, b) { return b.o.vol - a.o.vol || a.p - b.p; },
+      acao: function (a, b) { return a.o.s < b.o.s ? -1 : a.o.s > b.o.s ? 1 : a.p - b.p; }
     }[U.ord];
     l.sort(ord);
-    if (!l.length) return '<tr><td colspan="11" class="ps-vazio">Nenhuma oportunidade com estes filtros.</td></tr>';
+    if (!l.length) return '<tr><td colspan="9" class="ps-vazio">Nenhuma oportunidade com estes filtros.</td></tr>';
+    var total = l.length;
+    if (!(window.TABELAS && TABELAS.precisaTodas('ops'))) l = l.slice(0, U.opl);
+    /* data-v: o texto da célula para os filtros do cabeçalho, que assim não percorrem 20 mil linhas elemento a elemento */
+    var td = function (rot, cl, n, tx, neg) { return '<td data-l="' + rot + '" class="dir' + cl + '"' + dn(n) + ' data-v="' + tx + '">' + (neg ? '<b>' + tx + '</b>' : tx) + '</td>'; }, datas = {};
     return l.map(function (x) {
-      var o = x.o, a = D.acoes[o.s] || {};
-      return '<tr class="liga" data-ir="acao/' + e(o.s) + '"><td data-l="Próxima entrada">' + (x.p ? e(fmt(x.p, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })) : '—') + '</td>' +
-        '<td data-l="Ação"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(o.s)) + '">' + e(o.s) + '</a></td>' +
-        '<td data-l="Empresa">' + e(a.nome || o.s) + '</td><td data-l="Indústria">' + e(industriaDe(o.s, a.industria)) + '</td><td data-l="Mercado">' + e(mercadoDe(o.s)) + '</td>' +
-        '<td data-l="Semana" class="dir">' + o.w + '</td><td data-l="Entrada">' + DIAS[o.d] + '</td>' +
-        '<td data-l="Anos" class="dir">' + anosTxt(o) + '</td><td data-l="Pior ano" class="dir ps-pos"' + dn(o.gmin * 100) + '>' + pct(o.gmin) + '</td>' +
-        '<td data-l="Média" class="dir"' + dn(o.gmed * 100) + '>' + pct(o.gmed) + '</td><td data-l="Sessões até +5%" class="dir"' + dn(o.smed) + '>' + (o.smed == null ? '—' : String(o.smed).replace('.', ',')) + '</td></tr>';
-    }).join('');
+      var o = x.o, i = SIMB_I[o.s] || {}, f = o.m === 9999 ? null : o.m / 10, k = +x.p, dt = !x.p ? '—' : datas[k] || (datas[k] = e(fmt(x.p, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))), s = e(o.s);
+      return '<tr class="liga" data-ir="acao/' + s + '"><td data-l="Próxima entrada" data-v="' + dt + '">' + dt + '</td>' +
+        '<td data-l="Ação" data-v="' + s + '"><span class="ps-pv-a"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(o.s)) + '">' + s + '</a><small>' + e(i.n || o.s) + ', ' + e(industriaDe(o.s)) + (i.mc ? ', ' + mcap(i.mc) : '') + '</small></span></td>' +
+        td('Subiu em todos os anos', ' ps-pos', o.sb, '+' + pctN(o.sb) + '%') + td('Manter aberto até fazer', '', o.g, '+' + pctN(o.g) + '%', true) +
+        td('No ano mais lento demorou', '', o.k, o.k + (o.k === 1 ? ' sessão' : ' sessões')) + td('Anos', '', o.anos, o.anos) + td('Volume por dia', '', o.vol, e(mcap(o.vol))) +
+        td('Preço face à média de 200', '', f, f == null ? '—' : (f > 0 ? '+' : f < 0 ? '−' : '') + Math.abs(f).toFixed(1).replace('.', ',') + '%') +
+        td('Anos com ganho na ação', '', o.an ? o.ag / o.an : null, o.an ? o.ag + ' de ' + o.an : '—') + '</tr>';
+    }).join('') + (total > l.length ? '<tr><td colspan="9" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisOps">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
   };
 
   Paginas.oportunidades = function () {
-    var opDia = ['Todos os dias'].concat(DIAS.slice(1)).map(function (t, i) { return '<option value="' + i + '"' + (String(i) === U.dia ? ' selected' : '') + '>' + (i ? 'Entrada à ' + t : t) + '</option>'; }).join('');
-    var opMc = [['0', 'Todos os market caps']].concat(MC_BINS.map(function (b) { return [b[0], 'Market cap ' + b[1]]; }), [['sem', 'Sem market cap']])
-      .map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === U.mc ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('');
-    var opOrd = [['data', 'Próxima entrada'], ['anos', 'Mais anos'], ['gmin', 'Melhor pior ano'], ['gmed', 'Maior média'], ['semana', 'Semana do ano']]
-      .map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === U.ord ? ' selected' : '') + '>Ordenar: ' + x[1] + '</option>'; }).join('');
-    return '<div class="ps-pag"><header class="ps-pag-head"><h1>Oportunidades</h1>' +
-      '<p>As ' + D.resumo.combinacoes + ' combinações de ação, semana e dia de entrada que chegaram a +' + Math.round(D.criterios.ganho * 100) + '% em ' + D.criterios.sessoes + ' sessões em todos os anos do histórico, sem exceções: um ano em que a bolsa esteve fechada nesse dia conta como falha (mínimo ' + D.criterios.min_anos + ' anos e ' + D.criterios.min_historico + ' anos de histórico). Abra uma ação para ver cada ano, com os valores de entrada e de saída.</p></header>' +
+    var ops = function (l, v) { return l.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === v ? ' selected' : '') + '>' + x[1] + '</option>'; }).join(''); };
+    var opDia = ops([['0', 'Todos os dias']].concat(DIAS.slice(1).map(function (t, i) { return [String(i + 1), 'Entrada à ' + t]; })), U.dia);
+    var opMc = ops([['0', 'Todos os market caps']].concat(MC_BINS.map(function (b) { return [b[0], 'Market cap ' + b[1]]; }), [['sem', 'Sem market cap']]), U.mc);
+    var opOrd = ops([['data', 'Próxima entrada'], ['sb', 'Maior subida'], ['anos', 'Mais anos'], ['vol', 'Maior volume'], ['acao', 'Ação']].map(function (x) { return [x[0], 'Ordenar: ' + x[1]]; }), U.ord);
+    U.opl = 100; if (OP) OO_SEL = ooSel(ESC, true);
+    setTimeout(function () { carregarOps(); redesenharPassado(); ooSinc(); }, 0);
+    return '<div class="ps-pag"><header class="ps-pag-head"><h1>Oportunidades</h1><p>As situações que aconteceram em todos os anos do histórico de cada ação: quando entrar, até onde manter aberto e o que teriam dado.</p></header>' +
       '<section class="ps-card"><div class="ps-filtros"><input class="ps-in" type="search" placeholder="Pesquisar ação, empresa, indústria ou nº da semana" aria-label="Pesquisar" data-f="q" value="' + e(U.q) + '">' +
-      '<select class="ps-sel" data-f="dia" aria-label="Dia de entrada">' + opDia + '</select><select class="ps-sel" data-f="mc" aria-label="Market cap" title="No «Há um ano»: market cap estimado no dia da entrada">' + opMc + '</select><select class="ps-sel" data-f="ord" aria-label="Ordenar">' + opOrd + '</select></div>' +
-      '<div class="ps-tl" data-timeline>' + timeline() + '</div>' +
-      '<details class="ps-tlp" data-passado' + (U.pa ? ' open' : '') + '><summary><b>Há um ano: as oportunidades que existiam e o que aconteceu</b><span class="ps-small ps-mut" data-resumo-passado>' + resumoPassado() + '</span></summary>' + blocoPassado() + '</details>' +
-      '<div class="ps-tw"><table class="ps-t" data-tab="ops"><thead><tr><th>Próxima entrada</th><th>Ação</th><th>Empresa</th><th>Indústria</th><th>Mercado</th><th class="dir">Semana</th><th>Entrada</th><th class="dir">Anos</th><th class="dir">Pior ano</th><th class="dir">Média</th><th class="dir">Sessões até +5%</th></tr></thead>' +
-      '<tbody data-corpo>' + linhasOps() + '</tbody></table></div></section></div>';
+      '<select class="ps-sel" data-f="dia" aria-label="Dia de entrada">' + opDia + '</select><select class="ps-sel" data-f="mc" aria-label="Market cap">' + opMc + '</select><select class="ps-sel" data-f="ord" aria-label="Ordenar">' + opOrd + '</select>' + ooEscolhaHtml() + '</div>' +
+      ooCalcHtml() + '<div class="ps-tl" data-timeline>' + timeline() + '</div>' +
+      '<details class="ps-tlp" data-passado' + (U.pa ? ' open' : '') + '><summary><b>O que teria acontecido em cada ano</b><span class="ps-small ps-mut" data-resumo-passado>' + resumoPassado() + '</span></summary><div class="ps-per-w" data-periodo></div><div class="ps-tl" data-timeline-passado></div></details>' +
+      '<div class="ps-tw"><table class="ps-t ps-oo-l" data-tab="ops" data-parcial><thead><tr><th>Próxima entrada</th><th>Ação</th><th class="dir">Subiu em todos os anos</th><th class="dir">Manter aberto até fazer</th><th class="dir">No ano mais lento demorou</th><th class="dir">Anos</th><th class="dir">Volume por dia</th><th class="dir">Preço face à média de 200</th><th class="dir">Anos com ganho na ação</th></tr></thead>' +
+      '<tbody data-corpo>' + linhasOps() + '</tbody></table></div></section><dialog class="ps-s5-dlg ps-dc-d" data-oo-dlg aria-labelledby="oo-dlg-t"></dialog></div>';
   };
 
   var barras = function (det, lim0) {
@@ -1003,12 +798,12 @@
   Paginas.acao = function (sym) {
     U.tabAcao = 'desc';                                       // por omissão, a estatística descritiva
     if (window.TABELAS) TABELAS.limpar('desc');
-    var a = D.acoes[sym], ops = D.oportunidades.filter(function (o) { return o.s === sym; }), pv = PVI[sym], si = SIMB_I[sym];
+    var pv = PVI[sym], si = SIMB_I[sym];
     var nomes = { pesquisa: 'Pesquisa', oportunidades: 'Oportunidades', previsao: 'Previsão', inicio: 'Início', metodo: 'Método', referencias: 'Referências' };
     var volta = nomes[ANTERIOR] ? ANTERIOR : 'pesquisa', voltar = '<a class="ps-voltar" href="' + rota(volta) + '">‹ ' + nomes[volta] + '</a>';
-    if (!si && !ops.length && !pv) return '<div class="ps-pag">' + voltar + '<div class="ps-card ps-vazio">Não há dados para a ação ' + e(sym) + '. <a href="#pesquisa">Pesquisar outra ação</a>.</div></div>';
-    var nomeA = (si && si.n) || (a && a.nome) || (pv && pv.nome) || sym, ind = (si && si.i) || (a && a.industria) || (pv && pv.ind) || '';
-    var mc = (si && si.mc) || (a && a.market_cap) || (pv && pv.mc), bolsa = (si && si.b) || (a && a.bolsa);
+    if (!si && !pv) return '<div class="ps-pag">' + voltar + '<div class="ps-card ps-vazio">Não há dados para a ação ' + e(sym) + '. <a href="#pesquisa">Pesquisar outra ação</a>.</div></div>';
+    var nomeA = (si && si.n) || (pv && pv.nome) || sym, ind = (si && si.i) || (pv && pv.ind) || '';
+    var mc = (si && si.mc) || (pv && pv.mc), bolsa = si && si.b;
     return '<div class="ps-pag">' + voltar +
       '<section class="ps-ban ps-fundo-marca"><div class="ps-ban-top"><div><span class="ps-ban-tk">' + e(sym) + (bolsa ? ', ' + e(bolsa) : '') + '</span><h1>' + e(nomeA) + '</h1><p>' + e(ind) + '</p></div>' +
       '<a class="ps-btn" href="https://finance.yahoo.com/quote/' + encodeURIComponent(sym) + '/" target="_blank" rel="noopener">Ver no Yahoo Finance ↗</a></div>' +
@@ -1062,7 +857,7 @@
   var dsA = function () { return DS.anos; };
   var dsQ = function (v) { return v >= 0 ? Math.floor(v * 200 + 1e-4) : -1; };   // subida em passos de 0,5%; a folga cobre o arredondamento dos preços (float32): de 2,50 para 2,60 é +4%
   var dsSes = function (k) { return k + (k === 1 ? ' sessão' : ' sessões'); };
-  /* alvo e prazo de uma combinação; as oportunidades do oportunidades.json (sem série) usam os critérios de origem */
+  /* alvo e prazo de uma combinação; sem alvo nem prazo próprios usam +5% em 5 sessões */
   var cG = function (c) { return pctN(c.g != null ? c.g : D.criterios.ganho * 100); }, cK = function (c) { return c.k != null ? c.k : D.criterios.sessoes; };
   /* base da série: máximo face à abertura em 1..DS_KM sessões (NaN se a janela não acabou) e, por semana e dia, os anos */
   var dsBase = function (S) {
@@ -1547,7 +1342,7 @@
   /* refaz tudo sem tirar do sítio o elemento em que se mexeu: o que está por cima da calculadora pode crescer ou encolher */
   var dsRefazer = function (x) { var y = x && x.getBoundingClientRect().top; dsRedesenhar(); if (x) window.scrollBy(0, x.getBoundingClientRect().top - y); };
 
-  /* uma casa decimal com o arredondamento do Python (metades exatas para o par), como no oportunidades.json */
+  /* uma casa decimal com o arredondamento do Python (metades exatas para o par) */
   var r1 = function (x) { var y = x * 10, f = Math.floor(y); return (Math.abs(y - f - 0.5) < 1e-9 ? (f % 2 ? f + 1 : f) : Math.round(y)) / 10; };
   var comboDe = function (v) { var R = EST && EST.desc, p = String(v || '').split('-'); return R ? R.lista[(+p[0] - 1) * 5 + (+p[1] - 1)] : null; };
   var nomeCombo = function (c) { return 'Semana ' + c.w + ', entrada à ' + DIAS[c.d]; };
@@ -1716,16 +1511,7 @@
     dsPintar();
   };
   var dsOrigem = function () { Object.keys(DS0).forEach(function (k) { DS[k] = dsOri(k); }); };
-  /* sem a série, mostra pelo menos as oportunidades do oportunidades.json */
-  var descSemSerie = function (sym, msg) {
-    var b = bloco('desc'); if (!b) return;
-    var ops = D.oportunidades.filter(function (o) { return o.s === sym; });
-    b.innerHTML = '<div class="ps-card-body ps-vazio">' + msg + (ops.length ? ' Ficam as oportunidades desta ação:' : '') + '</div>';
-    if (!ops.length) return;
-    b.insertAdjacentHTML('afterend', ops.map(function (o) {
-      return '<section class="ps-card ps-mt">' + cartaoCombo({ w: o.w, d: o.d, det: o.det, esp: o.esp || o.anos, anos: o.anos, acertos: o.anos, semCot: [], gmin: o.gmin, gmed: o.gmed, todos: true }) + '</section>';
-    }).join(''));
-  };
+  var descSemSerie = function (sym, msg) { var b = bloco('desc'); if (b) b.innerHTML = '<div class="ps-card-body ps-vazio">' + msg + '</div>'; };
   /* separadores: a análise empírica e a Análise João só são calculadas quando se abrem */
   var mostrarTab = function (v, foco) {
     U.tabAcao = v;
@@ -1914,7 +1700,7 @@
     var nt = main.querySelector('[data-pv-n]'); if (nt) nt.textContent = num(total) + ' de ' + num(PV.acoes.length) + ' ações';
     if (!total) return '<tr><td colspan="6" class="ps-vazio">Nenhuma ação com esta pesquisa e este market cap.</td></tr>';
     return l.map(function (x) {
-      return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Ação"><span class="ps-pv-a"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a>' + (IDX_S[x.s] ? ' <span class="ps-chip rev" title="Também tem oportunidades sazonais">sazonal</span>' : '') + '<small>' + e(x.nome || x.s) + ', ' + e(mercadoDe(x.s)) + (x.mc ? ', ' + mcap(x.mc) : '') + '</small></span></td>' +
+      return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Ação"><span class="ps-pv-a"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a>' + (IDX_S[x.s] ? ' <span class="ps-chip rev" title="Tem situações no ótimo da página Oportunidades">sazonal</span>' : '') + '<small>' + e(x.nome || x.s) + ', ' + e(mercadoDe(x.s)) + (x.mc ? ', ' + mcap(x.mc) : '') + '</small></span></td>' +
         '<td data-l="Indústria">' + e(industriaDe(x.s, x.ind)) + '</td>' +
         celScoreJ(x.s) + celTreinado(x.s) + celOt26(x.s) +
         '<td data-l="Fecho" class="dir"' + dn(x.fecho) + (x.d ? ' title="Fecho de ' + e(fmt(deStr(x.d))) + ': o Yahoo ainda não tinha a sessão seguinte"' : '') + '>' + preco(x.fecho) + '</td></tr>';
@@ -2966,7 +2752,7 @@
   };
   document.addEventListener('input', s5Mudar);
   document.addEventListener('change', s5Mudar);
-  document.addEventListener('change', function (ev) { if (ev.target.hasAttribute && ev.target.hasAttribute('data-ds') && EST && EST.desc) dsAcerta(ev.target); });
+  document.addEventListener('change', function (ev) { if (ev.target.hasAttribute && ev.target.hasAttribute('data-ds') && EST && EST.desc) dsAcerta(ev.target); if (ev.target.hasAttribute && ev.target.hasAttribute('data-oo')) ooAcerta(ev.target); });
   var paginaAmanha = function () {
     var cab = '<header class="ps-pag-head"><h1>Previsão</h1>' + subPrevisao('amanha');
     if (!AM) {
@@ -3033,18 +2819,17 @@
   };
 
   Paginas.metodo = function () {
-    var c = D.criterios;
+    var c = OA.valores;
     return '<div class="ps-pag"><header class="ps-pag-head"><h1>Método</h1><p>Como se escolhem as oportunidades e o que ter em conta antes de as usar.</p></header>' +
       '<section class="ps-card"><div class="ps-card-body ps-texto">' +
-      '<h2>Critérios</h2><ul>' +
-      '<li><b>Semana:</b> semana ISO, de segunda a sexta (semana 1 é a que contém o primeiro dia 4 de janeiro).</li>' +
-      '<li><b>Entrada:</b> preço de abertura (open) de um dia da semana. O dia é o mesmo em todos os anos: por exemplo, sempre a terça da semana 23.</li>' +
-      '<li><b>Acerto:</b> o máximo (high) desse dia e das ' + (c.sessoes - 1) + ' sessões seguintes chega a open × ' + (1 + c.ganho).toFixed(2).replace('.', ',') + '. A janela pode passar para a semana seguinte.</li>' +
-      '<li><b>Consistência:</b> acertou em todos os anos do histórico da ação, sem exceções, com pelo menos ' + c.min_anos + ' anos. Conta cada ano em que esse dia caiu entre a primeira cotação e a última entrada possível. ' +
-        'Um ano em que a bolsa esteve fechada nesse dia (Natal, Ano Novo, Sexta-feira Santa, 4 de Julho…) ou a ação não negociou conta como falha' +
-        (D.resumo.excluidas_dias_sem_cotacao != null ? ': por isso ficaram de fora ' + D.resumo.excluidas_dias_sem_cotacao + ' combinações que acertavam em todos os anos com cotação' : '') + '.</li>' +
-      '<li><b>Valores:</b> em cada ano mostram-se o valor de entrada (open do dia), o valor de saída (o máximo das ' + c.sessoes + ' sessões e o dia em que foi atingido) e o ganho máximo, saída ÷ entrada − 1.</li>' +
-      '<li><b>Histórico:</b> a ação tem pelo menos ' + c.min_historico + ' anos entre a primeira e a última cotação.</li></ul>' +
+      '<h2>Critérios</h2><p>A página Oportunidades junta o ótimo de todas as ações, calculado com a mesma regra da página de cada ação.</p><ul>' +
+      '<li><b>Situação:</b> a mesma semana ISO (de segunda a sexta; a semana 1 é a que contém o dia 4 de janeiro) e o mesmo dia de entrada em todos os anos. Compra ao preço de abertura.</li>' +
+      '<li><b>Aconteceu em todos os anos:</b> a subida foi atingida em até ' + c.k + ' sessões em todos os anos completos do histórico, com pelo menos ' + c.anos + ' anos.</li>' +
+      '<li><b>Alvo:</b> ' + c.m + '% da subida que aconteceu em todos os anos, entre ' + pctN(c.gm) + '% e ' + pctN(c.t) + '%, de 0,5 em 0,5. Vende ao preço do alvo na primeira sessão em que o máximo lá chega.</li>' +
+      '<li><b>Saída pelo tempo:</b> passado o prazo do ano mais lento, fecha no primeiro que ocorrer: voltar ao preço de compra ou chegar à ordem de venda, que baixa ' + pctN(c.d) + '% por sessão. Ao fim de ' + c.lim + ' sessões vende sempre, ao fecho.</li>' +
+      '<li><b>Ótimo de cada ação:</b> a sequência de situações do ano que mais rendeu no histórico. Em cada ano do passado escolhe-se só com os anos anteriores.</li>' +
+      '<li><b>Ótimo da página:</b> das situações de todas as ações, as que no ano mais lento demoraram ' + ESC0.k + ' sessões ou mais, em ações com ' + ESC0.vol + ' M USD ou mais de volume por dia (mediana de 60 sessões) e com o último fecho abaixo da média de 200 sessões.</li>' +
+      '<li><b>Resultado:</b> ' + usd2(ESC0.v) + ' em cada compra, com os dividendos recebidos e ' + pctN(ESC0.custo) + '% de custos por operação.</li></ul>' +
       '<h2>Dados</h2><p>Preços diários do Yahoo Finance desde 2010 para as ' + num(D.resumo.acoes_total) + ' ações ativas dos EUA do AllSTK.xlsx, guardados em Parquet no Supabase. ' +
       'Atualizado a ' + e(fmt(deStr(D.gerado))) + ' com cotações até ' + e(fmt(deStr(D.dados_ate))) + '. Os preços (open e high) estão ajustados a desdobramentos, não a dividendos.</p>' +
       (PV ? '<h2>Previsão (modelo de Lévy)</h2><p>Segue o artigo de J. Cruz e D. Ševčovič sobre equações integro-diferenciais (PIDE) com processos de Lévy. Para cada ação:</p><ul>' +
@@ -3065,11 +2850,10 @@
           .map(function (r) { return '<tr><td data-l="ρ">' + r[0] + '</td><td data-l="Frey–Stremme" class="dir">' + r[1] + '</td><td data-l="Com saltos" class="dir">' + r[2] + '</td><td data-l="Artigo F–S" class="dir">' + r[3] + '</td><td data-l="Artigo com saltos" class="dir">' + r[4] + '</td></tr>'; }).join('') +
         '</tbody></table></div><p class="ps-small ps-mut">Put europeia com S = K = 100, T = 1, r = 0, σ = 0,12 e Variance Gamma θ = −0,33, κ = 0,16 (os parâmetros da secção 5). Os valores do artigo com saltos e de Frey–Stremme não se reproduzem a partir dos parâmetros indicados: com ρ = 0 a Tabela 1 do artigo dá 10,243 para S = 100, e o valor exato da PIDE (31) com a difusão σ = 0,12 e os saltos VG é 8,302 (só com os saltos VG seria 6,793); o artigo aproxima o integral por uma expansão de Taylor de 1.ª ordem e não diz como limita a cobertura perto da maturidade.</p>' : '') +
       '<h2>Cuidados</h2><div class="ps-aviso">Isto é uma análise estatística do passado, não uma recomendação de investimento.</div><ul>' +
-      '<li>Quase todas são small caps muito voláteis, em que +5% numa semana é frequente; o máximo do dia pode não ser executável.</li>' +
-      '<li>Testam-se cerca de ' + num(D.resumo.acoes_total) + ' ações × 260 combinações: algumas passam o filtro por acaso.</li>' +
-      '<li>Como um feriado no dia de entrada conta como falha, as semanas com feriados (Natal, Ano Novo, Páscoa) praticamente não aparecem; a semana 52, que dominava antes desta regra, saiu toda.</li>' +
-      '<li>A análise sazonal não entra com custos nem com spread; na Previsão estimam-se o spread e o impacto da própria ordem.</li>' +
-      '<li>Antes de usar, convém um teste fora da amostra: escolher com 2010–2020 e ver se continuam a acertar em 2021–2026.</li></ul>' +
+      '<li>Com ' + num(D.resumo.acoes_total) + ' ações e cerca de 260 combinações de semana e dia em cada uma, há situações que aconteceram em todos os anos por acaso. Por isso o resultado de cada ano é sempre medido em anos que não entraram na escolha das situações.</li>' +
+      '<li>Os três limites do ótimo da página foram escolhidos a olhar para os resultados desde 2020: o futuro pode render menos.</li>' +
+      '<li>A lista só tem ações que ainda negoceiam. As que saíram da bolsa não entram, e entre elas há perdas que aqui não se veem.</li>' +
+      '<li>Uma ordem no alvo pode não ser executada se o máximo do dia só lhe tocar, e a abertura pode ter um preço diferente do que se consegue.</li></ul>' +
       '</div></section>' + (PV ? analisePrevisao() : '') + '</div>';
   };
 
@@ -4373,6 +4157,7 @@
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     document.querySelector('[data-cabecalho]').classList.remove('open');
+    if (pag === 'inicio' && !SIMB) carregarSimbolos().then(renderCal, function () {});   // os nomes das empresas no calendário
     if (pag === 'demo' && window.SLDemo) window.SLDemo.montar(main, String(r[1] || '').toUpperCase());
     document.title = { inicio: 'StockList', demo: 'Demo Money - StockList', pesquisa: 'Pesquisa - StockList', oportunidades: 'Oportunidades - StockList', previsao: 'Previsão - StockList', acao: sym + ' - StockList', metodo: 'Método - StockList', referencias: 'Referências - StockList' }[pag];
     if (pag === 'acao') { if (SIMB_I[sym] || D.acoes[sym] || PVI[sym]) montarAcao(sym, GER); } else ANTERIOR = pag;
@@ -4449,41 +4234,28 @@
     tl: function (v) {
       U.tl = v && v !== U.tl ? v : null;
       var t = redesenharTl();
-      var c = main.querySelector('[data-corpo]'); if (c) c.innerHTML = linhasOps();
+      U.opl = 100; ooCorpo();
       var b = v && t && t.querySelector('[data-v="' + v + '"]'); if (b) b.focus({ preventScroll: true });
     },
-    calcOt: function (s) {
-      var q = String(s || '').split(':'), k = q[0], v = +q[1];
-      if (CALC_OT.indexOf(k) < 0 || !isFinite(v)) return;
-      CALC[k] = v;
-      var i = main.querySelector('[data-calc="' + k + '"]'); if (i) { i.value = v; i.classList.remove('ps-calc-err'); }
-      calcRedesenhar();
+    maisOps: function () { U.opl += 200; ooCorpo(); },
+    ooEsc: function (v) { var B = v === 't' ? ESC_T : ESC0; ESC_F.forEach(function (k) { ESC[k] = B[k]; }); ooPorCampos(); ooRefazer(); },
+    ooRepor: function () { Object.keys(ESC0).forEach(function (k) { ESC[k] = ESC0[k]; }); ooPorCampos(); ooRefazer(); main.querySelector('[data-a="ooCalcAb"]').focus({ preventScroll: true }); },
+    ooVolta: function (k) { var i = main.querySelector('[data-oo="' + k + '"]'); if (!i) return; ESC[k] = ESC0[k]; i.value = ESC[k]; i.classList.remove('ps-calc-err'); ooRefazer(); i.focus({ preventScroll: true }); },
+    ooCalcAb: function () {
+      var c = main.querySelector('[data-oo-calc]'); if (!c) return; U.ooAb = !U.ooAb;
+      c.querySelector('[data-a="ooCalcAb"]').setAttribute('aria-expanded', U.ooAb); c.querySelector('#oo-calc').hidden = !U.ooAb; ooSinc();
     },
-    calcOtTudo: function () {
-      if (!otBom()) return;
-      var P = OT.res.P;
-      Object.keys(P).forEach(function (k) { CALC[k] = P[k]; var i = main.querySelector('[data-calc="' + k + '"]'); if (i) { i.value = P[k]; i.classList.remove('ps-calc-err'); } });
-      calcRedesenhar();
-    },
-    calcRepor: function () {
-      Object.keys(CALC0).forEach(function (k) { CALC[k] = CALC0[k]; });
-      var w = main.querySelector('[data-calc-w]');
-      if (w) [].forEach.call(w.querySelectorAll('[data-calc]'), function (i) { i.value = CALC[i.getAttribute('data-calc')]; i.classList.remove('ps-calc-err'); });
-      calcRedesenhar();
-    },
+    ooInfo: function (v) { var d = main.querySelector('[data-oo-dlg]'); if (!d || !d.showModal) return; dicaVer(null); d.innerHTML = ooInfoHtml(v); d.showModal(); d.scrollTop = 0; },
     per: function (v) {
-      var M = hsMeses(); if (!M.length) return;
-      if (!v) U.per = null;
-      else if (v === 'tudo') U.per = [0, M.length - 1];
-      else if (v.charAt(0) === 'n') U.per = [Math.max(0, M.length - +v.slice(2)), M.length - 1];
-      else { var p = v.split(':'); U.per = [Math.max(0, +p[1]), Math.min(M.length - 1, +p[2])]; }
-      U.tlp = null;
-      redesenharPassado();
+      if (!OP) return; var N = OP.M.length;
+      if (!v || v === 'tudo') U.per = null;
+      else if (v.charAt(0) === 'n') U.per = [Math.max(0, N - +v.slice(2)), N - 1];
+      else { var p = v.split(':'); U.per = [Math.max(0, +p[1]), Math.min(N - 1, +p[2])]; }
+      U.tlp = null; redesenharPassado();
     },
     tlp: function (v) {
-      U.tlp = v && v !== U.tlp ? v : null;
-      var t = redesenharPassado();
-      var b = v && t && t.querySelector('[data-v="' + v + '"]'); if (b) b.focus({ preventScroll: true });
+      U.tlp = v && +v !== U.tlp ? +v : null;
+      var t = redesenharPassado(true), b = v && t && t.querySelector('[data-a="tlp"][data-v="' + v + '"]'); if (b) b.focus({ preventScroll: true });
     },
     toggleNav: function () { document.querySelector('[data-cabecalho]').classList.toggle('open'); },
     menuUtilizador: function () { menuUtilizador(!menuAberto()); },
@@ -4529,7 +4301,7 @@
   });
   /* linha do tempo: a linha de cima mostra a semana sob o rato ou com o foco */
   var tlLer = function (ev, entra) {
-    var b = ev.target.closest && ev.target.closest('.ps-tl-b, .ps-per-b'), ler = b && main.querySelector(b.classList.contains('ps-tl-b') ? '[data-tl-ler]' : '[data-per-ler]');
+    var b = ev.target.closest && ev.target.closest('.ps-tl-b, .ps-per-b'), ler = b && main.querySelector(b.classList.contains('ps-tlp-b') ? '[data-tlp-ler]' : b.classList.contains('ps-tl-b') ? '[data-tl-ler]' : '[data-per-ler]');
     if (!ler || b.getAttribute('aria-pressed') === 'true') return;   // a semana escolhida já está no resumo (com o "Ver todas")
     if (entra && ev.type === 'focusin') { try { if (!b.matches(':focus-visible')) return; } catch (x) { return; } }   // com o rato, o resumo (e o "Ver todas") fica à vista
     // a altura só cresce: se encolhesse com o texto da barra, a página subia, a barra fugia do rato e voltava, sem parar (24/12/2026)
@@ -4542,7 +4314,7 @@
   document.addEventListener('focusout', function (ev) { if (dicaDe(ev)) dicaVer(null); });
   document.addEventListener('scroll', function () { dicaVer(null); }, true);
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') dicaVer(null); });
-  document.addEventListener('click', function (ev) { if (ev.target.matches && ev.target.matches('dialog[data-ds-dlg]')) ev.target.close(); });   // clicar fora fecha
+  document.addEventListener('click', function (ev) { if (ev.target.matches && ev.target.matches('dialog[data-ds-dlg],dialog[data-oo-dlg]')) ev.target.close(); });   // clicar fora fecha
   /* mapa dos cenários: as setas andam entre os cenários à vista */
   document.addEventListener('keydown', function (ev) {
     var b = ev.target.closest && ev.target.closest('.ps-cen-g button'), dx = { ArrowLeft: -1, ArrowRight: 1 }[ev.key] || 0, dy = { ArrowUp: -1, ArrowDown: 1 }[ev.key] || 0; if (!b || !(dx || dy)) return; ev.preventDefault();
@@ -4556,6 +4328,7 @@
   document.addEventListener('focusout', function (ev) { tlLer(ev, false); });
   document.addEventListener('tabelas:todas', function (ev) {
     if (ev.detail && ev.detail.chave === 'prev') { var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); }
+    if (ev.detail && ev.detail.chave === 'ops') ooCorpo();
     if (ev.detail && ev.detail.chave === 'desc') corpoDesc();
     if (ev.detail && ev.detail.chave === 'amanha') { var ca = main.querySelector('[data-corpo-am]'); if (ca && AM) ca.innerHTML = amLinhas(); }
   });
@@ -4575,7 +4348,7 @@
       return;
     }
     var pf = ev.target.getAttribute && ev.target.getAttribute('data-per');
-    if (pf && HS) {   // slider do período: os dois cursores não se cruzam
+    if (pf && OP) {   // slider do período: os dois cursores não se cruzam
       var iv = perIntervalo().slice(), x = +ev.target.value;
       if (pf === '0') iv[0] = Math.min(x, iv[1]); else iv[1] = Math.max(x, iv[0]);
       ev.target.value = iv[+pf]; U.per = iv; U.tlp = null; perAtualizar();
@@ -4607,13 +4380,8 @@
       c5Redesenhar();
       return;
     }
-    var cf = ev.target.getAttribute && ev.target.getAttribute('data-calc');
-    if (cf) {
-      ev.target.classList.toggle('ps-calc-err', !calcLer(cf, ev.target.value));
-      if (cf === 'mc0' || cf === 'mc1') ev.target.value = CALC[cf];   // os dois cursores não se cruzam
-      calcRedesenhar();
-      return;
-    }
+    var oo = ev.target.getAttribute && ev.target.getAttribute('data-oo');
+    if (oo) { var bo = ooLer(oo, ev.target.value); ev.target.classList.toggle('ps-calc-err', !bo); if (bo) { clearTimeout(PER_T); PER_T = setTimeout(ooRefazer, 120); } return; }
     var pmc = ev.target.getAttribute && ev.target.getAttribute('data-pmc');
     if (pmc) {
       var xv = +ev.target.value;
@@ -4647,10 +4415,9 @@
     U[f] = v;
     if (f === 'aq' || f === 'am') { U.alim = 200; var ca = main.querySelector('[data-corpo-am]'); if (ca && AM) ca.innerHTML = amLinhas(); return; }
     if (f === 'pq') { U.plim = 100; var cp = main.querySelector('[data-corpo-prev]'); if (cp) cp.innerHTML = linhasPrev(); return; }
-    var c = main.querySelector('[data-corpo]'); if (c) c.innerHTML = linhasOps();
-    redesenharTl(); redesenharPassado();
+    U.opl = 100; ooCorpo(); redesenharTl(); redesenharPassado();
   });
-  document.addEventListener('toggle', function (ev) { if (ev.target.matches && ev.target.matches('[data-passado]')) { U.pa = ev.target.open; if (U.pa) carregarHist(); } }, true);
+  document.addEventListener('toggle', function (ev) { if (ev.target.matches && ev.target.matches('[data-passado]')) { var ab = ev.target.open; if (ab !== U.pa) { U.pa = ab; if (ab) redesenharPassado(); } } }, true);
   window.addEventListener('hashchange', function () { if (!sessao || !D) return; render(); window.scrollTo(0, 0); });
 
   /* --- login (provisório) --------------------------------------------------
@@ -4683,17 +4450,15 @@
     if (D) { render(); return; }
     main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio">A carregar…</div></div>';
     var ler = function (u) { return fetch(u, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); };
-    Promise.all([ler('site/dados/oportunidades.json'), ler('site/dados/previsao.json').catch(function () { return null; }), ler('site/dados/score_previsao.json').catch(function () { return null; }), ler('site/dados/joao.json').catch(function () { return null; }), ler('site/dados/oportunidades_passado.json').catch(function () { return null; }), ler('site/dados/otimo_2026.json').catch(function () { return null; }), ler('site/dados/sinais.json').catch(function () { return null; })]).then(function (res) {
-      D = res[0]; PV = res[1]; SC = res[2] && res[2].acoes && Object.keys(res[2].acoes).length ? res[2] : null;   // o ficheiro vazio quer dizer que ainda não correu
-      PS = res[4] && res[4].entradas ? res[4] : null;
+    Promise.all([ler('site/dados/otimo_acoes.json'), ler('site/dados/previsao.json').catch(function () { return null; }), ler('site/dados/score_previsao.json').catch(function () { return null; }), ler('site/dados/joao.json').catch(function () { return null; }), ler('site/dados/otimo_2026.json').catch(function () { return null; }), ler('site/dados/sinais.json').catch(function () { return null; })]).then(function (res) {
+      OA = res[0]; D = { acoes: {}, resumo: { acoes_total: OA.total }, criterios: { ganho: 0.05, sessoes: 5 }, gerado: OA.gerado, dados_ate: OA.dados_ate }; PV = res[1]; SC = res[2] && res[2].acoes && Object.keys(res[2].acoes).length ? res[2] : null;   // o ficheiro vazio quer dizer que ainda não correu
       JO = res[3] && res[3].acoes && Object.keys(res[3].acoes).length ? res[3] : null;
       if (JO) Object.keys(JO.acoes).forEach(function (s) { var o = {}; JO.campos.forEach(function (c, i) { o[c] = JO.acoes[s][i]; }); JOI[s] = o; });
       if (SC) Object.keys(SC.acoes).forEach(function (s) { var o = {}; SC.campos.forEach(function (c, i) { o[c] = SC.acoes[s][i]; }); SCI[s] = o; });
-      D.oportunidades.forEach(function (o) { (IDX[o.w + '-' + o.d] = IDX[o.w + '-' + o.d] || []).push(o); IDX_S[o.s] = true; });
-      Object.keys(IDX).forEach(function (k) { IDX[k].sort(function (a, b) { return b.anos - a.anos || b.gmin - a.gmin; }); });
+      ooIndexar();
       if (PV) PV.acoes.forEach(function (x) { PVI[x.s] = x; });
-      SN = res[6] && res[6].acoes ? res[6] : null;
-      OT26 = res[5] && res[5].acoes && res[5].colunas ? res[5] : null;
+      SN = res[5] && res[5].acoes ? res[5] : null;
+      OT26 = res[4] && res[4].acoes && res[4].colunas ? res[4] : null;
       if (OT26) Object.keys(OT26.acoes).forEach(function (s) { var o = {}; OT26.colunas.forEach(function (c, i) { o[c] = OT26.acoes[s][i]; }); OT26I[s] = o; });
       render();
     }).catch(function (err) {
