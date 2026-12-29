@@ -876,3 +876,27 @@ Pedido do André: tem de haver consistência entre as duas páginas. «O que ter
 | Melhores | 11 912 | 10 de 12 | +0,45% | +53,83 USD |
 
 As condições das «Melhores» foram escolhidas com 2020 a 2026. Em 2015 a 2019, que não entraram nessa escolha, deram +0,50% por compra em 2 984 compras, com ganho em 3 de 5 anos (perda em 2015 e 2018).
+
+## 29/12/2026: que situações entram no ótimo, em todas as ações
+
+Pedido do André: melhorar o total de todas as ações sem mexer na TSLA. Das situações do ótimo de cada ação, só entram:
+
+1. as que precisaram de um prazo de 21 sessões ou mais para a subida acontecer em todos os anos; ou
+2. as de ações com 500 M USD ou mais de volume por dia (mediana das 60 sessões anteriores à entrada).
+
+O prazo não é um tempo mínimo em aberto: vende-se assim que chega ao alvo (32% das compras no próprio dia). A regra aplica-se depois de escolhido o plano, que não muda.
+
+| 2015 a 2026, 1 USD por compra | Compras | Anos com ganho | Por compra | Total | Pior ano |
+| --- | --- | --- | --- | --- | --- |
+| Antes | 436 580 | 6 de 12 | -0,03% | -134,46 USD | -247,25 (2026) |
+| Com a regra | 86 469 | 8 de 12 | +0,26% | +222,95 USD | -20,46 (2018) |
+| Melhores, com a regra | 11 671 | 10 de 12 | +0,46% | +53,41 USD | -2,03 (2015) |
+| TSLA, antes e depois | 201 | 10 de 12 | +0,68% | +1,36 USD | -0,12 (2021) |
+
+Ficam 2 923 das 3 058 ações e 9 015 das 20 448 situações.
+
+- **A condição do volume** serve para a TSLA ficar igual (sem ela ficava com 22 das 201 compras); no total vale -0,20 USD.
+- **Revisto por um agente independente.** Com o prazo escolhido só com os anos anteriores (deu 11 sessões), 2018 a 2026 passa de -282 para +124 USD. Os limites foram vistos com todos os anos, por isso o primeiro teste novo é 2027. Intervalo de 90% do total: +28 a +405 USD.
+- **Ficou de fora:** não comprar depois de quedas de 60% num ano ou com volatilidade acima de 150%. Melhorava o total em 201 USD, mais de metade só em 2026, e com esta regra só acrescentava 14 USD.
+- **Por corrigir:** em algumas ações pequenas o volume antigo está a zero nos dados, provavelmente por agrupamentos posteriores de ações. Não toca na condição dos 500 M USD; nas «Melhores» vale cerca de 4 USD.
+- **Onde está:** `DS0.pz`, `DS0.mv`, `dsPlVol` e `dsPlFica` em `site/app.js`, com dois campos na calculadora. O motor (`scripts/otimo_acoes.js`) lê as mesmas funções, por isso a outra máquina aplica a regra sozinha; `scripts/verificar_plano_acao.py` confere-a sem usar esse código (`PRAZOMIN`, `VOLUME`).

@@ -3,6 +3,9 @@ Situação: semana ISO (1 a 52) + dia de entrada + alvo, iguais em todos os anos
 que o máximo lá chega.
 Alvo: para cada prazo k (até 63) vê-se a subida, em passos de 0,5%, que aconteceu em todos os anos; o alvo é METADE dela (arredondada
 para baixo a 0,5%) e nunca passa de 3% (ou do alvo mínimo, se for maior). Só serve se for pelo menos GMIN.
+Quais ficam (29/12/2026): das situações do plano, as que têm um prazo da subida de PRAZOMIN sessões ou mais, ou as de ações com VOLUME M USD
+ou mais por dia: mediana de fecho x ações nas 60 sessões anteriores à data de entrada (nas entradas por vir e no plano para todos os anos,
+as últimas 60; menos de 21 sessões não conta).
 Plano: cadeia de situações que nunca se sobrepõem em nenhum ano do histórico (a seguinte só pode entrar no dia em que, em todos os
 anos, o prazo k da anterior já acabou; o prazo tem de acabar dentro do ano ISO), com o maior ganho composto. Empates: entre planos com
 o mesmo ganho fica o que entra mais tarde e com o prazo mais curto.
@@ -29,13 +32,13 @@ por acabar não conta).
 uso: python verificar_plano_acao.py SIMB [GMIN=1] [ANOS=10] [CUSTO%=0.2] [PRAZO=63]     (JSON na última linha; o prazo só limita a procura)
 No ambiente, os outros valores da calculadora da página (28/12/2026), com os de origem: MARGEM=50 (% da subida que serve de alvo), TETO=3 (alvo
 máximo, %), INICIO=5 (anos de histórico antes do primeiro ano de «fora»), LIMITE=126 (sessões) e DESCE=0.1 (% por sessão) para a saída pelo tempo,
-VEZ=5 (sessões das vezes), SOBREPOR=0 para o mesmo dinheiro passar de uma compra para a seguinte (1 de origem). O prazo da procura nunca passa do limite."""
-import sys, io, os, json, math, urllib.request, datetime as dt
+PRAZOMIN=21 (sessões), VOLUME=500 (M USD), VEZ=5 (sessões das vezes), SOBREPOR=0 para o mesmo dinheiro passar de uma compra para a seguinte (1 de origem). O prazo da procura nunca passa do limite."""
+import sys, io, os, json, math, bisect, statistics, urllib.request, datetime as dt
 import pyarrow.parquet as pq
 s = sys.argv[1]; GM, A, CU, KM = [f(sys.argv[i]) if len(sys.argv) > i else d for i, f, d in ((2, float, 1), (3, int, 10), (4, float, .2), (5, int, 63))]
 SOMA = os.environ.get('SOBREPOR', '1') == '1'
 NS = 260; cu = CU / 100; G2 = round(GM * 2); amb = lambda n, v, f=float: f(os.environ.get(n, v))
-MARGEM, TETO, LIMITE, DESCE, INICIO, VEZ = amb('MARGEM', 50) / 100, max(amb('TETO', 3), GM), amb('LIMITE', 126, int), amb('DESCE', 0.1), amb('INICIO', 5, int), amb('VEZ', 5, int); T2 = round(TETO * 2); KM = min(KM, LIMITE)
+MARGEM, TETO, LIMITE, DESCE, INICIO, VEZ = amb('MARGEM', 50) / 100, max(amb('TETO', 3), GM), amb('LIMITE', 126, int), amb('DESCE', 0.1), amb('INICIO', 5, int), amb('VEZ', 5, int); T2 = round(TETO * 2); KM = min(KM, LIMITE); PRAZOMIN = amb('PRAZOMIN', 21, int); VOLUME = amb('VOLUME', 500) * 1e6
 fx = os.environ.get('PARQUET') or 'https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s
 t = pq.read_table(io.BytesIO(open(fx, 'rb').read() if os.path.exists(fx) else urllib.request.urlopen(fx).read())).to_pydict()
 n0 = len(t['data']); dia = lambda i: dt.date.fromisoformat(str(t['data'][i])[:10]); p = lambda c, i: t[c][i] or 0
@@ -85,6 +88,12 @@ def plano(yT=None, A=A):
         if esc[sl] and best[sl] > best[sl + 1] + 1e-12: g, k, f, sb, m = esc[sl]; pl.append((sl // 5 + 1, sl % 5 + 1, g, m, sb, k)); sl = f
         else: sl += 1
     return pl
+DV = [d for d, _ in tudo]; TR = [p('close', i) * p('volume', i) for _, i in tudo]
+def ficam(pl, y=None):
+    def volume(w, d):
+        antes = len(DV) if y is None else bisect.bisect_left(DV, dt.date.fromisocalendar(y, w, d))
+        return statistics.median(TR[max(0, antes - 60):antes]) if antes >= 21 else -1
+    return [c for c in pl if c[5] >= PRAZOMIN or volume(c[0], c[1]) >= VOLUME]
 def operacao(j, g, m):
     """estado, sessões aberta e preço de venda de uma compra na abertura da sessão j, com alvo g e m sessões no ano que mais demorou"""
     e = chega(j, g, m)
@@ -112,11 +121,11 @@ def correr(pl, y, abertas):
 def manter(y):
     I = [i for i in range(N) if IY[i] == y]
     return round((fecho[D[I[-1]]] + sum(div.get(D[i], 0) for i in I[1:])) / O[I[0]] - 1, 5)
-P = plano(); anos = []; opsP = []; fora = []; opsF = []; planosF = {}; abertas = []
+P = ficam(plano()); anos = []; opsP = []; fora = []; opsF = []; planosF = {}; abertas = []
 for y in range(IY[0], IY[-1] + 1): a, o, abertas = correr(P, y, abertas); anos.append(a); opsP += o
 prim = IY[0] if slot(D[0]) < 5 else IY[0] + 1                         # 1.º ano completo do histórico
 abertas = []
-for y in range(IY[0] + INICIO, IY[-1] + 1): q = plano(y, min(A, y - prim)); a, o, abertas = correr(q, y, abertas); fora.append(a[:9] + [len(q)] + a[9:]); opsF += o; planosF[y] = [list(x) for x in q]
+for y in range(IY[0] + INICIO, IY[-1] + 1): q = ficam(plano(y, min(A, y - prim)), y); a, o, abertas = correr(q, y, abertas); fora.append(a[:9] + [len(q)] + a[9:]); opsF += o; planosF[y] = [list(x) for x in q]
 vezes = {}
 def conta(l, g, k, u=None):                                           # u: prazo da procura, nos dias do plano; aí um ano por acabar conta se já chegou
     r = [(0 if j is None else chega(j, g, k), j is None or j + (u or k) <= N) for _, j in l]; r = [x for x, acabou in r if acabou or (u and x)]

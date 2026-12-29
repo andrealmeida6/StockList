@@ -31,7 +31,7 @@ const fonte = function (src, nome) {
   throw new Error('site/app.js: fim de "var ' + nome + '" não encontrado');
 };
 const NOMES = ['utc', 'isoStr', 'deStr', 'soma', 'isoDia', 'isoSemana', 'dataDe', 'c5Div', 'DS0', 'dsK', 'dsA', 'dsQ', 'dsOri', 'dsSob', 'dsMudou', 'dsPlTeto',
-  'dsBase', 'dsHit', 'dsDivs', 'dsPlBase', 'dsOp', 'dsPlano', 'dsPlCorre', 'dsPlManter', 'dsPlTudo'];
+  'dsBase', 'dsHit', 'dsDivs', 'dsPlBase', 'dsOp', 'dsPlano', 'dsPlVol', 'dsPlFica', 'dsPlCorre', 'dsPlManter', 'dsPlTudo'];
 const site = function () {
   const src = fs.readFileSync(path.join(RAIZ, 'site', 'app.js'), 'utf8');
   return new Function(NOMES.map(function (n) { return fonte(src, n); }).join('\n') +

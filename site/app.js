@@ -636,6 +636,7 @@
     var a = OP && ooRes(ESC0), t = OP && ooRes(Object.assign({}, ESC0, ESC_T)), li = function (n, c) { return '<tr><th scope="row">' + n + '</th><td>' + num(c.n) + '</td><td>' + c.g + ' de ' + c.A.length + '</td><td>' + ooPc(c.r, c.n) + '</td></tr>'; };
     return '<form method="dialog"><h3 id="oo-dlg-t">O ótimo de todas as ações</h3>' +
       '<p>Cada ação tem o seu ótimo, com a regra da página da ação: a mesma semana e o mesmo dia de entrada, uma subida que aconteceu em todos os anos (' + D0.anos + ' ou mais) e um alvo a ' + D0.m + '% dessa subida, no máximo ' + pctN(D0.t) + '%. Compra na abertura e vende no alvo. Se demorar mais do que nos outros anos, fecha no primeiro que ocorrer: voltar ao preço de compra ou chegar à ordem que baixa ' + pctN(D0.d) + '% por sessão, e ao fim de ' + D0.lim + ' sessões vende sempre.</p>' +
+      '<p>Só entram as situações em que a subida precisou de um prazo de ' + D0.pz + ' sessões ou mais, ou de ações que negoceiam ' + pctN(D0.mv) + ' M USD ou mais por dia.</p>' +
       '<p>«Todas» são as situações do ótimo de todas as ações, as mesmas que se veem na página de cada uma. As «Melhores» são as que cumprem estas três condições:</p><ul><li>o ano mais lento demorou <b>' + ESC0.k + ' sessões ou mais</b>;</li><li>a ação negoceia <b>' + ESC0.vol + ' M USD ou mais por dia</b>;</li><li>na véspera da compra, o preço está <b>abaixo da média das últimas 200 sessões</b>.</li></ul>' +
       (a ? '<table class="ps-sim ps-pl-t" aria-label="Resultado em todos os anos"><thead><tr><th scope="col">Desde ' + OP.desde.slice(0, 4) + '</th><th scope="col">Compras</th><th scope="col">Anos com ganho</th><th scope="col">Por compra</th></tr></thead><tbody>' + li('★ Melhores', a) + li('Todas', t) + '</tbody></table>' : '') +
       '<p>Em cada ano, as situações são escolhidas só com os anos anteriores, a partir de ' + D0.y + ' anos de histórico, e os custos já estão descontados. As três condições foram escolhidas com os anos de 2020 a 2026. A lista só tem ações que ainda hoje negoceiam, por isso conte com menos no futuro.</p>' + fim;
@@ -847,12 +848,13 @@
      acabar não conta). Para cada semana e dia, o alvo é o maior múltiplo de 0,5% atingido em todos os anos dentro do
      prazo máximo, e o prazo é o menor com que se chega a esse alvo. */
   /* Valores da calculadora (28/12/2026, pedido do André: poder ajustar todos os parâmetros que a página usa), com os de origem.
-     k: prazo máximo da procura; anos: anos mínimos; y: anos de histórico antes do primeiro ano de «cada ano»; m: parte da subida que
+     k: prazo máximo da procura; pz e mv: só ficam as situações com uma subida que precisou de pz sessões ou mais, ou de ações com mv M USD
+     ou mais de volume por dia (dsPlFica); anos: anos mínimos; y: anos de histórico antes do primeiro ano de «cada ano»; m: parte da subida que
      serve de alvo, em %; gm e t: alvo mínimo e máximo, em %; d: quanto a ordem baixa por sessão depois do prazo, em %; lim: sessões que
      uma compra fica aberta no máximo; sob: 1 compra na mesma com a anterior aberta, 0 espera que feche (a de origem é comprar);
      v: valor de cada compra; custo: compra e venda, em %; vez: sessões com que se contam as vezes nos dias fora do ótimo;
      cen: % dos anos acima da qual um cenário aparece na janela do dia. */
-  var DS0 = { k: 63, anos: 10, y: 5, m: 50, gm: 1, t: 3, d: 0.1, lim: 126, sob: 1, v: 1, custo: 0.2, vez: 5, cen: 75 }, DS = {}, DS_KM = 63;
+  var DS0 = { k: 63, pz: 21, mv: 500, anos: 10, y: 5, m: 50, gm: 1, t: 3, d: 0.1, lim: 126, sob: 1, v: 1, custo: 0.2, vez: 5, cen: 75 }, DS = {}, DS_KM = 63;
   Object.keys(DS0).forEach(function (k) { DS[k] = DS0[k]; });
   var dsK = function () { return Math.min(DS.k, DS.lim); };      // a procura não passa do limite: nenhuma compra fica aberta mais do que isso
   var dsA = function () { return DS.anos; };
@@ -946,6 +948,24 @@
     }
     return p;
   };
+  /* Quais ficam (29/12/2026, pedido do André: melhorar o total de todas as ações sem mexer na TSLA; estudo em docs/plano-historico-acoes.md):
+     das situações do plano, as que precisaram de um prazo de DS.pz sessões ou mais para a subida acontecer em todos os anos, ou as de
+     ações das mais negociadas, com DS.mv M USD ou mais por dia. Volume: mediana de fecho x ações das 60 sessões anteriores à entrada no
+     ano y ou, no ótimo para todos os anos e nas entradas por vir, das últimas 60; com menos de 21 sessões não se sabe e não conta. */
+  var dsPlVol = function (S, i) {
+    var V = S.dsv || (S.dsv = {}); if (V[i] != null) return V[i];
+    for (var q = [], j = Math.max(0, i - 60); j < i; j++) q.push(S.c[j] * S.v[j]);
+    q.sort(function (a, b) { return a - b; }); var m = q.length >> 1;
+    return (V[i] = i < 21 ? -1 : q.length % 2 ? q[m] : (q[m - 1] + q[m]) / 2);
+  };
+  var dsPlFica = function (S, p, y) {
+    return p.filter(function (c) {
+      if (c.sk >= DS.pz) return true;
+      var i = S.n, x = y == null ? null : dataDe(y, c.w, c.d);
+      if (x) { x = isoStr(x); while (i > 0 && S.d[i - 1] >= x) i--; }
+      return dsPlVol(S, i) >= DS.mv * 1e6;
+    });
+  };
   /* aplica um plano num ano ISO: n operações, h no alvo, pt saídas pelo tempo, lm vendidas no limite, fe com a bolsa fechada, sa saltadas
      (a anterior ainda aberta), so as que entraram com outra ainda aberta e mx quantas estiveram abertas ao mesmo tempo (só com DS.sob),
      r resultado (composto; com DS.sob, a soma), dd pior queda a meio. fins: 1.ª sessão livre de cada operação, que passa de um ano para
@@ -971,14 +991,14 @@
     return a < 0 ? null : (B.cl[b] + dv) / B.R.o[a] - 1;
   };
   var dsPlTudo = function (S) {
-    var ch = ['k', 'anos', 'y', 'm', 'gm', 't', 'd', 'lim', 'sob', 'custo'].map(function (k) { return DS[k]; }).join('|'); if (S.dspl && S.dspl.ch === ch) return S.dspl;
-    var B = dsPlBase(S), a0 = B.iy[0], aU = B.iy[B.N - 1], P = dsPlano(S, null), anos = [], fora = [], y, lv = [];
+    var ch = ['k', 'pz', 'mv', 'anos', 'y', 'm', 'gm', 't', 'd', 'lim', 'sob', 'custo'].map(function (k) { return DS[k]; }).join('|'); if (S.dspl && S.dspl.ch === ch) return S.dspl;
+    var B = dsPlBase(S), a0 = B.iy[0], aU = B.iy[B.N - 1], P0 = dsPlano(S, null), P = dsPlFica(S, P0), anos = [], fora = [], y, lv = [];
     for (y = a0; y <= aU; y++) { var o = dsPlCorre(S, P, y, lv); lv = o.fins; o.bh = dsPlManter(S, y); anos.push(o); }
     /* cada ano como se estivéssemos no seu início: a mesma procura, só com os anos anteriores (todos os completos que havia, até ao
        mínimo da calculadora), a partir de DS.y anos de histórico */
     var prim = B.sl[0] <= 4 ? a0 : a0 + 1;
-    for (lv = [], y = a0 + DS.y; y <= aU; y++) { var pp = dsPlano(S, y, Math.min(dsA(), y - prim)), f = dsPlCorre(S, pp, y, lv); lv = f.fins; f.P = pp; f.np = pp.length; f.bh = dsPlManter(S, y); fora.push(f); }
-    S.dspl = { ch: ch, P: P, anos: anos, fora: fora };
+    for (lv = [], y = a0 + DS.y; y <= aU; y++) { var pp = dsPlFica(S, dsPlano(S, y, Math.min(dsA(), y - prim)), y), f = dsPlCorre(S, pp, y, lv); lv = f.fins; f.P = pp; f.np = pp.length; f.bh = dsPlManter(S, y); fora.push(f); }
+    S.dspl = { ch: ch, P: P, cortes: P0.length - P.length, anos: anos, fora: fora };
     if (!Object.keys(DS0).some(dsMudou)) S.dspl0 = S.dspl;      // com os valores de origem, para comparar na calculadora (é sempre a primeira conta de cada ação)
     return S.dspl;
   };
@@ -1065,7 +1085,7 @@
       if (!a.n) return '<tr><th scope="row">' + a.y + '</th><td>' + a0 + ' a ' + (a.y - 1) + '</td><td>sem entradas</td><td class="ps-pl-x">—</td><td class="ps-pl-x">—</td><td>—</td><td class="' + cls(a.bh) + '">' + dsPlRes(a.bh) + '</td></tr>';
       return '<tr><th scope="row"><button type="button" class="ps-ds-abb" data-a="dsPlAno" data-v="' + a.y + '" aria-expanded="' + ab + '" title="' + (ab ? 'Fechar' : 'Ver as operações deste ano') + '">' + a.y + '</button></th><td>' + a0 + ' a ' + (a.y - 1) + '</td><td>' + a.h + '<span class="ps-pl-l"> de </span><span class="ps-pl-c">/</span>' + a.n + '</td><td class="ps-pl-x">' + (a.pt + a.lm || '—') + '</td><td class="ps-pl-x ' + cls(a.dd) + '">' + pct(a.dd) + '</td><td class="' + cls(a.r) + '"><b>' + dsPlRes(a.r) + '</b></td><td class="' + cls(a.bh) + '">' + dsPlRes(a.bh) + '</td></tr>' + (ab ? dsPlOpsAno(a) : '');
     }).join('');
-    var dados = { plano: P.map(function (c) { return [c.w, c.d, c.g, c.k, c.sb, c.sk]; }), anos: T.anos.map(function (a) { return [a.y, a.n, a.h, a.fe, a.sa, +a.r.toFixed(5), +a.dd.toFixed(5), a.pt, a.lm, a.so, a.mx]; }), fora: T.fora.map(function (a) { return [a.y, a.n, a.h, a.fe, a.sa, +a.r.toFixed(5), +a.dd.toFixed(5), a.pt, a.lm, a.np, a.so, a.mx]; }), soma: sob, saida: [DS.lim, DS.d], val: [DS.k, DS.gm, DS.anos, DS.custo, DS.m, DS.t, DS.y], manter: {}, composta: [+fm.toFixed(5), +bm.toFixed(5)] };
+    var dados = { plano: P.map(function (c) { return [c.w, c.d, c.g, c.k, c.sb, c.sk]; }), anos: T.anos.map(function (a) { return [a.y, a.n, a.h, a.fe, a.sa, +a.r.toFixed(5), +a.dd.toFixed(5), a.pt, a.lm, a.so, a.mx]; }), fora: T.fora.map(function (a) { return [a.y, a.n, a.h, a.fe, a.sa, +a.r.toFixed(5), +a.dd.toFixed(5), a.pt, a.lm, a.np, a.so, a.mx]; }), soma: sob, saida: [DS.lim, DS.d], val: [DS.k, DS.gm, DS.anos, DS.custo, DS.m, DS.t, DS.y, DS.pz, DS.mv], manter: {}, composta: [+fm.toFixed(5), +bm.toFixed(5)] };
     T.anos.forEach(function (a) { dados.manter[a.y] = +a.bh.toFixed(5); });
     return '<div data-pl-prox="' + (prx ? isoStr(prx.p) : '') + '" data-pl="' + e(JSON.stringify(dados)) + '">' +
       '<div class="ps-pl-cab"><h4><span id="ps-pl-h">' + (ver ? 'O que teria acontecido em cada ano' : 'Ótimo para todos os anos do histórico') + '</span>&nbsp;' + dsI('otimo', 'Ótimo', 'otimo') + '</h4>' +
@@ -1073,7 +1093,7 @@
       (ver ? '<p class="ps-pl-n2">Em cada ano, a partir de ' + DS.y + ' anos de histórico, o ótimo é procurado só com os anos que já tinham passado e aplicado nesse ano' + (sob ? ', com ' + usd2(DS.v) + ' em cada compra' : '') + '. Clique num ano para ver todas as operações.</p>' +
         '<table class="ps-sim ps-pl-t" data-pl-anos aria-labelledby="ps-pl-h"><thead><tr><th scope="col">Ano</th><th scope="col"><span class="ps-pl-l">Ótimo procurado nos anos</span><span class="ps-pl-c" aria-hidden="true">Procurado em</span></th><th scope="col"><span class="ps-pl-l">Chegaram ao alvo</span><span class="ps-pl-c" aria-hidden="true">No alvo</span></th><th scope="col" class="ps-pl-x" title="As que não chegaram ao alvo no máximo de sessões dos anos anteriores. ' + (DS.d > 0 ? 'Fecharam no primeiro que ocorreu: voltar ao preço de compra ou chegar à ordem de venda, que baixa ' + pctN(DS.d) + '% por sessão. Se nada disso ocorreu, ao fecho da ' : 'Fecharam quando voltaram ao preço de compra. Se não voltaram, ao fecho da ') + DS.lim + '.ª sessão">Pelo tempo</th><th scope="col" class="ps-pl-x" title="A maior descida abaixo do preço de compra numa operação desse ano">Pior queda a meio</th><th scope="col"' + (sob ? ' title="A soma do ganho de todas as compras do ano, com ' + usd2(DS.v) + ' em cada uma"' : '') + '><span class="ps-pl-l">Resultado do ano</span><span class="ps-pl-c" aria-hidden="true">Resultado</span></th><th scope="col" title="' + (sob ? 'Com ' + usd2(DS.v) + ', da' : 'Da') + ' primeira abertura ao último fecho do ano, com dividendos"><span class="ps-pl-l">Comprar e manter</span><span class="ps-pl-c" aria-hidden="true">Manter</span></th></tr></thead><tbody>' + anos + '</tbody>' +
         '<tfoot><tr><th scope="row" title="' + (sob ? 'A soma dos anos a dividir pelo número de anos' : 'A taxa por ano que dá o mesmo dinheiro no fim de todos os anos seguidos') + '">Média<span class="ps-pl-l">' + (sob ? ' por ano' : ' composta') + '</span></th><td></td><td></td><td class="ps-pl-x"></td><td class="ps-pl-x"></td><td class="' + cls(fm) + '"><b>' + dsPlRes(fm) + '</b></td><td class="' + cls(bm) + '">' + dsPlRes(bm) + '</td></tr></tfoot></table>' :
-      !P.length ? '<p class="ps-pl-n2" data-ds-vazio>' + (EST.desc.hist < dsA() ? 'Esta ação tem ' + String(EST.desc.hist.toFixed(1)).replace('.', ',') + ' anos de histórico e são precisos ' + dsA() + '.' : 'Com os valores da calculadora, não há situações que tenham acontecido em todos os anos. Baixe o alvo mínimo ou aumente o prazo máximo.') + '</p>' :
+      !P.length ? '<p class="ps-pl-n2" data-ds-vazio>' + (T.cortes ? dsFicaNao() : EST.desc.hist < dsA() ? 'Esta ação tem ' + String(EST.desc.hist.toFixed(1)).replace('.', ',') + ' anos de histórico e são precisos ' + dsA() + '.' : 'Com os valores da calculadora, não há situações que tenham acontecido em todos os anos. Baixe o alvo mínimo ou aumente o prazo máximo.') + '</p>' :
       '<table class="ps-sim ps-pl-t" data-pl-sit aria-labelledby="ps-pl-h"><thead><tr><th scope="col" class="ps-pl-n">N.º</th><th scope="col">Entrada</th><th scope="col"><span class="ps-pl-l">Próxima entrada</span><span class="ps-pl-c" aria-hidden="true">Próxima</span></th><th scope="col" class="ps-pl-y" title="A subida que a ação fez em todos os anos do histórico">Subiu em todos os anos</th><th scope="col" title="' + dsParte('a', 'da').replace(/^[a-z]/, function (x) { return x.toUpperCase(); }) + ' subida que aconteceu em todos os anos, no máximo ' + pctN(dsPlTeto()) + '%"><span class="ps-pl-l">Manter aberto até fazer</span><span class="ps-pl-c" aria-hidden="true">Até fazer</span></th><th scope="col" title="O ano que mais demorou a chegar ao alvo. Se demorar mais, sai pelo tempo"><span class="ps-pl-l">No máximo ficou aberto</span><span class="ps-pl-c" aria-hidden="true">Máx.</span></th><th scope="col" title="O ano em que chegou ao alvo mais depressa"><span class="ps-pl-l">No mínimo ficou aberto</span><span class="ps-pl-c" aria-hidden="true">Mín.</span></th><th scope="col" class="ps-pl-x" title="A maior descida abaixo do preço de compra antes de chegar ao alvo, em todos os anos">Pior queda a meio</th><th scope="col" class="ps-pl-x" title="Ganho acumulado desde o início do ano, depois de custos, quando todas chegam ao alvo">Acumulado no ano</th></tr></thead><tbody>' + linhas + '</tbody></table>') +
       '</div>';
   };
@@ -1111,6 +1131,9 @@
       ['k', 'Prazo máximo', 'sessões', 1, 1, DS_KM, 'Sessões dentro das quais a subida tem de acontecer em todos os anos.'],
       ['anos', 'Anos mínimos', 'anos', 1, 3, 40, 'Anos de histórico que a situação tem de ter, todos certos.'],
       ['y', 'Histórico inicial', 'anos', 1, 3, 20, 'Anos de histórico antes do primeiro ano de «O que teria acontecido em cada ano».']]],
+    ['Quais entram', [
+      ['pz', 'Prazo mínimo', 'sessões', 1, 1, DS_KM, 'Só entram as situações em que a subida precisou de um prazo destas sessões ou mais para acontecer em todos os anos. Pode vender-se antes, assim que chegar ao alvo.'],
+      ['mv', 'Ou volume por dia', 'M USD', 1, 0, null, 'As ações que negoceiam este valor ou mais por dia ficam com todas as situações, seja qual for o prazo.']]],
     ['Alvo', [
       ['m', 'Parte da subida', '%', 5, 10, 100, 'O alvo é esta parte da subida que aconteceu em todos os anos.'],
       ['gm', 'Alvo mínimo', '%', 0.5, 0.5, 20, 'As situações com um alvo mais baixo não entram. De 0,5 em 0,5.'],
@@ -1199,6 +1222,9 @@
       '<li><b>Nos anos antigos</b> os preços estão ajustados aos desdobramentos da ação: podem ser diferentes dos que se viam na altura, mas a percentagem é a mesma.</li></ul>' +
       '<div class="ps-s5-dlg-a"><button class="ps-btn ps-btn-s" value="fechar">Fechar</button></div></form>';
   };
+  /* quais das situações ficam, por extenso; vazio se ficam todas */
+  var dsFicaTx = function (t) { return DS.pz <= 1 || DS.mv <= 0 ? '' : '<p><b>' + t + ':</b> só as situações em que a subida precisou de um prazo de ' + dsSes(DS.pz) + ' ou mais para acontecer em todos os anos, porque dão mais tempo às compras que começam mal. As ações que negoceiam ' + pctN(DS.mv) + ' M USD ou mais por dia ficam com todas. A venda é feita assim que chega ao alvo, muitas vezes nos primeiros dias.</p>'; };
+  var dsFicaNao = function () { return 'As situações desta ação que aconteceram em todos os anos precisaram de um prazo de menos de ' + dsSes(DS.pz) + ' e ela negoceia menos de ' + pctN(DS.mv) + ' M USD por dia, por isso não entram.'; };
   var dsPlInfoHtml = function () {
     var T = dsPlTudo(EST.S), c = T.P[0], ex = '', q = [];
     if (c) {
@@ -1209,6 +1235,7 @@
     return '<form method="dialog"><h3 id="ds-dlg-t">Como se escolhe o ótimo</h3>' +
       '<p><b>Até onde subiu sempre:</b> para cada semana e dia de entrada, vê-se a subida que a ação fez em todos os anos do histórico.</p>' +
       '<p><b>Alvo' + (DS.m < 100 ? ' com margem' : '') + ':</b> o alvo é ' + dsParte('essa', 'dessa') + ' subida e nunca passa de ' + pctN(dsPlTeto()) + '%.' + (DS.m < 100 ? ' Assim não se pede à ação tudo o que ela deu no ano mais fraco.' : '') + '</p>' +
+      dsFicaTx('Quais entram') +
       '<p><b>Saída pelo tempo:</b> se passar o máximo de sessões que demorou nos outros anos sem chegar ao alvo (o que nunca tinha acontecido), deixa de se esperar por ele. ' + dsFecha().replace('fecha', 'Fecha') + (DS.d > 0 ? ', por isso pode vender abaixo da compra' : '') + '. Ao fim de ' + dsLim() + ', vende-se ao fecho desse dia.</p>' +
       (dsSob() ? '<p><b>' + usd2(DS.v) + ' em cada compra:</b> fica a sequência de situações que mais rendeu no histórico, em que todas chegaram ao alvo. Se uma demorar e chegar o dia da seguinte, a seguinte compra-se na mesma, com outro ' + usd2(DS.v) + '.</p>' :
         '<p><b>Uma de cada vez:</b> o mesmo dinheiro passa de uma situação para a seguinte. Fica a sequência que mais rendeu no histórico, em que todas chegaram ao alvo.</p>') +
@@ -1325,8 +1352,8 @@
     var px = dsPlProx(soma(ref, 6 - isoDia(ref)));
     return '<div class="ps-ds-sem' + (ent.length ? ' ha' : '') + '"><h3>' + (fds ? 'Próxima semana' : 'Semana atual') + ': ' + e(intervaloTl(dataDe(i.ano, i.sem, 1), dataDe(i.ano, i.sem, 5))) + ' <span class="ps-mut">(semana ' + i.sem + ')</span></h3>' +
       '<p data-ds-ab>' + (ent.length ? '<b class="ps-pos">Há ' + ent.length + (ent.length === 1 ? ' entrada' : ' entradas') + ' em ' + e(EST.sym) + '.</b> ' + ent.map(function (o) { return 'Manter aberto até fazer +' + cG(o.c) + '% (' + o.c.acertos + ' em ' + o.c.esp + ' anos, em até ' + dsSes(o.c.k) + '): ' + est(o) + '.'; }).join(' ') :
-        '<b>Sem entradas em ' + e(EST.sym) + '.</b> ' + (R.hist < dsA() ? 'A ação tem ' + String(R.hist.toFixed(1)).replace('.', ',') + ' anos de histórico e são precisos ' + dsA() + '.' :
-          'Nenhuma situação que tenha acontecido em todos os anos tem entrada nesta semana.') +
+        '<b>Sem entradas em ' + e(EST.sym) + '.</b> ' + (!dsPlTudo(EST.S).P.length && dsPlTudo(EST.S).cortes ? dsFicaNao() : R.hist < dsA() ? 'A ação tem ' + String(R.hist.toFixed(1)).replace('.', ',') + ' anos de histórico e são precisos ' + dsA() + '.' :
+          'Nenhuma situação do ótimo tem entrada nesta semana.') +
         (px ? ' Próxima entrada: ' + DIAS[px.c.d] + ', ' + e(fmt(px.p)) + ', com alvo de +' + pctN(px.c.g) + '%' + ', que nos outros anos chegou em até ' + dsSes(px.c.k) + '.' : '')) + '</p>' +
       '<div class="ps-dtl-dias" role="group" aria-label="Dias da semana">' + dias + '</div></div>';
   };
@@ -1386,7 +1413,7 @@
     return '<form method="dialog"><h3 id="ds-dlg-t">Entradas do ótimo na semana ' + w + '</h3>' +
       (L.length ? '<ul class="ps-dtl-sit">' + li + '</ul>' : '<p>O ótimo para todos os anos não tem entradas nesta semana.</p>') +
       '<h3 class="ps-s5-dlg-h">O que dizem a estrela e os números</h3><p><b>Com estrela:</b> o dia de entrada do ótimo e o alvo. É a mesma situação que está na tabela do ótimo.</p>' +
-      '<p><b>Sem estrela:</b> em quantos anos a ação subiu +' + pctN(DS.gm) + '% em até ' + dsSes(kv) + ' com entrada nesse dia. Um dia pode ter acontecido em todos os anos e não estar no ótimo, porque só há uma operação aberta de cada vez.</p>' +
+      '<p><b>Sem estrela:</b> em quantos anos a ação subiu +' + pctN(DS.gm) + '% em até ' + dsSes(kv) + ' com entrada nesse dia. Um dia pode ter acontecido em todos os anos e não estar no ótimo, porque só fica a sequência que mais rendeu' + (DS.pz > 1 && DS.mv > 0 ? ' e, nas ações menos negociadas, só com prazos de ' + dsSes(DS.pz) + ' ou mais' : '') + '.</p>' +
       '<div class="ps-s5-dlg-a"><button class="ps-btn ps-btn-s" value="fechar">Fechar</button></div></form>';
   };
   var mapaDesc = function (R, sel) {
@@ -2827,6 +2854,7 @@
       '<li><b>Situação:</b> a mesma semana ISO (de segunda a sexta; a semana 1 é a que contém o dia 4 de janeiro) e o mesmo dia de entrada em todos os anos. Compra ao preço de abertura.</li>' +
       '<li><b>Aconteceu em todos os anos:</b> a subida foi atingida em até ' + c.k + ' sessões em todos os anos completos do histórico, com pelo menos ' + c.anos + ' anos.</li>' +
       '<li><b>Alvo:</b> ' + c.m + '% da subida que aconteceu em todos os anos, entre ' + pctN(c.gm) + '% e ' + pctN(c.t) + '%, de 0,5 em 0,5. Vende ao preço do alvo na primeira sessão em que o máximo lá chega.</li>' +
+      '<li><b>Quais entram:</b> as situações em que a subida precisou de um prazo de ' + c.pz + ' sessões ou mais para acontecer em todos os anos, ou as de ações que negoceiam ' + pctN(c.mv) + ' M USD ou mais por dia (mediana de 60 sessões).</li>' +
       '<li><b>Saída pelo tempo:</b> passado o prazo do ano mais lento, fecha no primeiro que ocorrer: voltar ao preço de compra ou chegar à ordem de venda, que baixa ' + pctN(c.d) + '% por sessão. Ao fim de ' + c.lim + ' sessões vende sempre, ao fecho.</li>' +
       '<li><b>Ótimo de cada ação:</b> a sequência de situações do ano que mais rendeu no histórico. Em cada ano do passado escolhe-se só com os anos anteriores, a partir de ' + c.y + ' anos de histórico, tal como na página de cada ação.</li>' +
       '<li><b>Melhores:</b> das situações do ótimo de todas as ações, as que no ano mais lento demoraram ' + ESC0.k + ' sessões ou mais, em ações com ' + ESC0.vol + ' M USD ou mais de volume por dia (mediana de 60 sessões) e com o último fecho abaixo da média de 200 sessões.</li>' +

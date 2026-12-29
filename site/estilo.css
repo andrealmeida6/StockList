@@ -1009,7 +1009,7 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-dc .ps-pl-cab{margin:0;min-height:32px}
 .ps-dc .ps-calc-i{height:37px}
 .ps-ds-pl.ps-dc h3{display:flex;align-items:center;margin:0}
-.ps-dc-g{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:14px}
+.ps-dc-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
 .ps-dc-s{min-width:0;padding:12px 12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .ps-dc-s h4{margin:0 0 10px;font-size:12.5px;color:var(--primary)}
 .ps-dc-s>div{display:grid;gap:12px}
