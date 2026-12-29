@@ -1050,3 +1050,8 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-tlp>.ps-per-w{margin:12px 18px 0}
 @media(max-width:640px){.ps-oo-t th,.ps-oo-t td{padding:7px 3px}.ps-oo-t thead th{white-space:normal}.ps-oo-t tbody th{min-width:0}}
 .ps-oo-dc .ps-dc-r{margin-bottom:0}.ps-s5-dlg .ps-sim{margin-bottom:12px}
+.ps-oo-dc .ps-oo-g{grid-template-columns:2fr 1fr 1fr}
+.ps-oo-dc .ps-oo-g .ps-dc-s>div{grid-template-columns:minmax(0,1fr)}
+.ps-oo-dc .ps-oo-g .ps-dc-s:first-child>div{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:700px){.ps-oo-dc .ps-oo-g,.ps-oo-dc .ps-oo-g .ps-dc-s:first-child>div{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.ps-tlp .ps-per-b{padding:0;border-radius:1px}.ps-tlp .ps-per-esc span:nth-child(even){display:none}}

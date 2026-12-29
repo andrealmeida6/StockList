@@ -110,8 +110,8 @@ const parte = async function (i, N, pq, saida, lista) {
 /* ficheiros do site. otimo_acoes.json: por ação [volume mediano por dia (USD), fecho face à média de 200 sessões (milésimas), anos com
    ganho, anos com compras, média por ano, pior ano (resultado), pior ano, situações], cada situação [semana, dia, alvo e subida em todos os
    anos (meios pontos), sessões do ano mais lento, do mais rápido, prazo da subida, anos em que aconteceu, pior queda a meio].
-   otimo_acoes_ops.json: as compras desde 2020 das ações que já tinham 10 anos completos, por colunas: a (ação), i e f (dias da compra e da
-   venda desde 01/01/2010), g (alvo, meios pontos), k (sessões do ano mais lento), n (anos completos), e (sessões aberta), t (1 alvo,
+   otimo_acoes_ops.json: todas as compras de «O que teria acontecido em cada ano» da página da ação (a partir de V.y anos de histórico), por colunas: a (ação), i e f (dias da compra e da
+   venda desde 01/01/2010), g (alvo, meios pontos), k (sessões do ano mais lento), n (anos de histórico), e (sessões aberta), t (1 alvo,
    2 pelo tempo, 3 limite, 0 aberta), x (venda / compra - 1) e d (dividendos) em 1e-5, v (volume na véspera, 1000 log10 USD), m (fecho da
    véspera face à média de 200 sessões, milésimas) e p (1000 log10 da compra / último fecho, para estimar o market cap na altura). */
 const juntar = function (pasta, saida, saidaOps) {
@@ -124,7 +124,7 @@ const juntar = function (pasta, saida, saidaOps) {
   cols.forEach(function (c) { O[c] = []; });
   S.forEach(function (s) {
     const x = A[s]; if (!x.P) return;
-    const prim = +x.de.slice(0, 4) + (x.prim ? 0 : 1), ops = x.O.filter(function (o) { return o[0] >= 2020 && o[0] - prim >= V.anos; });
+    const prim = +x.de.slice(0, 4), ops = x.O;
     if (ops.length) { const a = nomes.push(s) - 1; ops.forEach(function (o) { [a, o[5], o[20], o[3], o[4], o[0] - prim, o[6], o[7], o[8], o[9], o[15] == null ? 0 : o[15], o[17] == null ? 9999 : o[17], o[14]].forEach(function (v, i) { O[cols[i]].push(v); }); }); }
     if (!x.P.length) return;
     if (dia(x.ate) < lim) { fora.push(s); return; }                                       // deixou de negociar
@@ -134,7 +134,7 @@ const juntar = function (pasta, saida, saidaOps) {
   });
   const g = new Date().toISOString().slice(0, 10);
   fs.writeFileSync(saida, JSON.stringify({ gerado: g, dados_ate: ate, valores: V, total: S.length, fora: fora, acoes: acoes }));
-  fs.writeFileSync(saidaOps, JSON.stringify(Object.assign({ gerado: g, dados_ate: ate, desde: '2020-01-01', acoes: nomes }, O)));
+  fs.writeFileSync(saidaOps, JSON.stringify(Object.assign({ gerado: g, dados_ate: ate, desde: Math.min.apply(null, nomes.map(function (s) { return A[s].O[0][0]; })) + '-01-01', acoes: nomes }, O)));
   console.log(Object.keys(acoes).length + ' ações com ótimo, ' + fora.length + ' que deixaram de negociar, ' + O.a.length + ' compras; ' + fs.statSync(saida).size + ' e ' + fs.statSync(saidaOps).size + ' bytes');
 };
 

@@ -865,3 +865,14 @@ Resultado desde 2020 com 1 USD em cada compra, situações escolhidas em cada an
 ## 28/12/2026: tudo na outra máquina, nada no GitHub Actions
 
 Pedido do André. `scripts/diario.py` descarrega os preços, calcula o ótimo de todas as ações, confere uma amostra em Python e publica; as instruções para a outra máquina estão em `docs/correr-pendentes.md`. O `otimo_acoes.yml` foi apagado. A carga agendada do `precos.yml` é desligada pelo próprio programa na primeira carga feita com sucesso na outra máquina, para não haver dias sem preços. Sem essa carga deixa de haver o artefacto `parquets`, que `joao.yml`, `score.yml` e `otimo_previsao.yml` usavam: quando a Previsão precisar de ser refeita, esse cálculo tem de passar também para o `diario.py`.
+
+## 29/12/2026: Oportunidades com a mesma regra da página da ação
+
+Pedido do André: tem de haver consistência entre as duas páginas. «O que teria acontecido em cada ano» passa a ter todas as compras da página de cada ação: começa em 2015, a partir de 5 anos de histórico (antes 2020, com 10 anos). As próximas entradas já eram as mesmas (10 anos ou mais). «Todas» é o ótimo de todas as ações; o que se chamava «Ótimo» chama-se «Melhores», porque na página da ação o ótimo são todas. A calculadora tem o «Histórico inicial», como na página da ação. Conferido: a TSLA dá o mesmo nas duas páginas (10 de 12 anos com ganho, +0,1135 USD por ano).
+
+| 2015 a 2026, 1 USD por compra | Compras | Anos com ganho | Por compra | Total |
+| --- | --- | --- | --- | --- |
+| Todas | 436 580 | 6 de 12 | -0,03% | -134,46 USD |
+| Melhores | 11 912 | 10 de 12 | +0,45% | +53,83 USD |
+
+As condições das «Melhores» foram escolhidas com 2020 a 2026. Em 2015 a 2019, que não entraram nessa escolha, deram +0,50% por compra em 2 984 compras, com ganho em 3 de 5 anos (perda em 2015 e 2018).

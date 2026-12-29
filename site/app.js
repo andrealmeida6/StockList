@@ -182,7 +182,7 @@
       '<div class="ps-wrap"><div class="ps-ini"><div class="ps-ini-esq">' +
         '<section class="ps-card dock"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>As análises</h2></div><div class="ps-an-g">' +
           analiseIni(ICONES.gota, 'Pesquisa e página de cada ação', 'Qualquer ação pelo símbolo ou pelo nome: a série diária e quatro separadores, a estatística descritiva, a análise empírica com os modelos de Lévy, a Análise João e a Aplicação previsão.', num(nAcoes), 'ações', rota('pesquisa'), 'Pesquisar') +
-          analiseIni(ICONES.cal, 'Oportunidades sazonais', 'O ótimo de cada ação: as semanas e os dias do ano em que a subida aconteceu em todos os anos do histórico, com o alvo, a próxima entrada e o que teriam dado em cada ano desde 2020.', num(ooN().n), 'situações', rota('oportunidades'), 'Ver as oportunidades') +
+          analiseIni(ICONES.cal, 'Oportunidades sazonais', 'O ótimo de cada ação: as semanas e os dias do ano em que a subida aconteceu em todos os anos do histórico, com o alvo, a próxima entrada e o que teriam dado em cada ano.', num(ooN().n), 'situações', rota('oportunidades'), 'Ver as oportunidades') +
           analiseIni(ICONES.alvo, 'Previsão: scores e lucro com o ótimo', 'Por ação, o Score João (VECM, GJR-GARCH e simulação), o score do modelo treinado (regressão logística) e o lucro em ' + (OT26 ? OT26.ano : '2026') + ' com o ótimo da Aplicação previsão, com o filtro do market cap.', OT26 ? num(Object.keys(OT26I).length) : num(PV ? PV.acoes.length : 0), OT26 ? 'ações com o ótimo de ' + OT26.ano : 'ações com previsão', rota('previsao'), 'Ver a previsão') +
           iniAnS5() + iniAnApl() +
           analiseIni(ICONES.estrela, 'Método e validação', 'As fórmulas, os artigos aplicados, o backtest da previsão (Brier) e a verificação matemática independente de cada número; as fontes em Referências.', PV && PV.backtest ? num(PV.backtest.amostras) : '—', 'previsões no backtest', rota('metodo'), 'Ler o método') +
@@ -195,14 +195,14 @@
   /* --- Oportunidades (28/12/2026, pedido do André: «ter isso apanhado na página oportunidades») ------------------------
      O ótimo de cada ação, calculado para todas com a regra da página da ação (scripts/otimo_acoes.js, a partir das funções
      deste ficheiro). OA = site/dados/otimo_acoes.json: as situações do ótimo de cada ação. OP = site/dados/otimo_acoes_ops.json:
-     as compras desde 2020 das ações que já tinham 10 anos completos, escolhidas em cada ano só com os anos anteriores (lê-se
+     as compras de «O que teria acontecido em cada ano» de todas as ações, escolhidas em cada ano só com os anos anteriores (lê-se
      depois de a página aparecer). ESC são os valores da calculadora; ESC0 os de origem, que são a escolha a que a página chama
-     ótimo: a mesma para as próximas entradas, para o que aconteceu, para o Início e para a etiqueta «sazonal» da Previsão. */
+     «Melhores» (o ótimo, como na página da ação, são todas): a mesma para as próximas entradas, para o que aconteceu, para o Início e para a etiqueta «sazonal» da Previsão. */
   var MC_BINS = [['nano', '< 50 M USD', 0, 5e7], ['micro', '50 a 300 M USD', 5e7, 3e8], ['small', '300 M a 2 mM USD', 3e8, 2e9],
                  ['mid', '2 a 10 mM USD', 2e9, 1e10], ['large', '> 10 mM USD', 1e10, Infinity]];
   var mcBin = function (v) { if (!v) return 'sem'; for (var i = 0; i < MC_BINS.length; i++) if (v < MC_BINS[i][3]) return MC_BINS[i][0]; return 'large'; };
   var mcOk = function (v) { return U.mc === '0' || mcBin(v) === U.mc; };
-  var ESC0 = { k: 20, vol: 10, med: 1, gm: 1, anos: 10, v: 1, custo: 0.2 }, ESC = {}, ESC_F = ['k', 'vol', 'med', 'gm', 'anos'], ESC_T = { k: 1, vol: 0, med: 0, gm: 1, anos: 10 };
+  var ESC0 = { k: 20, vol: 10, med: 1, gm: 1, anos: 10, y: 5, v: 1, custo: 0.2 }, ESC = {}, ESC_F = ['k', 'vol', 'med', 'gm', 'anos', 'y'], ESC_T = { k: 1, vol: 0, med: 0, gm: 1, anos: 10, y: 5 };
   Object.keys(ESC0).forEach(function (k) { ESC[k] = ESC0[k]; });
   var escIgual = function (B) { return ESC_F.every(function (k) { return ESC[k] === B[k]; }); };
   /* todas as situações, uma linha por situação */
@@ -397,7 +397,7 @@
     var r = [], n = OP.a.length, vm = E.vol > 0 ? Math.round(1000 * Math.log10(E.vol * 1e6)) : -1, g = Math.round(E.gm * 2), q = filtros ? U.q.trim().toLowerCase() : '', d = filtros ? +U.dia : 0, mc = filtros && U.mc !== '0';
     var tx = q ? OP.acoes.map(function (s) { return ooTexto(s).indexOf(q) >= 0; }) : null;
     for (var i = 0; i < n; i++) {
-      if (OP.k[i] < E.k || OP.n[i] < E.anos || OP.g[i] < g || OP.v[i] < vm || (E.med && !(OP.m[i] < 0))) continue;
+      if (OP.k[i] < E.k || OP.n[i] < E.y || OP.g[i] < g || OP.v[i] < vm || (E.med && !(OP.m[i] < 0))) continue;
       if (d && (OP.i[i] - 3) % 7 + 1 !== d) continue;
       if (tx && !tx[OP.a[i]] && String(OP.sem[i]) !== q) continue;
       if (mc && mcBin(ooCap(i)) !== U.mc) continue;
@@ -565,7 +565,8 @@
   var OO_CAMPOS = [
     ['Situações', [
       ['k', 'Ano mais lento, pelo menos', 'sessões', 1, 1, 63, 'Sessões que a subida demorou no ano em que demorou mais. Com um valor alto ficam as situações que já deram tempo à ação.'],
-      ['anos', 'Anos mínimos', 'anos', 1, 10, 17, 'Anos completos de histórico, todos com a subida.'],
+      ['anos', 'Anos mínimos', 'anos', 1, 10, 17, 'Anos de histórico que a situação tem de ter, todos certos, nas próximas entradas.'],
+      ['y', 'Histórico inicial', 'anos', 1, 5, 16, 'Anos de histórico antes do primeiro ano de «O que teria acontecido em cada ano». Em cada compra, a situação tinha acontecido em todos os anos até aí.'],
       ['gm', 'Alvo mínimo', '%', 0.5, 1, 3, 'As situações com um alvo mais baixo não entram. De 0,5 em 0,5.']]],
     ['Ação', [
       ['vol', 'Volume por dia, pelo menos', 'M USD', 'any', 0, 10000, 'Valor negociado por dia (mediana de 60 sessões). No passado conta o da véspera de cada compra; nas próximas entradas, o de hoje.'],
@@ -598,21 +599,21 @@
   var ooI = function (v, rot, t) { return '<button type="button" class="ps-ds-i" data-a="ooInfo" data-v="' + v + '" data-dica="' + e(t) + '" aria-label="' + e(rot + ': ' + t) + '" aria-haspopup="dialog">i</button>'; };
   var ooEscolhaHtml = function () {
     var n = ooLista().filter(function (o) { return ooCabe(o, ESC0); }).length;
-    return '<div class="ps-oo-esc"><span class="ps-per-at" role="group" aria-label="Situações a ver"><button type="button" data-a="ooEsc" data-v="o" aria-pressed="' + escIgual(ESC0) + '">★ Ótimo (' + num(n) + ')</button><button type="button" data-a="ooEsc" data-v="t" aria-pressed="' + escIgual(ESC_T) + '">Todas (' + num(ooLista().length) + ')</button></span>' +
-      ooI('otimo', 'Ótimo', 'Quais são as situações do ótimo e o que teriam dado. Clique para saber mais.') + '</div>';
+    return '<div class="ps-oo-esc"><span class="ps-per-at" role="group" aria-label="Situações a ver"><button type="button" data-a="ooEsc" data-v="o" aria-pressed="' + escIgual(ESC0) + '">★ Melhores (' + num(n) + ')</button><button type="button" data-a="ooEsc" data-v="t" aria-pressed="' + escIgual(ESC_T) + '">Todas (' + num(ooLista().length) + ')</button></span>' +
+      ooI('otimo', 'Melhores', 'Quais são as melhores situações e o que teriam dado. Clique para saber mais.') + '</div>';
   };
   var ooCalcHtml = function () {
     return '<section class="ps-dc ps-oo-dc" data-oo-calc><div class="ps-pl-cab"><h3><button type="button" class="ps-ds-abb" data-a="ooCalcAb" aria-expanded="' + !!U.ooAb + '" aria-controls="oo-calc">Calculadora</button>&nbsp;' + ooI('calc', 'Calculadora', 'O que muda cada valor. Clique para saber mais.') + '</h3><button type="button" class="ps-btn ps-btn-s" data-a="ooRepor">Repor</button></div>' +
       '<div id="oo-calc"' + (U.ooAb ? '' : ' hidden') + '><div class="ps-dc-g ps-oo-g">' + OO_CAMPOS.map(function (g, i) { return '<div class="ps-dc-s" role="group" aria-labelledby="oo-g-' + i + '"><h4 id="oo-g-' + i + '">' + g[0] + '</h4><div>' + g[1].map(ooCampo).join('') + '</div></div>'; }).join('') + '</div><div class="ps-dc-r" data-oo-res aria-live="polite"></div></div></section>';
   };
-  /* resultado de todas as compras desde 2020 com os valores da calculadora e, se algum mudou, com os de origem */
+  /* resultado de todas as compras com os valores da calculadora e, se algum mudou, com os de origem */
   var ooRes = function (E) { var l = ooSel(E), c = ooConta(l, E.custo); c.A = ooAnos(l, E.custo); c.g = c.A.filter(function (a) { return a.r > 0; }).length; c.p = c.A.slice().sort(function (a, b) { return a.r - b.r; })[0]; return c; };
   var ooCalcRes = function () {
     if (!OP) return '';
     var lin = function (rot, c, v) {
       return '<tr><th scope="row">' + rot + '</th><td>' + num(c.n) + '</td>' + (c.n ? '<td>' + c.g + ' de ' + c.A.length + '</td><td class="' + ooCl(c.r) + '">' + ooPc(c.r, c.n) + '</td><td class="' + ooCl(c.r) + '">' + usd2(c.r / c.A.length * v, true) + '</td><td class="ps-oo-x ' + ooCl(c.p.r) + '">' + usd2(c.p.r * v, true) + ' <span class="ps-mut">(' + c.p.y + ')</span></td>' : '<td>—</td><td>—</td><td>—</td><td class="ps-oo-x">—</td>') + '</tr>';
     };
-    return '<table class="ps-sim ps-pl-t" aria-label="O que teria acontecido desde 2020 com estes valores"><thead><tr><th scope="col">Desde ' + OP.desde.slice(0, 4) + '</th><th scope="col">Compras</th><th scope="col">Anos com ganho</th><th scope="col">Por compra</th><th scope="col">Média por ano</th><th scope="col" class="ps-oo-x">Pior ano</th></tr></thead><tbody>' +
+    return '<table class="ps-sim ps-pl-t" aria-label="O que teria acontecido com estes valores"><thead><tr><th scope="col">Desde ' + OP.desde.slice(0, 4) + '</th><th scope="col">Compras</th><th scope="col">Anos com ganho</th><th scope="col">Por compra</th><th scope="col">Média por ano</th><th scope="col" class="ps-oo-x">Pior ano</th></tr></thead><tbody>' +
       lin('Estes valores', ooRes(ESC), ESC.v) + (Object.keys(ESC0).some(function (k) { return ESC[k] !== ESC0[k]; }) ? lin('De origem', ooRes(ESC0), ESC0.v) : '') + '</tbody></table>';
   };
   /* marca os campos mudados, os botões da escolha e o resultado da calculadora */
@@ -635,9 +636,9 @@
     var a = OP && ooRes(ESC0), t = OP && ooRes(Object.assign({}, ESC0, ESC_T)), li = function (n, c) { return '<tr><th scope="row">' + n + '</th><td>' + num(c.n) + '</td><td>' + c.g + ' de ' + c.A.length + '</td><td>' + ooPc(c.r, c.n) + '</td></tr>'; };
     return '<form method="dialog"><h3 id="oo-dlg-t">O ótimo de todas as ações</h3>' +
       '<p>Cada ação tem o seu ótimo, com a regra da página da ação: a mesma semana e o mesmo dia de entrada, uma subida que aconteceu em todos os anos (' + D0.anos + ' ou mais) e um alvo a ' + D0.m + '% dessa subida, no máximo ' + pctN(D0.t) + '%. Compra na abertura e vende no alvo. Se demorar mais do que nos outros anos, fecha no primeiro que ocorrer: voltar ao preço de compra ou chegar à ordem que baixa ' + pctN(D0.d) + '% por sessão, e ao fim de ' + D0.lim + ' sessões vende sempre.</p>' +
-      '<p>Dessas situações, a página mostra as que, juntas, deram ganho em mais anos:</p><ul><li>o ano mais lento demorou <b>' + ESC0.k + ' sessões ou mais</b>;</li><li>a ação negoceia <b>' + ESC0.vol + ' M USD ou mais por dia</b>;</li><li>na véspera da compra, o preço está <b>abaixo da média das últimas 200 sessões</b>.</li></ul>' +
-      (a ? '<table class="ps-sim ps-pl-t" aria-label="Resultado desde 2020"><thead><tr><th scope="col">Desde ' + OP.desde.slice(0, 4) + '</th><th scope="col">Compras</th><th scope="col">Anos com ganho</th><th scope="col">Por compra</th></tr></thead><tbody>' + li('★ Ótimo', a) + li('Todas', t) + '</tbody></table>' : '') +
-      '<p>Em cada ano, as situações são escolhidas só com os anos anteriores e os custos já estão descontados. Os três limites foram escolhidos a olhar para estes mesmos anos e a lista só tem ações que ainda hoje negoceiam, por isso conte com menos no futuro.</p>' + fim;
+      '<p>«Todas» são as situações do ótimo de todas as ações, as mesmas que se veem na página de cada uma. As «Melhores» são as que cumprem estas três condições:</p><ul><li>o ano mais lento demorou <b>' + ESC0.k + ' sessões ou mais</b>;</li><li>a ação negoceia <b>' + ESC0.vol + ' M USD ou mais por dia</b>;</li><li>na véspera da compra, o preço está <b>abaixo da média das últimas 200 sessões</b>.</li></ul>' +
+      (a ? '<table class="ps-sim ps-pl-t" aria-label="Resultado em todos os anos"><thead><tr><th scope="col">Desde ' + OP.desde.slice(0, 4) + '</th><th scope="col">Compras</th><th scope="col">Anos com ganho</th><th scope="col">Por compra</th></tr></thead><tbody>' + li('★ Melhores', a) + li('Todas', t) + '</tbody></table>' : '') +
+      '<p>Em cada ano, as situações são escolhidas só com os anos anteriores, a partir de ' + D0.y + ' anos de histórico, e os custos já estão descontados. As três condições foram escolhidas com os anos de 2020 a 2026. A lista só tem ações que ainda hoje negoceiam, por isso conte com menos no futuro.</p>' + fim;
   };
 
   /* volta a desenhar a linha do tempo sem perder o deslizamento horizontal (no telemóvel) */
@@ -1700,7 +1701,7 @@
     var nt = main.querySelector('[data-pv-n]'); if (nt) nt.textContent = num(total) + ' de ' + num(PV.acoes.length) + ' ações';
     if (!total) return '<tr><td colspan="6" class="ps-vazio">Nenhuma ação com esta pesquisa e este market cap.</td></tr>';
     return l.map(function (x) {
-      return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Ação"><span class="ps-pv-a"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a>' + (IDX_S[x.s] ? ' <span class="ps-chip rev" title="Tem situações no ótimo da página Oportunidades">sazonal</span>' : '') + '<small>' + e(x.nome || x.s) + ', ' + e(mercadoDe(x.s)) + (x.mc ? ', ' + mcap(x.mc) : '') + '</small></span></td>' +
+      return '<tr class="liga" data-ir="acao/' + e(x.s) + '"><td data-l="Ação"><span class="ps-pv-a"><a class="ps-mono" href="' + rota('acao/' + encodeURIComponent(x.s)) + '">' + e(x.s) + '</a>' + (IDX_S[x.s] ? ' <span class="ps-chip rev" title="Tem situações entre as melhores da página Oportunidades">sazonal</span>' : '') + '<small>' + e(x.nome || x.s) + ', ' + e(mercadoDe(x.s)) + (x.mc ? ', ' + mcap(x.mc) : '') + '</small></span></td>' +
         '<td data-l="Indústria">' + e(industriaDe(x.s, x.ind)) + '</td>' +
         celScoreJ(x.s) + celTreinado(x.s) + celOt26(x.s) +
         '<td data-l="Fecho" class="dir"' + dn(x.fecho) + (x.d ? ' title="Fecho de ' + e(fmt(deStr(x.d))) + ': o Yahoo ainda não tinha a sessão seguinte"' : '') + '>' + preco(x.fecho) + '</td></tr>';
@@ -2827,8 +2828,8 @@
       '<li><b>Aconteceu em todos os anos:</b> a subida foi atingida em até ' + c.k + ' sessões em todos os anos completos do histórico, com pelo menos ' + c.anos + ' anos.</li>' +
       '<li><b>Alvo:</b> ' + c.m + '% da subida que aconteceu em todos os anos, entre ' + pctN(c.gm) + '% e ' + pctN(c.t) + '%, de 0,5 em 0,5. Vende ao preço do alvo na primeira sessão em que o máximo lá chega.</li>' +
       '<li><b>Saída pelo tempo:</b> passado o prazo do ano mais lento, fecha no primeiro que ocorrer: voltar ao preço de compra ou chegar à ordem de venda, que baixa ' + pctN(c.d) + '% por sessão. Ao fim de ' + c.lim + ' sessões vende sempre, ao fecho.</li>' +
-      '<li><b>Ótimo de cada ação:</b> a sequência de situações do ano que mais rendeu no histórico. Em cada ano do passado escolhe-se só com os anos anteriores.</li>' +
-      '<li><b>Ótimo da página:</b> das situações de todas as ações, as que no ano mais lento demoraram ' + ESC0.k + ' sessões ou mais, em ações com ' + ESC0.vol + ' M USD ou mais de volume por dia (mediana de 60 sessões) e com o último fecho abaixo da média de 200 sessões.</li>' +
+      '<li><b>Ótimo de cada ação:</b> a sequência de situações do ano que mais rendeu no histórico. Em cada ano do passado escolhe-se só com os anos anteriores, a partir de ' + c.y + ' anos de histórico, tal como na página de cada ação.</li>' +
+      '<li><b>Melhores:</b> das situações do ótimo de todas as ações, as que no ano mais lento demoraram ' + ESC0.k + ' sessões ou mais, em ações com ' + ESC0.vol + ' M USD ou mais de volume por dia (mediana de 60 sessões) e com o último fecho abaixo da média de 200 sessões.</li>' +
       '<li><b>Resultado:</b> ' + usd2(ESC0.v) + ' em cada compra, com os dividendos recebidos e ' + pctN(ESC0.custo) + '% de custos por operação.</li></ul>' +
       '<h2>Dados</h2><p>Preços diários do Yahoo Finance desde 2010 para as ' + num(D.resumo.acoes_total) + ' ações ativas dos EUA do AllSTK.xlsx, guardados em Parquet no Supabase. ' +
       'Atualizado a ' + e(fmt(deStr(D.gerado))) + ' com cotações até ' + e(fmt(deStr(D.dados_ate))) + '. Os preços (open e high) estão ajustados a desdobramentos, não a dividendos.</p>' +
@@ -2851,7 +2852,7 @@
         '</tbody></table></div><p class="ps-small ps-mut">Put europeia com S = K = 100, T = 1, r = 0, σ = 0,12 e Variance Gamma θ = −0,33, κ = 0,16 (os parâmetros da secção 5). Os valores do artigo com saltos e de Frey–Stremme não se reproduzem a partir dos parâmetros indicados: com ρ = 0 a Tabela 1 do artigo dá 10,243 para S = 100, e o valor exato da PIDE (31) com a difusão σ = 0,12 e os saltos VG é 8,302 (só com os saltos VG seria 6,793); o artigo aproxima o integral por uma expansão de Taylor de 1.ª ordem e não diz como limita a cobertura perto da maturidade.</p>' : '') +
       '<h2>Cuidados</h2><div class="ps-aviso">Isto é uma análise estatística do passado, não uma recomendação de investimento.</div><ul>' +
       '<li>Com ' + num(D.resumo.acoes_total) + ' ações e cerca de 260 combinações de semana e dia em cada uma, há situações que aconteceram em todos os anos por acaso. Por isso o resultado de cada ano é sempre medido em anos que não entraram na escolha das situações.</li>' +
-      '<li>Os três limites do ótimo da página foram escolhidos a olhar para os resultados desde 2020: o futuro pode render menos.</li>' +
+      '<li>As três condições das melhores situações foram escolhidas a olhar para os resultados de 2020 a 2026: o futuro pode render menos.</li>' +
       '<li>A lista só tem ações que ainda negoceiam. As que saíram da bolsa não entram, e entre elas há perdas que aqui não se veem.</li>' +
       '<li>Uma ordem no alvo pode não ser executada se o máximo do dia só lhe tocar, e a abertura pode ter um preço diferente do que se consegue.</li></ul>' +
       '</div></section>' + (PV ? analisePrevisao() : '') + '</div>';
