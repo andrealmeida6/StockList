@@ -721,7 +721,7 @@
     var opOrd = ops([['data', 'Próxima entrada'], ['sb', 'Maior subida'], ['anos', 'Mais anos'], ['vol', 'Maior volume'], ['acao', 'Ação']].map(function (x) { return [x[0], 'Ordenar: ' + x[1]]; }), U.ord);
     U.opl = 100; if (OP) OO_SEL = ooSel(ESC, true);
     setTimeout(function () { carregarOps(); redesenharPassado(); ooSinc(); }, 0);
-    return '<div class="ps-pag"><header class="ps-pag-head"><h1>Oportunidades&nbsp;' + ooI('otimo', 'Oportunidades', 'Como se escolhem e o que teriam dado. Clique para saber mais.') + '</h1><p>As melhores situações entre as que aconteceram em todos os anos do histórico de cada ação: quando entrar, até onde manter aberto e o que teriam dado.</p></header>' +
+    return '<div class="ps-pag"><header class="ps-pag-head"><h1>Oportunidades&nbsp;' + ooI('otimo', 'Oportunidades', 'Como se escolhem e o que teriam dado. Clique para saber mais.') + '</h1><p>As melhores situações entre as que aconteceram em todos os anos do histórico de cada ação.</p></header>' +
       '<section class="ps-card"><div class="ps-filtros"><input class="ps-in" type="search" placeholder="Pesquisar ação, empresa, indústria ou nº da semana" aria-label="Pesquisar" data-f="q" value="' + e(U.q) + '">' +
       '<select class="ps-sel" data-f="dia" aria-label="Dia de entrada">' + opDia + '</select><select class="ps-sel" data-f="mc" aria-label="Market cap">' + opMc + '</select><select class="ps-sel" data-f="ord" aria-label="Ordenar">' + opOrd + '</select>' + ooPosHtml() + '</div>' +
       ooCalcHtml() + '<div class="ps-tl" data-timeline>' + timeline() + '</div>' +

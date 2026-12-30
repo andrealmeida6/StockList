@@ -928,3 +928,7 @@ Pedido do André: ver só as ações que, com os critérios aplicados, tiveram t
 | 5 | 1 005 | +2,35 USD | +0,23% | 5 de 7 | +0,43% |
 
 Ter sido sempre positiva até aí não tornou a ação melhor por compra no ano seguinte. Contas em Python independentes, iguais às da página.
+
+## Oportunidades: introdução mais curta (30/12/2026)
+
+Pedido do André: a introdução fica só com «As melhores situações entre as que aconteceram em todos os anos do histórico de cada ação.»
