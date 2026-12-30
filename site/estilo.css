@@ -60,6 +60,7 @@ button,input,select{font:inherit;color:inherit}
 .ps-in:focus,.ps-sel:focus{outline:2px solid var(--secondary);outline-offset:0;border-color:transparent}
 .ps-filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line-soft)}
 .ps-filtros .ps-in{flex:1;min-width:180px}
+.ps-filtros .ps-sel{max-width:100%}
 
 /* 3. CABEÇALHO ------------------------------------------------------------- */
 .ps-h{position:sticky;top:env(safe-area-inset-top,0px);z-index:1030;background:rgba(255,255,255,.95);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
@@ -1037,6 +1038,9 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 @media(max-width:640px){.ps-dc-t thead,.ps-dc-t td:nth-child(4){display:none}.ps-dc-t,.ps-dc-t tbody{display:block}.ps-dc-t tr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-bottom:1px solid var(--line-soft)}.ps-dc-t .g{padding:12px 0 6px}.ps-dc-t th,.ps-dc-t td,.ps-dc-t .g th{padding:0;border:0}.ps-dc-t td:nth-child(2){grid-row:2;grid-column:1/-1;color:var(--muted)}}
 
 /* Oportunidades com o ótimo de todas as ações (28/12/2026) */
+.ps-oo-pos{display:inline-flex;align-items:center;gap:6px;position:relative}
+.ps-oo-pos .ps-btn{white-space:nowrap}
+.ps-oo-pos .ps-btn[aria-pressed="true"]{background:var(--primary);border-color:var(--primary);color:#fff}
 .ps-oo-dc{padding:12px 18px;border-bottom:1px solid var(--line-soft)}
 .ps-oo-dc h3{display:flex;align-items:center;margin:0;font-size:14.5px}
 .ps-oo-dc .ps-oo-g{grid-template-columns:1.5fr 1fr 1fr}

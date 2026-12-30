@@ -912,3 +912,19 @@ Pedido do André: a página é só para as situações que são mesmo uma oportu
 ## Oportunidades: cada ano abre e mostra como se chega ao resultado (30/12/2026)
 
 Pedido do André. Na tabela por ano e em «Como fecharam», a coluna «Lucro (por compra)» passa a «Resultado». Cada ano abre com as linhas de «Como fecharam» só com as compras desse ano (`tabelaSaidas(T, l, ano)` em `site/app.js`, estado em `U.ooAnos`), e respeita o período, os filtros, a semana escolhida e a calculadora. O Total não abre, porque a tabela «Como fecharam» logo abaixo já é o seu detalhe. Os 12 anos foram conferidos com contas em Python a partir de `otimo_acoes_ops.json`, com os valores de origem e com outros valores na calculadora.
+
+## Oportunidades: só ações sempre positivas (30/12/2026)
+
+Pedido do André: ver só as ações que, com os critérios aplicados, tiveram todos os anos positivos. Botão «Só ações sempre positivas» junto aos filtros, desligado por omissão; segue a calculadora (`ooPos` em `site/app.js`).
+
+- **Próximas entradas:** ações com ganho em todos os anos em que houve compras com os critérios, com dividendos e custos. Dados até 29/12/2026: 461 das 939 ações, 1 077 das 2 073 situações. 87 dessas ações só têm 1 ano com compras e 82 têm 2; 169 têm 5 ou mais.
+- **O que teria acontecido:** em cada ano entram só as ações com ganho em todos os anos anteriores (com todos os anos, a tabela dava sempre ganho).
+
+| Anos anteriores exigidos | Compras | Resultado | Por compra | Anos com ganho | Todas, nos mesmos anos |
+| --- | --- | --- | --- | --- | --- |
+| 1 (na página) | 6 083 | +27,35 USD | +0,45% | 10 de 11 | +0,49% |
+| 2 | 4 312 | +23,50 USD | +0,54% | 10 de 10 | +0,45% |
+| 3 | 2 902 | +14,31 USD | +0,49% | 9 de 9 | +0,44% |
+| 5 | 1 005 | +2,35 USD | +0,23% | 5 de 7 | +0,43% |
+
+Ter sido sempre positiva até aí não tornou a ação melhor por compra no ano seguinte. Contas em Python independentes, iguais às da página.

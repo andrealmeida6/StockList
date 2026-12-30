@@ -9,7 +9,7 @@
 (function () {
   'use strict';
 
-  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, opl: 100, ooAb: false, ooAnos: {}, pq: '', plim: 100, pmc0: 0, pmc1: 60, aq: '', am: 'l', alim: 200, tlp: null, pa: false, mc: '0', per: null };
+  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, opl: 100, ooAb: false, pos: false, ooAnos: {}, pq: '', plim: 100, pmc0: 0, pmc1: 60, aq: '', am: 'l', alim: 200, tlp: null, pa: false, mc: '0', per: null };
   var OA = null, OP = null;   // site/dados/otimo_acoes.json e otimo_acoes_ops.json (página Oportunidades e Início)
   var main = document.getElementById('conteudo');
   var DIAS = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'];
@@ -227,9 +227,10 @@
   };
   var ooTexto = function (s) { var x = SIMB_I[s] || {}; return (s + ' ' + (x.n || '') + ' ' + (x.i || '')).toLowerCase(); };
   var opsBase = function () {
-    var q = U.q.trim().toLowerCase();
+    var q = U.q.trim().toLowerCase(), X = U.pos ? ooPos() : null;
+    if (U.pos && !X) return [];                                 // as compras ainda não chegaram
     return ooLista().filter(function (o) {
-      return ooCabe(o, ESC) && (U.dia === '0' || +U.dia === o.d) && mcOk((SIMB_I[o.s] || {}).mc) && (!q || String(o.w) === q || ooTexto(o.s).indexOf(q) >= 0);
+      return ooCabe(o, ESC) && (!X || X.ok[o.s]) && (U.dia === '0' || +U.dia === o.d) && mcOk((SIMB_I[o.s] || {}).mc) && (!q || String(o.w) === q || ooTexto(o.s).indexOf(q) >= 0);
     }).map(function (o) { return { o: o, p: ooProx(o).getTime ? ooProx(o) : null }; });
   };
   /* linha do tempo: U.tl = 'w:<segunda-feira AAAA-MM-DD>' (semana), 'm:AAAA-MM' (mês) ou null */
@@ -391,15 +392,33 @@
     return j;
   };
   var ooCap = function (i) { var x = SIMB_I[OP.acoes[OP.a[i]]]; return x && x.mc ? x.mc * Math.pow(10, OP.p[i] / 1000) : 0; };
-  /* compras que cabem em E; com `filtros`, também na pesquisa, no dia de entrada e no market cap da página */
+  /* «Só ações sempre positivas» (30/12/2026, pedido do André): por ação, o resultado de cada ano com as compras que cabem na
+     calculadora. ok[ação] = n.º de anos com compras, se todos deram ganho (próximas entradas). No passado conta só o que se
+     sabia: em cada ano entram as ações com ganho em todos os anos anteriores (passa(i)); com todos os anos dava sempre ganho. */
+  var ooPos = function () {
+    if (!OP) return null;
+    var ch = Object.keys(ESC0).filter(function (k) { return k !== 'v'; }).map(function (k) { return ESC[k]; }).join();
+    if (ooPos.ch === ch && ooPos.op === OP) return ooPos.r;
+    var R = {}, ok = {}, de = {}, ate = {};
+    ooSel(ESC).forEach(function (i) { var a = OP.a[i], g = R[a] || (R[a] = {}); g[OP.ano[i]] = (g[OP.ano[i]] || 0) + ooR(i, ESC.custo); });
+    Object.keys(R).forEach(function (a) {
+      var A = Object.keys(R[a]).map(Number), mau = A.filter(function (y) { return !(R[a][y] > 0); });
+      de[a] = Math.min.apply(null, A); ate[a] = mau.length ? Math.min.apply(null, mau) : Infinity;
+      if (!mau.length) ok[OP.acoes[a]] = A.length;
+    });
+    ooPos.ch = ch; ooPos.op = OP;
+    return (ooPos.r = { ok: ok, passa: function (i) { var a = OP.a[i], y = OP.ano[i]; return de[a] < y && y <= ate[a]; } });
+  };
+  /* compras que cabem em E; com `filtros`, também na pesquisa, no dia de entrada, no market cap e na opção «sempre positivas» da página */
   var ooSel = function (E, filtros) {
     var r = [], n = OP.a.length, vm = E.vol > 0 ? Math.round(1000 * Math.log10(E.vol * 1e6)) : -1, g = Math.round(E.gm * 2), q = filtros ? U.q.trim().toLowerCase() : '', d = filtros ? +U.dia : 0, mc = filtros && U.mc !== '0';
-    var tx = q ? OP.acoes.map(function (s) { return ooTexto(s).indexOf(q) >= 0; }) : null;
+    var X = filtros && U.pos ? ooPos() : null, tx = q ? OP.acoes.map(function (s) { return ooTexto(s).indexOf(q) >= 0; }) : null;
     for (var i = 0; i < n; i++) {
       if (OP.k[i] < E.k || OP.n[i] < E.y || OP.g[i] < g || OP.v[i] < vm || (E.med && !(OP.m[i] < 0))) continue;
       if (d && (OP.i[i] - 3) % 7 + 1 !== d) continue;
       if (tx && !tx[OP.a[i]] && String(OP.sem[i]) !== q) continue;
       if (mc && mcBin(ooCap(i)) !== U.mc) continue;
+      if (X && !X.passa(i)) continue;
       r.push(i);
     }
     return r;
@@ -561,7 +580,7 @@
     OP_EST = 'a carregar';
     fetch('site/dados/otimo_acoes_ops.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (j) { OP = ooPreparar(j); OP_EST = 'ok'; }).catch(function (err) { OP_EST = err.message; })
-      .then(function () { redesenharPassado(); ooSinc(); });
+      .then(function () { if (U.pos) { ooCorpo(); redesenharTl(); } redesenharPassado(); ooSinc(); });
   };
   /* --- calculadora: [chave, nome, unidade ou opções, passo, mínimo, máximo, o que muda] --- */
   var OO_CAMPOS = [
@@ -599,6 +618,18 @@
     i.value = ESC[k]; i.classList.remove('ps-calc-err'); if (ESC[k] !== v) ooRefazer();
   };
   var ooI = function (v, rot, t) { return '<button type="button" class="ps-ds-i" data-a="ooInfo" data-v="' + v + '" data-dica="' + e(t) + '" aria-label="' + e(rot + ': ' + t) + '" aria-haspopup="dialog">i</button>'; };
+  /* a opção «Só ações sempre positivas»: o número são as ações com próximas entradas */
+  var ooPosHtml = function () {
+    return '<span class="ps-oo-pos"><button type="button" class="ps-btn" data-a="ooPosAb" aria-pressed="' + U.pos + '">Só ações sempre positivas<span data-oo-npos></span></button>' + ooI('pos', 'Só ações sempre positivas', 'Ações que, com os critérios desta página, tiveram ganho em todos os anos com compras. Clique para saber mais.') + '</span>';
+  };
+  var ooGanTx = function () { return U.pos ? 'Anos com ganho com os critérios' : 'Anos com ganho na ação'; };
+  var ooPosSinc = function () {
+    var b = main.querySelector('[data-a="ooPosAb"]'), X = ooPos(), g = main.querySelector('[data-oo-gan]'), ac = {}; if (!b) return;
+    b.setAttribute('aria-pressed', String(U.pos));
+    if (X) ooLista().forEach(function (o) { if (X.ok[o.s] && ooCabe(o, ESC)) ac[o.s] = 1; });
+    b.querySelector('[data-oo-npos]').textContent = X ? ' (' + num(Object.keys(ac).length) + ')' : '';
+    if (g) { g.textContent = ooGanTx(); g.title = U.pos ? 'Anos com ganho, contando só as compras que cumprem os critérios desta página' : 'Anos com ganho com todas as situações do ótimo da ação'; }
+  };
   var ooCalcHtml = function () {
     return '<section class="ps-dc ps-oo-dc" data-oo-calc><div class="ps-pl-cab"><h3><button type="button" class="ps-ds-abb" data-a="ooCalcAb" aria-expanded="' + !!U.ooAb + '" aria-controls="oo-calc">Calculadora</button>&nbsp;' + ooI('calc', 'Calculadora', 'O que muda cada valor. Clique para saber mais.') + '</h3><button type="button" class="ps-btn ps-btn-s" data-a="ooRepor">Repor</button></div>' +
       '<div id="oo-calc"' + (U.ooAb ? '' : ' hidden') + '><div class="ps-dc-g ps-oo-g">' + OO_CAMPOS.map(function (g, i) { return '<div class="ps-dc-s" role="group" aria-labelledby="oo-g-' + i + '"><h4 id="oo-g-' + i + '">' + g[0] + '</h4><div>' + g[1].map(ooCampo).join('') + '</div></div>'; }).join('') + '</div><div class="ps-dc-r" data-oo-res aria-live="polite"></div></div></section>';
@@ -615,6 +646,7 @@
   };
   /* marca os campos mudados e o resultado da calculadora */
   var ooSinc = function () {
+    ooPosSinc();
     var c = main.querySelector('[data-oo-calc]'); if (!c) return;
     var mu = Object.keys(ESC0).filter(function (k) { return ESC[k] !== ESC0[k]; });
     [].forEach.call(c.querySelectorAll('[data-oo-c]'), function (x) { var m = mu.indexOf(x.getAttribute('data-oo-c')) >= 0; x.classList.toggle('mudou', m); x.querySelector('[data-a="ooVolta"]').hidden = !m; });
@@ -629,6 +661,15 @@
     if (v === 'calc') return '<form method="dialog"><h3 id="oo-dlg-t">O que muda cada valor</h3><table class="ps-dc-t" aria-labelledby="oo-dlg-t"><thead><tr><th scope="col">Valor</th><th scope="col">O que muda</th><th scope="col">De origem</th><th scope="col">Limites</th></tr></thead>' + OO_CAMPOS.map(function (g) {
       return '<tbody><tr class="g"><th colspan="4" scope="rowgroup">' + g[0] + '</th></tr>' + g[1].map(function (c) { return '<tr><th scope="row">' + c[1] + '</th><td>' + c[6] + '</td><td>' + ooVal(c[0], ESC0[c[0]]) + '</td><td>' + (ooLims(c) || '—') + '</td></tr>'; }).join('') + '</tbody>';
     }).join('') + '</table>' + fim;
+    if (v === 'pos') {
+      var X = ooPos(), T0 = X && ooSel(ESC), S1 = X && T0.filter(X.passa), y0 = X && S1.reduce(function (m, i) { return Math.min(m, OP.ano[i]); }, 9999), lp = function (n, l) {
+        var c = ooConta(l), A = ooAnos(l); return '<tr><th scope="row">' + n + '</th><td>' + num(c.n) + '</td><td>' + A.filter(function (x) { return x.r > 0; }).length + ' de ' + A.length + '</td><td>' + ooPc(c.r, c.n) + '</td></tr>';
+      };
+      return '<form method="dialog"><h3 id="oo-dlg-t">Só ações sempre positivas</h3>' +
+        '<p><b>Próximas entradas:</b> ficam só as ações que tiveram ganho em todos os anos em que houve compras com os critérios desta página, já com dividendos e custos. A coluna «Anos com ganho com os critérios» diz quantos foram.</p>' +
+        '<p><b>O que teria acontecido em cada ano:</b> em cada ano entram só as ações que tinham tido ganho em todos os anos anteriores, porque era o que se sabia nessa altura.</p>' +
+        (X && S1.length ? '<table class="ps-sim ps-pl-t" aria-label="Resultado da opção"><thead><tr><th scope="col">Desde ' + y0 + '</th><th scope="col">Compras</th><th scope="col">Anos com ganho</th><th scope="col">Por compra</th></tr></thead><tbody>' + lp('Só sempre positivas', S1) + lp('Todas as oportunidades', T0.filter(function (i) { return OP.ano[i] >= y0; })) + '</tbody></table>' : '') + fim;
+    }
     var a = OP && ooRes(ESC0), li = function (c) { return '<tr><th scope="row">' + num(c.n) + '</th><td>' + c.g + ' de ' + c.A.length + '</td><td>' + ooPc(c.r, c.n) + '</td></tr>'; };
     return '<form method="dialog"><h3 id="oo-dlg-t">Como se escolhem as oportunidades</h3>' +
       '<p>Cada ação tem o seu ótimo, com a regra da página da ação: a mesma semana e o mesmo dia de entrada, uma subida que aconteceu em todos os anos (' + D0.anos + ' ou mais) e um alvo a ' + D0.m + '% dessa subida, no máximo ' + pctN(D0.t) + '%. Compra na abertura e vende no alvo. Se demorar mais do que nos outros anos, fecha no primeiro que ocorrer: voltar ao preço de compra ou chegar à ordem que baixa ' + pctN(D0.d) + '% por sessão, e ao fim de ' + D0.lim + ' sessões vende sempre.</p>' +
@@ -647,6 +688,7 @@
     return t;
   };
   var linhasOps = function () {
+    if (U.pos && !OP) return '<tr><td colspan="9" class="ps-vazio">' + ooEspera() + '</td></tr>';
     var l = opsBase().filter(function (x) { return noPeriodo(x.p, U.tl); });
     var ord = {
       data: function (a, b) { return (a.p || 0) - (b.p || 0) || b.o.vol - a.o.vol; },
@@ -660,7 +702,7 @@
     var total = l.length;
     if (!(window.TABELAS && TABELAS.precisaTodas('ops'))) l = l.slice(0, U.opl);
     /* data-v: o texto da célula para os filtros do cabeçalho, que assim não percorrem 20 mil linhas elemento a elemento */
-    var td = function (rot, cl, n, tx, neg) { return '<td data-l="' + rot + '" class="dir' + cl + '"' + dn(n) + ' data-v="' + tx + '">' + (neg ? '<b>' + tx + '</b>' : tx) + '</td>'; }, datas = {};
+    var td = function (rot, cl, n, tx, neg) { return '<td data-l="' + rot + '" class="dir' + cl + '"' + dn(n) + ' data-v="' + tx + '">' + (neg ? '<b>' + tx + '</b>' : tx) + '</td>'; }, datas = {}, X = U.pos ? ooPos() : null;
     return l.map(function (x) {
       var o = x.o, i = SIMB_I[o.s] || {}, f = o.m === 9999 ? null : o.m / 10, k = +x.p, dt = !x.p ? '—' : datas[k] || (datas[k] = e(fmt(x.p, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))), s = e(o.s);
       return '<tr class="liga" data-ir="acao/' + s + '"><td data-l="Próxima entrada" data-v="' + dt + '">' + dt + '</td>' +
@@ -668,7 +710,7 @@
         td('Subiu em todos os anos', ' ps-pos', o.sb, '+' + pctN(o.sb) + '%') + td('Manter aberto até fazer', '', o.g, '+' + pctN(o.g) + '%', true) +
         td('No ano mais lento demorou', '', o.k, o.k + (o.k === 1 ? ' sessão' : ' sessões')) + td('Anos', '', o.anos, o.anos) + td('Volume por dia', '', o.vol, e(mcap(o.vol))) +
         td('Preço face à média de 200', '', f, f == null ? '—' : (f > 0 ? '+' : f < 0 ? '−' : '') + Math.abs(f).toFixed(1).replace('.', ',') + '%') +
-        td('Anos com ganho na ação', '', o.an ? o.ag / o.an : null, o.an ? o.ag + ' de ' + o.an : '—') + '</tr>';
+        (X ? td(ooGanTx(), '', X.ok[o.s], X.ok[o.s] + ' de ' + X.ok[o.s]) : td(ooGanTx(), '', o.an ? o.ag / o.an : null, o.an ? o.ag + ' de ' + o.an : '—')) + '</tr>';
     }).join('') + (total > l.length ? '<tr><td colspan="9" class="ps-vazio"><button type="button" class="ps-btn" data-a="maisOps">Mostrar mais (' + num(total - l.length) + ')</button></td></tr>' : '');
   };
 
@@ -681,10 +723,10 @@
     setTimeout(function () { carregarOps(); redesenharPassado(); ooSinc(); }, 0);
     return '<div class="ps-pag"><header class="ps-pag-head"><h1>Oportunidades&nbsp;' + ooI('otimo', 'Oportunidades', 'Como se escolhem e o que teriam dado. Clique para saber mais.') + '</h1><p>As melhores situações entre as que aconteceram em todos os anos do histórico de cada ação: quando entrar, até onde manter aberto e o que teriam dado.</p></header>' +
       '<section class="ps-card"><div class="ps-filtros"><input class="ps-in" type="search" placeholder="Pesquisar ação, empresa, indústria ou nº da semana" aria-label="Pesquisar" data-f="q" value="' + e(U.q) + '">' +
-      '<select class="ps-sel" data-f="dia" aria-label="Dia de entrada">' + opDia + '</select><select class="ps-sel" data-f="mc" aria-label="Market cap">' + opMc + '</select><select class="ps-sel" data-f="ord" aria-label="Ordenar">' + opOrd + '</select>' + '</div>' +
+      '<select class="ps-sel" data-f="dia" aria-label="Dia de entrada">' + opDia + '</select><select class="ps-sel" data-f="mc" aria-label="Market cap">' + opMc + '</select><select class="ps-sel" data-f="ord" aria-label="Ordenar">' + opOrd + '</select>' + ooPosHtml() + '</div>' +
       ooCalcHtml() + '<div class="ps-tl" data-timeline>' + timeline() + '</div>' +
       '<details class="ps-tlp" data-passado' + (U.pa ? ' open' : '') + '><summary><b>O que teria acontecido em cada ano</b><span class="ps-small ps-mut" data-resumo-passado>' + resumoPassado() + '</span></summary><div class="ps-per-w" data-periodo></div><div class="ps-tl" data-timeline-passado></div></details>' +
-      '<div class="ps-tw"><table class="ps-t ps-oo-l" data-tab="ops" data-parcial><thead><tr><th>Próxima entrada</th><th>Ação</th><th class="dir">Subiu em todos os anos</th><th class="dir">Manter aberto até fazer</th><th class="dir">No ano mais lento demorou</th><th class="dir">Anos</th><th class="dir">Volume por dia</th><th class="dir">Preço face à média de 200</th><th class="dir">Anos com ganho na ação</th></tr></thead>' +
+      '<div class="ps-tw"><table class="ps-t ps-oo-l" data-tab="ops" data-parcial><thead><tr><th>Próxima entrada</th><th>Ação</th><th class="dir">Subiu em todos os anos</th><th class="dir">Manter aberto até fazer</th><th class="dir">No ano mais lento demorou</th><th class="dir">Anos</th><th class="dir">Volume por dia</th><th class="dir">Preço face à média de 200</th><th class="dir"><span data-oo-gan>' + ooGanTx() + '</span></th></tr></thead>' +
       '<tbody data-corpo>' + linhasOps() + '</tbody></table></div></section><dialog class="ps-s5-dlg ps-dc-d" data-oo-dlg aria-labelledby="oo-dlg-t"></dialog></div>';
   };
 
@@ -2854,6 +2896,7 @@
       '<li><b>Saída pelo tempo:</b> passado o prazo do ano mais lento, fecha no primeiro que ocorrer: voltar ao preço de compra ou chegar à ordem de venda, que baixa ' + pctN(c.d) + '% por sessão. Ao fim de ' + c.lim + ' sessões vende sempre, ao fecho.</li>' +
       '<li><b>Ótimo de cada ação:</b> a sequência de situações do ano que mais rendeu no histórico. Em cada ano do passado escolhe-se só com os anos anteriores, a partir de ' + c.y + ' anos de histórico, tal como na página de cada ação.</li>' +
       '<li><b>Oportunidade:</b> das situações do ótimo de todas as ações, só as que no ano mais lento demoraram ' + ESC0.k + ' sessões ou mais, em ações com ' + ESC0.vol + ' M USD ou mais de volume por dia (mediana de 60 sessões) e com o último fecho abaixo da média de 200 sessões.</li>' +
+      '<li><b>Só ações sempre positivas:</b> opção que deixa só as ações com ganho em todos os anos em que houve compras com estes critérios. Nos anos passados conta só o que se sabia: ganho em todos os anos anteriores.</li>' +
       '<li><b>Resultado:</b> ' + usd2(ESC0.v) + ' em cada compra, com os dividendos recebidos e ' + pctN(ESC0.custo) + '% de custos por operação.</li></ul>' +
       '<h2>Dados</h2><p>Preços diários do Yahoo Finance desde 2010 para as ' + num(D.resumo.acoes_total) + ' ações ativas dos EUA do AllSTK.xlsx, guardados em Parquet no Supabase. ' +
       'Atualizado a ' + e(fmt(deStr(D.gerado))) + ' com cotações até ' + e(fmt(deStr(D.dados_ate))) + '. Os preços (open e high) estão ajustados a desdobramentos, não a dividendos.</p>' +
@@ -4266,6 +4309,7 @@
     ooAno: function (v) {
       U.ooAnos[v] = !U.ooAnos[v]; var t = redesenharPassado(true), b = t && t.querySelector('[data-a="ooAno"][data-v="' + v + '"]'); if (b) b.focus({ preventScroll: true });
     },
+    ooPosAb: function () { U.pos = !U.pos; ooRefazer(); },
     ooRepor: function () { Object.keys(ESC0).forEach(function (k) { ESC[k] = ESC0[k]; }); ooPorCampos(); ooRefazer(); main.querySelector('[data-a="ooCalcAb"]').focus({ preventScroll: true }); },
     ooVolta: function (k) { var i = main.querySelector('[data-oo="' + k + '"]'); if (!i) return; ESC[k] = ESC0[k]; i.value = ESC[k]; i.classList.remove('ps-calc-err'); ooRefazer(); i.focus({ preventScroll: true }); },
     ooCalcAb: function () {
