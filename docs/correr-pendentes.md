@@ -17,6 +17,22 @@ Responde ao André só com a última linha:
 
 Pode repetir-se sem problema: o que já está feito não se repete. Se o André disser que mudou a regra da ação, usa `python scripts/diario.py --so-otimo` (3 a 5 minutos).
 
+## Preços da Alpaca (uma vez)
+
+Só se `docs/alpaca-precos.md` ainda não existir ou se o André pedir. Depois do `diario.py`, também em segundo plano, com 1 hora de limite (cerca de 25 minutos). Só lê preços, não faz ordens:
+
+```sh
+python scripts/alpaca.py
+```
+
+Responde só com a última linha. Se for `ERRO: faltam as chaves da Alpaca`, diz ao André para fazer isto, numa janela do PowerShell dele, na pasta do StockList, e espera que ele diga que já está:
+
+```powershell
+python scripts/alpaca.py --entrar
+```
+
+Abre a página da Alpaca, pede as duas chaves da conta de demonstração (Paper), confirma que funcionam e guarda-as nesta máquina. O Claude não corre este comando, não pede as chaves na conversa, não as lê e não as escreve.
+
 ## Só da primeira vez
 
 1. Python 3.12, Git, Node e GitHub CLI: `winget install --id <ID> -e` com `Python.Python.3.12`, `Git.Git`, `OpenJS.NodeJS.LTS`, `GitHub.cli`. Depois, um terminal novo.

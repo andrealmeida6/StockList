@@ -932,3 +932,14 @@ Ter sido sempre positiva até aí não tornou a ação melhor por compra no ano 
 ## Oportunidades: introdução mais curta (30/12/2026)
 
 Pedido do André: a introdução fica só com «As melhores situações entre as que aconteceram em todos os anos do histórico de cada ação.»
+
+## Preços da Alpaca contra os nossos (30/12/2026)
+
+Pedido do André: ver se os preços da Alpaca, onde vai negociar, confirmam os nossos. `scripts/alpaca.py` corre na outra máquina (instruções em `docs/correr-pendentes.md`), depois de o André lá pôr as chaves da conta de demonstração com `--entrar`. Só lê: não há ordens no código, nem simuladas, e uma chave de conta real é recusada.
+
+- **Ações:** quais se negoceiam na Alpaca e quais aceitam frações, sem as quais não se compra 1 USD.
+- **Preços:** abertura, máximo, mínimo e fecho de cada sessão desde 2016, o que a Alpaca dá no plano grátis.
+- **Compras:** as de «O que teria acontecido em cada ano» desde 2016, nas Oportunidades e na TSLA, refeitas com os preços deles, à abertura e no primeiro minuto.
+- **O que já se sabe pela documentação deles:** uma ordem de fração só vale para o próprio dia e não entra no leilão de abertura. A venda ao alvo tem de ser posta outra vez em cada sessão.
+- **Publica-se** só o resumo, em `docs/alpaca-precos.md`; os preços deles não se guardam.
+- **Teste:** `scripts/testar_alpaca.py`, com uma Alpaca simulada. Com a Alpaca verdadeira só se testa na outra máquina.
