@@ -42,6 +42,8 @@ const { chromium, devices } = require('playwright');
   await p.waitForFunction(() => /compras de .*USD, com ganho em/.test((document.querySelector('[data-resumo-passado]') || {}).innerText || ''), null, { timeout: 30000 }).catch(() => verificar(false, 'oportunidades: falta o resumo dos anos'));
   verificar(await p.locator('[data-corpo] tr').count() > 50, 'oportunidades: poucas linhas na tabela');
   await p.click('details[data-passado] summary');
+  await p.waitForSelector('[data-oo-anos]', { timeout: 15000 }).catch(() => {});
+  verificar(await p.locator('[data-a="ooEsc"]').count() === 0, 'oportunidades: a página é só das que cumprem os critérios, sem a escolha «Todas»');
   verificar(await p.locator('[data-oo-anos] tbody tr').count() >= 8, 'oportunidades: falta a tabela por ano');
 
   // pesquisa: escrever um símbolo e abrir a primeira ação; a previsão contra o real tem de desenhar o gráfico

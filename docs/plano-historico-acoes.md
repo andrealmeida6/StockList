@@ -904,3 +904,7 @@ Ficam 2 923 das 3 058 ações e 9 015 das 20 448 situações.
 ## Oportunidades: ano mais recente em cima (30/12/2026)
 
 A tabela «O que teria acontecido em cada ano» passa a ir de 2026 para 2015, com o total no fim, como nas páginas das ações. Os números são os mesmos.
+
+## Oportunidades: só as que cumprem os critérios (30/12/2026)
+
+Pedido do André: a página é só para as situações que são mesmo uma oportunidade. Saiu a escolha «Melhores / Todas»; a página abre e fica com as que cumprem as três condições (`ESC0` em `site/app.js`): ano mais lento com 20 sessões ou mais, 10 M USD ou mais por dia e último fecho abaixo da média de 200 sessões. O «i» ao lado do título explica-as. As restantes situações do ótimo continuam na página de cada ação. O Início, a etiqueta da Previsão e o Método usam os mesmos critérios. A calculadora continua a deixar mudar os valores e «Repor» volta aos critérios da página.
