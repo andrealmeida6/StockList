@@ -908,3 +908,7 @@ A tabela «O que teria acontecido em cada ano» passa a ir de 2026 para 2015, co
 ## Oportunidades: só as que cumprem os critérios (30/12/2026)
 
 Pedido do André: a página é só para as situações que são mesmo uma oportunidade. Saiu a escolha «Melhores / Todas»; a página abre e fica com as que cumprem as três condições (`ESC0` em `site/app.js`): ano mais lento com 20 sessões ou mais, 10 M USD ou mais por dia e último fecho abaixo da média de 200 sessões. O «i» ao lado do título explica-as. As restantes situações do ótimo continuam na página de cada ação. O Início, a etiqueta da Previsão e o Método usam os mesmos critérios. A calculadora continua a deixar mudar os valores e «Repor» volta aos critérios da página.
+
+## Oportunidades: cada ano abre e mostra como se chega ao resultado (30/12/2026)
+
+Pedido do André. Na tabela por ano e em «Como fecharam», a coluna «Lucro (por compra)» passa a «Resultado». Cada ano abre com as linhas de «Como fecharam» só com as compras desse ano (`tabelaSaidas(T, l, ano)` em `site/app.js`, estado em `U.ooAnos`), e respeita o período, os filtros, a semana escolhida e a calculadora. O Total não abre, porque a tabela «Como fecharam» logo abaixo já é o seu detalhe. Os 12 anos foram conferidos com contas em Python a partir de `otimo_acoes_ops.json`, com os valores de origem e com outros valores na calculadora.

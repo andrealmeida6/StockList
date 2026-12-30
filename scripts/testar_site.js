@@ -44,7 +44,9 @@ const { chromium, devices } = require('playwright');
   await p.click('details[data-passado] summary');
   await p.waitForSelector('[data-oo-anos]', { timeout: 15000 }).catch(() => {});
   verificar(await p.locator('[data-a="ooEsc"]').count() === 0, 'oportunidades: a página é só das que cumprem os critérios, sem a escolha «Todas»');
-  verificar(await p.locator('[data-oo-anos] tbody tr').count() >= 8, 'oportunidades: falta a tabela por ano');
+  verificar(await p.locator('[data-oo-anos]>tbody>tr').count() >= 8, 'oportunidades: falta a tabela por ano');
+  await p.locator('[data-a="ooAno"]').first().click();
+  verificar(await p.locator('[data-a="ooAno"][aria-expanded="true"]').count() === 1 && await p.locator('[data-oo-saidas-ano] tbody tr').count() >= 2, 'oportunidades: o ano não abre com as saídas');
 
   // pesquisa: escrever um símbolo e abrir a primeira ação; a previsão contra o real tem de desenhar o gráfico
   await p.goto(base + '/#pesquisa');

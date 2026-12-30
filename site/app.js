@@ -9,7 +9,7 @@
 (function () {
   'use strict';
 
-  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, opl: 100, ooAb: false, pq: '', plim: 100, pmc0: 0, pmc1: 60, aq: '', am: 'l', alim: 200, tlp: null, pa: false, mc: '0', per: null };
+  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, opl: 100, ooAb: false, ooAnos: {}, pq: '', plim: 100, pmc0: 0, pmc1: 60, aq: '', am: 'l', alim: 200, tlp: null, pa: false, mc: '0', per: null };
   var OA = null, OP = null;   // site/dados/otimo_acoes.json e otimo_acoes_ops.json (página Oportunidades e Início)
   var main = document.getElementById('conteudo');
   var DIAS = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'];
@@ -507,23 +507,26 @@
     }
     var T = ooConta(sel);
     return leg + '<div class="ps-tl-ler" aria-live="polite" data-tlp-ler>' + ler + ': <b>' + nCompras(T.n) + '</b>' + (sel !== l ? ' <button type="button" data-a="tlp" data-v="">Ver todo o período</button>' : '') + '</div></div>' + grelha +
-      barraRes(T) + (T.n ? tabelaAnos(sel) + tabelaSaidas(T) + barrasMc(sel) : '');
+      barraRes(T) + (T.n ? tabelaAnos(sel) + tabelaSaidas(T, sel) + barrasMc(sel) : '');
   };
+  /* cada ano abre e mostra como se chega ao resultado: a tabela das saídas só com as compras desse ano (30/12/2026, pedido do André) */
   var tabelaAnos = function (l) {
     var A = ooAnos(l), T = ooConta(l), V = ESC.v;
     var lin = function (rot, c, lista, tot) {
-      return '<tr' + (tot ? ' class="ps-regra-tot"' : '') + '><th scope="row">' + rot + '</th><td>' + num(c.n) + '</td><td>' + num(c.t[1]) + ' <span class="ps-mut ps-regra-pc">(' + pp(c.t[1] / c.n) + ')</span></td>' +
-        '<td class="' + ooCl(c.r) + '">' + usd2(c.r * V, true) + ' <span class="ps-mut ps-regra-pc">(' + ooPc(c.r, c.n) + ')</span></td><td>' + ooU(ooMax(lista) * V) + '</td></tr>';
+      var ab = !tot && !!U.ooAnos[rot];
+      return '<tr' + (tot ? ' class="ps-regra-tot"' : '') + '><th scope="row">' + (tot ? rot : '<button type="button" class="ps-ds-abb" data-a="ooAno" data-v="' + rot + '" aria-expanded="' + ab + '" title="' + (ab ? 'Fechar' : 'Ver como se chega a este resultado') + '">' + rot + '</button>') + '</th><td>' + num(c.n) + '</td><td>' + num(c.t[1]) + ' <span class="ps-mut ps-regra-pc">(' + pp(c.t[1] / c.n) + ')</span></td>' +
+        '<td class="' + ooCl(c.r) + '">' + usd2(c.r * V, true) + ' <span class="ps-mut ps-regra-pc">(' + ooPc(c.r, c.n) + ')</span></td><td>' + ooU(ooMax(lista) * V) + '</td></tr>' + (ab ? '<tr class="ps-oo-det"><td colspan="5">' + tabelaSaidas(c, lista, rot) + '</td></tr>' : '');
     };
-    return '<table class="ps-sim ps-regra ps-oo-t" data-oo-anos><caption>' + ooU(V) + ' em cada compra, em cada ano</caption><thead><tr><th scope="col">Ano</th><th scope="col">Compras</th><th scope="col">Chegaram ao alvo</th><th scope="col">Lucro (por compra)</th><th scope="col">Máximo investido ao mesmo tempo</th></tr></thead><tbody>' +
+    return '<table class="ps-sim ps-regra ps-oo-t" data-oo-anos><caption>' + ooU(V) + ' em cada compra, em cada ano</caption><thead><tr><th scope="col">Ano</th><th scope="col">Compras</th><th scope="col">Chegaram ao alvo</th><th scope="col">Resultado</th><th scope="col">Máximo investido ao mesmo tempo</th></tr></thead><tbody>' +
       A.slice().reverse().map(function (c) { return lin(c.y, c, c.l); }).join('') + lin('Total', T, l, true) + '</tbody></table>';
   };
-  var tabelaSaidas = function (T) {
+  /* T: a soma das compras de l; com `ano`, é o detalhe desse ano dentro da tabela dos anos */
+  var tabelaSaidas = function (T, l, ano) {
     var V = ESC.v, g = {}, lin = function (rot, c, tot) {
       return '<tr' + (tot ? ' class="ps-regra-tot"' : '') + '><th scope="row">' + rot + '</th><td>' + num(c.n) + '</td><td>' + ooU(c.n * V) + '</td><td class="' + ooCl(c.r) + '">' + usd2(c.r * V, true) + ' <span class="ps-mut ps-regra-pc">(' + ooPc(c.r, c.n) + ')</span></td><td>' + (c.d ? usd2(c.d * V, true) : '—') + '</td></tr>';
     };
-    OO_ULT.forEach(function (i) { (g[OP.t[i]] = g[OP.t[i]] || []).push(i); });
-    return '<table class="ps-sim ps-regra ps-oo-t" data-oo-saidas><caption>Como fecharam</caption><thead><tr><th scope="col">Saída</th><th scope="col">Compras</th><th scope="col">Total colocado</th><th scope="col">Lucro (por compra)</th><th scope="col">Dos quais dividendos</th></tr></thead><tbody>' +
+    l.forEach(function (i) { (g[OP.t[i]] = g[OP.t[i]] || []).push(i); });
+    return '<table class="ps-sim ps-regra ps-oo-t"' + (ano ? ' data-oo-saidas-ano="' + ano + '" aria-label="Como fecharam as compras de ' + ano + '">' : ' data-oo-saidas><caption>Como fecharam</caption>') + '<thead><tr><th scope="col">Saída</th><th scope="col">Compras</th><th scope="col">Total colocado</th><th scope="col">Resultado</th><th scope="col">Dos quais dividendos</th></tr></thead><tbody>' +
       OO_T().filter(function (t) { return g[t[1]]; }).map(function (t) { return lin(t[2] + (t[1] ? '' : ', ao fecho de ' + fmt(deStr(OP.dados_ate))), ooConta(g[t[1]])); }).join('') + lin('Total', T, true) + '</tbody></table>';
   };
   /* uma barra por escalão de market cap, estimado no dia da compra (o de hoje × preço da compra / último fecho) */
@@ -4260,6 +4263,9 @@
       var b = v && t && t.querySelector('[data-v="' + v + '"]'); if (b) b.focus({ preventScroll: true });
     },
     maisOps: function () { U.opl += 200; ooCorpo(); },
+    ooAno: function (v) {
+      U.ooAnos[v] = !U.ooAnos[v]; var t = redesenharPassado(true), b = t && t.querySelector('[data-a="ooAno"][data-v="' + v + '"]'); if (b) b.focus({ preventScroll: true });
+    },
     ooRepor: function () { Object.keys(ESC0).forEach(function (k) { ESC[k] = ESC0[k]; }); ooPorCampos(); ooRefazer(); main.querySelector('[data-a="ooCalcAb"]').focus({ preventScroll: true }); },
     ooVolta: function (k) { var i = main.querySelector('[data-oo="' + k + '"]'); if (!i) return; ESC[k] = ESC0[k]; i.value = ESC[k]; i.classList.remove('ps-calc-err'); ooRefazer(); i.focus({ preventScroll: true }); },
     ooCalcAb: function () {
