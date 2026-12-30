@@ -517,7 +517,7 @@
         '<td class="' + ooCl(c.r) + '">' + usd2(c.r * V, true) + ' <span class="ps-mut ps-regra-pc">(' + ooPc(c.r, c.n) + ')</span></td><td>' + ooU(ooMax(lista) * V) + '</td></tr>';
     };
     return '<table class="ps-sim ps-regra ps-oo-t" data-oo-anos><caption>' + ooU(V) + ' em cada compra, em cada ano</caption><thead><tr><th scope="col">Ano</th><th scope="col">Compras</th><th scope="col">Chegaram ao alvo</th><th scope="col">Lucro (por compra)</th><th scope="col">Máximo investido ao mesmo tempo</th></tr></thead><tbody>' +
-      A.map(function (c) { return lin(c.y, c, c.l); }).join('') + lin('Total', T, l, true) + '</tbody></table>';
+      A.slice().reverse().map(function (c) { return lin(c.y, c, c.l); }).join('') + lin('Total', T, l, true) + '</tbody></table>';
   };
   var tabelaSaidas = function (T) {
     var V = ESC.v, g = {}, lin = function (rot, c, tot) {

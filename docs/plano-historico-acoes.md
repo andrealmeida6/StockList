@@ -900,3 +900,7 @@ Ficam 2 923 das 3 058 ações e 9 015 das 20 448 situações.
 - **Ficou de fora:** não comprar depois de quedas de 60% num ano ou com volatilidade acima de 150%. Melhorava o total em 201 USD, mais de metade só em 2026, e com esta regra só acrescentava 14 USD.
 - **Por corrigir:** em algumas ações pequenas o volume antigo está a zero nos dados, provavelmente por agrupamentos posteriores de ações. Não toca na condição dos 500 M USD; nas «Melhores» vale cerca de 4 USD.
 - **Onde está:** `DS0.pz`, `DS0.mv`, `dsPlVol` e `dsPlFica` em `site/app.js`, com dois campos na calculadora. O motor (`scripts/otimo_acoes.js`) lê as mesmas funções, por isso a outra máquina aplica a regra sozinha; `scripts/verificar_plano_acao.py` confere-a sem usar esse código (`PRAZOMIN`, `VOLUME`).
+
+## Oportunidades: ano mais recente em cima (30/12/2026)
+
+A tabela «O que teria acontecido em cada ano» passa a ir de 2026 para 2015, com o total no fim, como nas páginas das ações. Os números são os mesmos.
