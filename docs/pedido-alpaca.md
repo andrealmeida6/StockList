@@ -50,3 +50,11 @@ Da documentação da Alpaca, atualizada a 2026-11-24 ([Placing Orders](https://d
 
 - Uma ordem de fração só vale para o próprio dia: a venda ao alvo tem de ser posta outra vez em cada sessão.
 - Uma ordem de fração não entra no leilão de abertura: compra-se logo a seguir, ao preço desse momento (no histórico, a mediana da diferença face à abertura é +0,00%).
+
+## Teste na conta de demonstração (31/12/2026)
+
+Feito nesta máquina, com `scripts/alpaca_paper.py` (pedido do André: os programas da Alpaca ficam e correm aqui).
+
+- Ordem de teste de 1 USD na AAPL com a bolsa aberta: compra a mercado executada em menos de 1 s (0,002939726 ações a 336,766 USD), venda limite do dia com quantidade fracionária aceite e cancelada, fecho a mercado a 336,806 USD. Registo em `site/dados/paper/ordens.csv`.
+- A partir de 2027 o modo `noite` põe todos os dias as compras das Oportunidades da sessão seguinte. As primeiras entradas do ano são a 2027-01-08 (13 situações); depois, cerca de 10 por sessão.
+- Por confirmar no teste: se uma compra de frações posta depois do fecho fica mesmo em fila e é executada logo a seguir à abertura, e a que preço face à abertura.

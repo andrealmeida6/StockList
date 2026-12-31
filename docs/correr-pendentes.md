@@ -34,6 +34,22 @@ python scripts/alpaca.py --entrar
 
 Abre a página da Alpaca, pede as duas chaves da conta de demonstração (Paper), confirma que funcionam e guarda-as nesta máquina. O Claude não corre este comando, não pede as chaves na conversa, não as lê e não as escreve.
 
+## Teste na conta de demonstração da Alpaca (todos os dias úteis)
+
+Depois do `diario.py`, com a bolsa fechada (depois das 21:00 de Lisboa, ou ao fim de semana), em segundo plano com 30 minutos de limite:
+
+```sh
+python scripts/alpaca_paper.py noite
+```
+
+Grava o que foi executado, põe as compras de 1 USD das Oportunidades da sessão seguinte e as vendas das posições abertas, e faz commit e push de `site/dados/paper/`. Se o André pedir com a bolsa aberta (das 14:35 às 21:00 de Lisboa), corre antes:
+
+```sh
+python scripts/alpaca_paper.py abertura
+```
+
+que põe a venda ao alvo das compras dessa manhã. Responde só com a última linha (`FIM:` ou `ERRO:`), como no `diario.py`. Só conta de demonstração: uma chave da conta real é recusada.
+
 ## Só da primeira vez
 
 1. Python 3.12, Git, Node e GitHub CLI: `winget install --id <ID> -e` com `Python.Python.3.12`, `Git.Git`, `OpenJS.NodeJS.LTS`, `GitHub.cli`. Depois, um terminal novo.
