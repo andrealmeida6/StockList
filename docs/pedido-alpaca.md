@@ -1,4 +1,4 @@
-# Pedido do André: Oportunidades só com ações que se negoceiam na Alpaca
+# Pedido do André: Oportunidades só com ações que se compram com 1 USD na Alpaca
 
 Escrito a 2026-12-31 na máquina que executa, a partir de `docs/alpaca-precos.md` (`scripts/alpaca.py`, dados até 2026-12-29). Lista de ativos lida na Alpaca (conta Paper, `/v2/assets`, ativos `us_equity` ativos) no mesmo dia.
 
@@ -16,7 +16,7 @@ Escrito a 2026-12-31 na máquina que executa, a partir de `docs/alpaca-precos.md
 
    A regra deve ser automática: o `diario.py` (ou um passo novo nele) lê a lista de ativos da Alpaca e exclui quem não tiver `tradable`, para que ações novas ou retiradas fiquem tratadas sem intervenção manual.
 
-2. **Decidir o que fazer com as ações que não aceitam frações** (`fractionable` falso), que só se compram em ações inteiras e não servem para a compra de 1 USD. Nas Oportunidades de hoje são DMC e NG. Entre todas com ótimo são 386; a lista completa está em `docs/alpaca-ativos.txt`. Sugestão: excluí-las também, ou marcá-las como "só ações inteiras".
+2. **Tirar também as ações que não aceitam frações** (`fractionable` falso). Decisão do André a 2026-12-31: no portal só ficam as ações que na Alpaca se compram com 1 USD. Nas Oportunidades de hoje são DMC e NG; entre todas com ótimo são 386 (lista em `docs/alpaca-ativos.txt`). A mesma regra automática do ponto 1: fica só quem tiver `tradable` e `fractionable` verdadeiros.
 
 ## Limites da Alpaca a ter em conta
 
