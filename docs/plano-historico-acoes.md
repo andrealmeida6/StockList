@@ -1080,3 +1080,35 @@ Pedido do André: além da média, uma linha com o total, nas Oportunidades e na
 - **Janela de um dia** do gráfico do dinheiro: linha «Total».
 - O total soma todas as linhas à vista. Nos anos sem entradas, «Comprar e manter» entra no total mas não na média, que é só dos anos com entradas.
 - **Verificação:** TSLA e NVDA contra `verificar_plano_acao.py`; previsão contra `verificar_previsao_lucro.py`; Oportunidades contra a soma dos anos. As linhas novas estão em `testar_plano_acao.js`, `testar_previsao_lucro.js` e `testar_dinheiro_dia.js`.
+
+## Oportunidades: waterfall do dinheiro investido e libertado (31/12/2026)
+
+Pedido do André: um botão, nas Oportunidades, para ver um gráfico waterfall com o valor investido e o valor libertado.
+
+- **Onde:** botão «Waterfall», ao lado de «A colocar» e «Investido», no gráfico do dinheiro por dia (`dnPassos`, `dnCascata` e `dnCascataInfo` em `site/app.js`). Um passo por mês; clicar num mês mostra-o sessão a sessão. O «i» tem os mesmos números numa tabela, com «Média» e «Total».
+- **Investido:** as compras do mês vezes o valor por compra. É o «A colocar» do gráfico por dia, somado.
+- **Libertado:** o que se tinha posto nas compras que vendem nesse mês, sem o ganho nem a perda. Assim fecha sempre: o que vinha de trás + investido - libertado = o que fica investido.
+- **Resultado das vendas:** à parte, na dica e na tabela, já com dividendos e custos, no mês em que venderam. Só aparece quando a venda já aconteceu; no ano do plano não há.
+- **O que falta vender em 2027:** conta-se o prazo do ano mais lento, como no gráfico por dia. De 2016 a 2026, no fim de cada mês de janeiro a novembro nunca ficou mais investido do que essa conta dava; no fim de dezembro ela dá sempre 0 e ficaram 1 a 57 USD por vender. A frase do gráfico diz «se todas venderem no prazo» e o «i» mostra quanto ficou nos anos passados.
+- **Mesmas contas:** parte de `dnDados`, sem contas novas. O dia da venda ainda conta como investido no gráfico por dia; no waterfall, o que fica no fim do dia já não o tem.
+- **Escala:** o ano parte do zero; num mês aberto a escala começa perto do nível dele, para se verem as compras e as vendas de cada sessão.
+
+| 2027, 1 USD por compra, preços de 29/12/2026 | Investido | Libertado | Fica investido |
+| --- | --- | --- | --- |
+| Início (compras de 2026 por vender) | | | 40 USD |
+| Janeiro | 165 USD | 2 USD | 203 USD |
+| Fevereiro | 162 USD | 67 USD | 298 USD |
+| Março | 229 USD | 212 USD | 315 USD |
+| Abril | 161 USD | 194 USD | 282 USD |
+| Maio | 200 USD | 191 USD | 291 USD |
+| Junho | 249 USD | 165 USD | 375 USD |
+| Julho | 162 USD | 245 USD | 292 USD |
+| Agosto | 230 USD | 224 USD | 298 USD |
+| Setembro | 148 USD | 185 USD | 261 USD |
+| Outubro | 213 USD | 167 USD | 307 USD |
+| Novembro | 122 USD | 176 USD | 253 USD |
+| Dezembro | 0 USD | 253 USD | 0 USD |
+| **Média** | **170,08 USD** | **173,42 USD** | |
+| **Total** | **2 041 USD** | **2 081 USD** | |
+
+- **Verificação:** `scripts/verificar_dinheiro_dia.py` conta as compras e as vendas de cada mês uma a uma, sem partir das que estão abertas; `scripts/testar_dinheiro_dia.js` tem a parte `cascata`, que compara com essas contas e com o gráfico por dia os 12 meses de todos os anos em seis combinações de critérios, as sessões de cada mês e a posição das barras (0 diferenças), também num ensaio com os dados cortados a 30/06/2026. `uso` e `larguras` passaram a incluir o waterfall.
