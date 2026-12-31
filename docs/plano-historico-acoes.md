@@ -988,3 +988,18 @@ Pedido do André, antes da primeira sessão de 2027, em todas as ações e nas O
 - **Motor e ficheiros:** `scripts/otimo_acoes.js` grava em `otimo_acoes.json` o ano do plano de cada ação e, em cada situação, o que já lhe aconteceu nesse ano (0 nada, 1 chegou ao alvo, 2 saiu sem chegar, 3 aberta). A corrida diária da outra máquina já o faz, sem instruções novas.
 - **Verificação independente:** `scripts/verificar_plano_acao.py` faz a mesma regra sem o código do site e dá `ano`, `vivo` e `prox`. Com `HOJE` e `ATE` no ambiente faz as contas como se fosse outro dia, com os dados cortados nesse dia; `HOJE` também vale em `otimo_acoes.js` e `verificar_otimo_acoes.py`.
 - **Ensaios (38 ações):** com os dados de hoje o resultado é igual ao de antes em todas. Com os dados cortados em cinco dias de 2024, 2025 e 2026, 420 planos iguais ao do início do ano sem o corte do volume, 2 diferentes só pelo volume da véspera, 854 operações fechadas iguais às do fim do ano.
+
+## Aplicação previsão: em linha com a Estatística descritiva (31/12/2026)
+
+Pedido do André, primeiro só na TSLA: o separador «Aplicação previsão» com a mesma ordem, os mesmos componentes e as mesmas classes da «Estatística descritiva». Só muda a apresentação; as contas e os números são os mesmos.
+
+- **Só na TSLA:** `A5_ACOES` e `a5Novo()` em `site/app.js`. Para abrir a todas as ações, `a5Novo` passa a devolver sempre verdadeiro. As outras ações ficam com o HTML de antes, byte a byte.
+- **Topo:** título «O que teria acontecido com a previsão», quatro números (Período, Compras, Chegaram ao alvo, Resultado) e a caixa «Próximas 5 sessões» com a probabilidade do modelo e a frequência da ação.
+- **Linha do tempo:** as compras do período, com o seletor «Ano x até y» à direita, igual ao da descritiva.
+- **Tabela de cima:** «Ano 2026: como fecharam as compras» (colunas Como fechou, Compras, Total colocado, Resultado, Dos quais dividendos).
+- **Tabela de baixo, sempre visível:** «O que teria acontecido em cada ano com estes critérios», ano mais recente em cima, colunas Compras, Chegaram ao alvo, Com perda, Resultado e Por compra, com a média por ano. Cada ano abre e mostra cada mês. Com um modelo escolhido só há compras nos 2 anos de teste.
+- **Calculadora:** fechada por omissão, com o período em barras, três grupos (Quando compra, Quando vende, Dinheiro e ótimo), o ótimo por baixo de cada campo e o resultado em baixo. «Repor» só aparece quando há alguma coisa mudada. O nome do modelo escolhido aparece por inteiro, em várias linhas se for preciso.
+- **Segundo cartão:** «Probabilidade de cada modelo», com o cabeçalho e os filtros das outras tabelas do site. O cartão dos sinais passa para o fim.
+- **Explicações:** só no «i», com dica ao passar o rato e janela ao clicar (como se calculam a compra e a venda, o que muda cada valor, os modelos). Saíram as notas, a legenda da tabela, as fontes e os nomes de ficheiros.
+- **Larguras:** nada sai do ecrã nem fica cortado de 320 a 1366 px. Os anos por baixo das barras do período passam a ser só os que cabem.
+- **Testes:** `testar_semana5_acao.js` (serve os dois layouts: TSLA no novo, KO no antigo; na TSLA compara cada ano com `verificar_previsao_anos.py`, feito à parte em Python, sem código do site), `testar_larguras_previsao.js` (24 larguras, com o ano aberto, as janelas e a calculadora com todos os valores mudados) e `testar_sem_ponto_medio.js`.
