@@ -9,7 +9,7 @@
 (function () {
   'use strict';
 
-  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, opl: 100, ooAb: false, pos: false, ooAnos: {}, pq: '', plim: 100, pmc0: 0, pmc1: 60, aq: '', am: 'l', alim: 200, tlp: null, pa: false, mc: '0', per: null };
+  var D = null, IDX = {}, IDX_S = {}, U = { cal: null, q: '', bq: '', dia: '0', ord: 'data', tl: null, opl: 100, ooAb: false, pos: false, ooAnos: {}, iniM: false, iniY: 0, pq: '', plim: 100, pmc0: 0, pmc1: 60, aq: '', am: 'l', alim: 200, tlp: null, pa: false, mc: '0', per: null };
   var OA = null, OP = null;   // site/dados/otimo_acoes.json e otimo_acoes_ops.json (página Oportunidades e Início)
   var main = document.getElementById('conteudo');
   var DIAS = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'];
@@ -132,18 +132,32 @@
         }).join('') + '</tbody></table>' + (todas ? '' : '<div class="ps-ini-m"><button type="button" class="ps-btn" data-a="iniMais">Mostrar as ' + l.length + '</button></div>')
         : '<div class="ps-vazio">' + (isoDia(sel) > 5 ? 'Fim de semana.' : fechada(sel) ? 'Bolsa fechada.' : 'Sem oportunidades neste dia.') + '</div>');
   };
-  /* o resultado de cada ano, em barras; clicar abre esse ano nas Oportunidades */
+  /* o resultado de cada ano, ou de cada mês do ano escolhido, em barras; clicar abre esse ano ou esse mês nas Oportunidades */
+  var iniBarras = function (B, casas, rot) {
+    var mx = 0, mn = 0; B.forEach(function (b) { mx = Math.max(mx, b.c.r); mn = Math.min(mn, b.c.r); });
+    var amp = mx - mn || 1, pc = function (v) { return (v / amp * 100).toFixed(2) + '%'; }, eixo = '<u style="bottom:' + pc(-mn) + '"></u></span><b>';
+    return '<div class="ps-ini-b' + (casas > 1 ? ' mes' : '') + '" role="group" aria-label="' + rot + '">' + B.map(function (b) {
+      var c = b.c, v = c.r * ESC0.v, neg = v < 0, tx = b.tx + ': ' + (c.n ? usd2(v, true) + ' em ' + nCompras(c.n) + ' (' + ooPc(c.r, c.n) + ' por compra), ' + pp(c.t[1] / c.n) + ' chegaram ao alvo' : 'sem compras');
+      return '<button type="button"' + (c.n ? ' data-a="' + b.a + '" data-v="' + b.v + '"' : ' aria-disabled="true"') + ' data-dica="' + e(tx) + '" aria-label="' + e(tx) + '"><span class="ps-ini-z">' + (c.n ? '<i class="' + (neg ? 'neg' : 'pos') + '" style="height:' + pc(Math.abs(c.r)) + ';' + (neg ? 'top:' + pc(mx) : 'bottom:' + pc(-mn)) + '"></i>' +
+        '<em style="' + (neg ? 'top:calc(' + pc(mx - c.r) + ' + 3px)' : 'bottom:calc(' + pc(c.r - mn) + ' + 3px)') + '"><span>' + (neg ? '−' : '+') + '</span>' + Math.abs(v).toFixed(casas).replace('.', ',') + '</em>' : '') + eixo + b.rot + '</b></button>';
+    }).join('') + '</div>';
+  };
+  var iniMesAno = function (r) { var A = r.A.filter(function (a) { return a.y === U.iniY; })[0] || r.A[r.A.length - 1]; U.iniY = A.y; return A; };
   var iniAnos = function () {
-    var r = iniOp(), cab = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>O que teria acontecido em cada ano</h2><button type="button" class="ps-btn" data-a="iniAno">Ver ano a ano</button></div>';
+    var r = iniOp(), M = !!U.iniM, a = M && r ? iniMesAno(r) : null;
+    var cab = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>O que teria acontecido em cada ' + (M ? 'mês' : 'ano') + '</h2><div class="ps-ini-c"><span class="ps-seg" role="group" aria-label="Ver por">' +
+      [['', 'Ano'], ['1', 'Mês']].map(function (o) { return '<button type="button" data-a="iniVer" data-v="' + o[0] + '" aria-pressed="' + (M === !!o[0]) + '">' + o[1] + '</button>'; }).join('') + '</span>' +
+      '<button type="button" class="ps-btn" data-a="iniAno"' + (a ? ' data-v="' + a.y + '">Ver ' + a.y : '>Ver ano a ano') + '</button></div></div>';
     if (!r) return cab + '<div class="ps-vazio">' + ooEspera() + '</div>';
-    var mx = 0, mn = 0; r.A.forEach(function (a) { mx = Math.max(mx, a.r); mn = Math.min(mn, a.r); });
-    var amp = mx - mn || 1, pc = function (v) { return (v / amp * 100).toFixed(2) + '%'; };
-    return cab + '<div class="ps-ini-a"><p>' + ooU(ESC0.v) + ' em cada uma das ' + nCompras(r.n) + ': <b class="' + ooCl(r.r) + '">' + usd2(r.r * ESC0.v, true) + '</b>, com ganho em ' + r.g + ' de ' + r.A.length + ' anos</p>' +
-      '<div class="ps-ini-b" role="group" aria-label="Resultado de cada ano, em USD">' + r.A.map(function (a) {
-        var v = a.r * ESC0.v, neg = v < 0, tx = a.y + ': ' + usd2(v, true) + ' em ' + nCompras(a.n) + ' (' + ooPc(a.r, a.n) + ' por compra), ' + pp(a.t[1] / a.n) + ' chegaram ao alvo';
-        return '<button type="button" data-a="iniAno" data-v="' + a.y + '" data-dica="' + e(tx) + '" aria-label="' + e(tx) + '"><span class="ps-ini-z"><i class="' + (neg ? 'neg' : 'pos') + '" style="height:' + pc(Math.abs(a.r)) + ';' + (neg ? 'top:' + pc(mx) : 'bottom:' + pc(-mn)) + '"></i>' +
-          '<em style="' + (neg ? 'top:calc(' + pc(mx - a.r) + ' + 3px)' : 'bottom:calc(' + pc(a.r - mn) + ' + 3px)') + '">' + (neg ? '−' : '+') + Math.abs(v).toFixed(1).replace('.', ',') + '</em><u style="bottom:' + pc(-mn) + '"></u></span><b><span>' + String(a.y).slice(0, 2) + '</span>' + String(a.y).slice(2) + '</b></button>';
-      }).join('') + '</div></div>';
+    var res = function (c, de, g, n, un) { return '<p>' + ooU(ESC0.v) + ' em cada uma das ' + nCompras(c.n) + de + ': <b class="' + ooCl(c.r) + '">' + usd2(c.r * ESC0.v, true) + '</b>, com ganho em ' + g + ' de ' + n + ' ' + un + '</p>'; };
+    if (!a) return cab + '<div class="ps-ini-a">' + res(r, '', r.g, r.A.length, 'anos') +
+      iniBarras(r.A.map(function (c) { return { c: c, tx: c.y, a: 'iniAno', v: c.y, rot: '<span>' + String(c.y).slice(0, 2) + '</span>' + String(c.y).slice(2) }; }), 1, 'Resultado de cada ano, em USD') + '</div>';
+    var j0 = OP.M.indexOf(a.y + '-01'), g = MESES_C.map(function () { return []; }); a.l.forEach(function (i) { g[OP.mes[i] - j0].push(i); });
+    var B = g.map(function (l, k) { return { c: ooConta(l, ESC0.custo), tx: MESES_L[k].replace(/^./, function (z) { return z.toUpperCase(); }) + ' de ' + a.y, a: 'iniMes', v: j0 + k, rot: MESES_C[k].slice(0, 3) }; });
+    var com = B.filter(function (b) { return b.c.n; }), k = r.A.indexOf(a), seta = function (d, rot, t) { return '<button type="button" data-a="iniMesAno" data-v="' + d + '" aria-label="' + rot + '"' + (r.A[k + d] ? '' : ' disabled') + '>' + t + '</button>'; };
+    return cab + '<div class="ps-ini-a"><div class="ps-ini-l">' + res(a, ' de ' + a.y, com.filter(function (b) { return b.c.r > 0; }).length, com.length, com.length === 1 ? 'mês' : 'meses') +
+      '<div class="ps-cal-nav">' + seta(-1, 'Ano anterior', '‹') + '<select data-ini-ano aria-label="Ano">' + r.A.slice().reverse().map(function (c) { return '<option' + (c === a ? ' selected' : '') + '>' + c.y + '</option>'; }).join('') + '</select>' + seta(1, 'Ano seguinte', '›') + '</div></div>' +
+      iniBarras(B, 2, 'Resultado de cada mês de ' + a.y + ', em USD') + '</div>';
   };
   var iniPreencher = function () {
     [['kpis', iniKpis], ['entradas', entradas], ['calendario', calendario], ['anos', iniAnos]].forEach(function (x) { var b = main.querySelector('[data-bloco="' + x[0] + '"]'); if (b) b.innerHTML = x[1](); });
@@ -4221,6 +4235,7 @@
   };
   var renderCal = function () { iniPreencher(); };
 
+  document.addEventListener('change', function (ev) { if (ev.target.matches && ev.target.matches('[data-ini-ano]')) { U.iniY = +ev.target.value; iniPreencher(); iniFoco('[data-ini-ano]'); } });
   var iniFoco = function (q) { var b = main.querySelector(q); if (b) b.focus({ preventScroll: true }); };   // o bloco foi redesenhado: o teclado não perde o lugar
 
   var Acoes = {
@@ -4230,6 +4245,9 @@
     iniMais: function () { U.iniT = U.cal.dia; renderCal(); iniFoco('.ps-ini-t tbody tr:nth-child(' + (INI_L + 1) + ') a'); },
     iniPos: function () { iniAbrir({ pos: true }); },
     iniAno: function (v) { var a = {}; if (v) a[v] = true; iniAbrir({ pa: true, irPa: true, ooAnos: a }); },
+    iniMes: function (v) { var a = {}; a[U.iniY] = true; iniAbrir({ pa: true, irPa: true, per: [+v, +v], ooAnos: a }); },
+    iniVer: function (v) { U.iniM = !!v; iniPreencher(); iniFoco('[data-a="iniVer"][data-v="' + v + '"]'); },
+    iniMesAno: function (v) { U.iniY += +v; iniPreencher(); var q = '[data-a="iniMesAno"][data-v="' + v + '"]:enabled'; iniFoco(main.querySelector(q) ? q : '[data-ini-ano]'); },
     calMes: function (v) { var d = utc(U.cal.ano, U.cal.mes + +v, 1); U.cal.ano = d.getUTCFullYear(); U.cal.mes = d.getUTCMonth(); renderCal(); iniFoco('[data-a="calMes"][data-v="' + v + '"]'); },
     irDia: function (v) {
       var d = deStr(v);

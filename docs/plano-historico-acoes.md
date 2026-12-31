@@ -954,3 +954,12 @@ Pedido do André: o Início passa a refletir as Oportunidades. Substitui o Iníc
 - **Outras análises:** ligações para Pesquisa, Previsão, 5 sessões e Método. Os rankings dos modelos saíram do Início e continuam nas páginas deles.
 - **Coerência:** o Início não segue o que se mexe na calculadora das Oportunidades. Ao abrir a página a partir dele, os critérios e os filtros voltam aos de origem, para os números serem os mesmos.
 - **Teste:** `scripts/testar_home.js`, com contas próprias a partir dos JSON, as entradas de cada dia contra a lista das Oportunidades, a falha dos dados e 11 larguras de 320 a 1600 px.
+
+## Início: o que teria acontecido em cada mês (31/12/2026)
+
+Pedido do André: um botão para ver também o mês em «O que teria acontecido em cada ano». Botão «Ano / Mês» no cartão do Início (`iniVer`), em «Ano» por omissão.
+
+- **Mês:** os 12 meses de um ano, com setas e lista para mudar de ano; abre no mais recente. O clique num mês abre as Oportunidades com o período nesse mês.
+- **A soma dos meses dá o ano:** o mês é o da compra, com a mesma regra do período das Oportunidades (`OP.mes`): as compras dos dias de passagem de ano contam em janeiro ou dezembro do ano da semana.
+- **Dezembro sem compras:** o prazo da subida tem de acabar dentro do ano e os critérios pedem 20 sessões ou mais, que já não cabem em dezembro.
+- **Teste:** `scripts/testar_home.js`, com os 144 meses contra contas próprias e um mês aberto nas Oportunidades.

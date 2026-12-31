@@ -147,6 +147,14 @@ a.ps-gk:hover{transform:translateY(-2px);border-color:var(--secondary)}
 /* Início: resultado de cada ano. A zona da barra tem folga em cima e em baixo para os valores */
 .ps-ini-a{padding:14px 18px 18px}
 .ps-ini-a p{font-size:13.5px;color:var(--muted)}
+.ps-ini-c{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-left:auto}
+.ps-ini-c .ps-seg{gap:0;flex-wrap:nowrap}
+.ps-ini-c .ps-seg button{padding:8px 14px}
+.ps-ini-l{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px}
+.ps-ini-l select{height:32px;padding:0 8px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--primary);font:700 13px var(--font);cursor:pointer}
+.ps-ini-l :is(select,button):focus-visible{outline:2px solid var(--secondary);outline-offset:2px}
+.ps-ini-l button:disabled{opacity:.4;cursor:default}
+.ps-ini-b button[aria-disabled="true"]{cursor:default;background:none}
 .ps-ini-b{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin-top:12px}
 .ps-ini-b button{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:20px 0 6px;border:0;border-radius:10px;background:none;font:inherit;color:var(--text);cursor:pointer}
 .ps-ini-b button:hover{background:var(--primary-50)}
@@ -326,7 +334,9 @@ a.ps-row:hover{background:var(--bg)}
   .ps-ini-b{gap:0}
   .ps-ini-z em{font-size:10.5px;letter-spacing:-.3px}
   .ps-ini-b b{font-size:11px}.ps-ini-b b span{display:none}
-  .ps-ini-an .ps-card-head .ps-btn{margin-left:auto}
+  .ps-ini-c .ps-seg button{min-height:44px}
+  .ps-ini-l{padding:0 4px}.ps-ini-l select{height:44px}.ps-ini-l .ps-cal-nav{margin-left:auto}
+  .ps-ini-b.mes em{font-size:10px;letter-spacing:-.4px}.ps-ini-b.mes i.pos+em span{display:none}
   .ps-ban{padding:18px}
   .ps-ban h1{font-size:21px}
   .ps-ban-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
