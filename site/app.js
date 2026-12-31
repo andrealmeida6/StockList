@@ -52,19 +52,15 @@
   var fmt = function (dt, op) {
     return new Intl.DateTimeFormat('pt-PT', Object.assign({ timeZone: 'UTC' }, op || { day: 'numeric', month: 'short', year: 'numeric' })).format(dt);
   };
-  var classe = function (op) { return op.anos >= 15 ? 'ok' : op.anos >= 12 ? 'rev' : ''; };
   var nome = function (s) { return (SIMB_I[s] && SIMB_I[s].n) || s; };
   var rota = function (r) { return '#' + r.replace('/', '-'); };
 
   /* --- blocos ------------------------------------------------------------- */
-  var tk = function (op, comDia) {
-    return '<a class="ps-tk" href="' + rota('acao/' + encodeURIComponent(op.s)) + '" title="' + e(nome(op.s)) + '">' + e(op.s) +
-      '<i>' + op.anos + ' anos' + (comDia ? ', ' + DIAS[op.d] : '') + '</i></a>';
-  };
-
+  /* dia escolhido no Início: abre na próxima entrada, para a página nunca aparecer vazia */
+  var calEm = function (d) { U.cal = { ano: d.getUTCFullYear(), mes: d.getUTCMonth(), dia: isoStr(d) }; };
+  var calIni = function () { if (!U.cal) { var p = proximas(1)[0]; calEm(p ? p.dt : hoje()); } };
   var calendario = function () {
-    var h = hoje();
-    if (!U.cal) U.cal = { ano: h.getUTCFullYear(), mes: h.getUTCMonth(), dia: isoStr(h) };
+    var h = hoje(); calIni();
     var a = U.cal.ano, me = U.cal.mes, prim = utc(a, me, 1), n = utc(a, me + 1, 0).getUTCDate(), desloc = isoDia(prim) - 1;
     var cel = '';
     ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].forEach(function (x) { cel += '<div class="ps-cal-sem" aria-hidden="true">' + x + '</div>'; });
@@ -75,21 +71,14 @@
       if (ops.length) cl.push('tem');
       if (s === isoStr(h)) cl.push('hoje');
       if (s === U.cal.dia) cl.push('sel');
-      cel += '<button type="button" class="' + cl.join(' ') + '" data-a="calDia" data-v="' + s + '" aria-label="' + e(fmt(dt, { day: 'numeric', month: 'long' })) + ', ' + ops.length + ' oportunidades"' +
+      cel += '<button type="button" class="' + cl.join(' ') + '" data-a="calDia" data-v="' + s + '" aria-label="' + e(fmt(dt, { day: 'numeric', month: 'long' })) + ', ' + nOps(ops.length) + '"' +
         (s === U.cal.dia ? ' aria-pressed="true"' : '') + '>' + d +
-        (ops.length ? '<span class="pts">' + ops.slice(0, 3).map(function (o) { return '<i class="' + classe(o) + '"></i>'; }).join('') + '</span>' : '') + '</button>';
+        (ops.length ? '<small>' + ops.length + '</small>' : '') + '</button>';
     }
-    var sel = deStr(U.cal.dia), opsSel = opsDoDia(sel), sem = isoSemana(sel);
-    var det = opsSel.length
-      ? '<div class="ps-cal-sub">Entrada na abertura, manter aberto até fazer:</div>' +
-        opsSel.map(function (o) { return '<a href="' + rota('acao/' + encodeURIComponent(o.s)) + '"><b>' + e(o.s) + ' <small class="ps-mut">' + e(nome(o.s)) + '</small></b><span>+' + pctN(o.g) + '%, ' + o.anos + ' anos</span></a>'; }).join('')
-      : '<div class="ps-mut">' + (isoDia(sel) > 5 ? 'Fim de semana.' : 'Sem oportunidades neste dia.') + '</div>';
     return '<aside class="ps-cal ps-fundo-marca" aria-label="Calendário"><div class="ps-cal-h"><h2>Calendário</h2><div class="ps-cal-nav">' +
       '<button type="button" data-a="calMes" data-v="-1" aria-label="Mês anterior">‹</button><button type="button" data-a="calHoje">Hoje</button>' +
       '<button type="button" data-a="calMes" data-v="1" aria-label="Mês seguinte">›</button></div></div>' +
-      '<div class="ps-cal-mes">' + e(fmt(prim, { month: 'long', year: 'numeric' })) + '</div><div class="ps-cal-g">' + cel + '</div>' +
-      '<div class="ps-cal-leg"><span><i></i>10–11 anos</span><span><i class="rev"></i>12–14 anos</span><span><i class="ok"></i>15+ anos</span></div>' +
-      '<div class="ps-cal-det" aria-live="polite"><h3>' + e(fmt(sel, { weekday: 'long', day: 'numeric', month: 'long' })) + ', semana ' + sem.sem + '</h3>' + det + '</div></aside>';
+      '<div class="ps-cal-mes">' + e(fmt(prim, { month: 'long', year: 'numeric' })) + '</div><div class="ps-cal-g">' + cel + '</div></aside>';
   };
 
   var proximas = function (dias) {
@@ -105,91 +94,89 @@
   var Paginas = {};
   var ooN = function () { return { n: Object.keys(IDX_S).reduce(function (t, s) { return t + IDX_S[s]; }, 0), a: Object.keys(IDX_S).length }; };
 
-  /* Início (04/12/2026, pedido do André): visão geral de todas as análises, e não só das oportunidades sazonais;
-     o calendário das oportunidades fica à direita.
-     23/12/2026 (pedido do André: "com base nisto que agora temos, atualizar a home"): as análises de hoje (Oportunidades
-     com a calculadora, a Visão macro e o ótimo; Previsão com os indicadores e a Análise João; 5 sessões ±5% com os
-     modelos treinados e testados; Aplicação previsão em cada ação) e o ranking dos modelos das 5 sessões (semana5.json,
-     lido depois de a página aparecer). Saiu o "Mais prováveis de +5%", como saiu a coluna "Prob. +5% hoje" da Previsão. */
-  var analiseIni = function (ic, titulo, txt, num1, leg1, href, cta, attr) {
-    return '<a class="ps-an" href="' + href + '"' + (attr || '') + '><span class="ps-ic">' + ic + '</span><div class="ps-an-txt"><b>' + titulo + '</b><span>' + txt + '</span></div>' +
-      '<div class="ps-an-num"><b>' + num1 + '</b><small>' + leg1 + '</small></div><span class="ps-an-cta">' + cta + ' →</span></a>';
+  /* Início (31/12/2026, pedido do André: «ajusta a home para refletir o que agora temos nas oportunidades»): os números das
+     Oportunidades com os critérios da página (ESC0), as entradas do dia escolhido (na faixa dos próximos dias ou no calendário)
+     e o resultado de cada ano. As outras análises ficam numa lista curta; os rankings dos modelos estão nas páginas deles.
+     As compras do passado (OP) leem-se depois de a página aparecer. */
+  var INI_L = 6;                                                // entradas à vista antes do «Mostrar as N»
+  var iniOp = function () {                                     // resultado de todas as compras com os critérios de origem; null enquanto não chegam
+    if (!OP) return null;
+    if (iniOp.op !== OP) { iniOp.op = OP; iniOp.r = ooRes(ESC0); iniOp.r.pos = ooPosN(ooPos(ESC0), ESC0); }
+    return iniOp.r;
   };
-  var iniCrits = function () { return S5 ? S5.criterios.map(s5crit).join(', ') : ''; };
-  var iniAnS5 = function () {
-    return analiseIni(ICONES.alvo, '5 sessões (±5%): modelos treinados e testados', 'Os modelos dos artigos, as versões adaptadas à frequência de cada ação e um modelo treinado (regressão logística), com a probabilidade de subir e de descer' +
-      (S5 ? ' em ' + S5.criterios.length + ' critérios (' + iniCrits() + '), testados de ' + fmt(deStr(S5.criterios[0].teste.de)) + ' a ' + fmt(deStr(S5.criterios[0].teste.ate)) + ', um período que não viram no treino.' : ', testados em 2 anos que não viram no treino.'),
-      S5 ? String(S5.modelos.length) : '…', 'modelos', '#previsao-semana', 'Ver os modelos', ' data-ini-s5a');
+  var iniKpis = function () {
+    var r = iniOp(), n = ooN(), f = OP_EST && OP_EST !== 'a carregar' && !OP ? '—' : '…', p0 = proximas(1)[0];
+    var k = function (attr, cor, rot, v, un) { return '<a class="ps-gk ' + cor + '" ' + attr + '><div class="ps-gk-l"><i></i>' + rot + '</div><div class="ps-gk-v">' + v + (un ? ' <small>' + un + '</small>' : '') + '</div></a>'; };
+    return k('href="' + rota('oportunidades') + '"', '', 'Oportunidades', num(n.n), 'em ' + num(n.a) + ' ações') +
+      k('href="' + rota('oportunidades') + '" data-a="iniPos"', 'ps-gk-ok', 'Ações sempre positivas', r ? num(r.pos) : f, r ? 'de ' + num(n.a) : '') +
+      k('href="' + rota('oportunidades') + '" data-a="iniAno"', 'ps-gk-rev', 'Resultado' + (r ? ' desde ' + r.A[0].y : ''), r ? usd2(r.r * ESC0.v, true).replace(' USD', '') : f, r ? 'USD' : '') +
+      k('href="' + rota('oportunidades') + '" data-a="iniAno"', 'ps-gk-rev', 'Anos com ganho', r ? num(r.g) : f, r ? 'de ' + r.A.length : '') +
+      (p0 ? '<a class="ps-gk dest" href="#inicio" data-a="irDia" data-v="' + isoStr(p0.dt) + '"><div><div class="ps-gk-l"><i></i>Próxima entrada</div><div class="ps-gk-v dia">' + e(fmt(p0.dt, { weekday: 'long', day: 'numeric', month: 'long' })) + '</div></div><span class="ps-gk-cta">Ver ' + (p0.ops.length === 1 ? 'a ação' : 'as ' + p0.ops.length + ' ações') + '</span></a>' : '');
   };
-  var iniAnApl = function () {
-    return analiseIni(ICONES.cal, 'Aplicação previsão, em cada ação', 'Uma calculadora em cada ação: um dos modelos das 5 sessões decide quando comprar (probabilidade mínima), com o alvo, o prazo, o stop e os custos, a Visão macro com os dividendos, a linha do tempo e o ótimo.',
-      S5 ? String(S5.modelos.length * S5.criterios.length + 1) : '…', 'formas de comprar no ótimo', rota('pesquisa'), 'Escolher uma ação', ' data-ini-apl');
+  /* as entradas do dia escolhido, pela mesma ordem e com as mesmas colunas das Oportunidades */
+  var entradas = function () {
+    calIni();
+    var h = isoStr(hoje()), sel = deStr(U.cal.dia), l = opsDoDia(sel).slice().sort(function (a, b) { return b.vol - a.vol; }), todas = U.iniT === U.cal.dia || l.length <= INI_L + 1;
+    var td = function (rot, cl, v) { return '<td class="' + cl + '" data-l="' + rot + '">' + v + '</td>'; };
+    return '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>Próximas entradas</h2><a class="ps-btn" href="' + rota('oportunidades') + '">Ver todas</a></div>' +
+      '<div class="ps-ini-dias" role="group" aria-label="Próximos dias com entradas">' + proximas(6).map(function (p) {
+        var s = isoStr(p.dt), on = s === U.cal.dia;
+        return '<button type="button" data-a="iniDia" data-v="' + s + '" aria-pressed="' + on + '"><small>' + (s === h ? 'hoje' : e(DIAS[isoDia(p.dt)])) + '</small><b>' + p.dt.getUTCDate() + ' ' + MESES_C[p.dt.getUTCMonth()] + '</b><small>' + (p.ops.length === 1 ? '1 ação' : p.ops.length + ' ações') + '</small></button>';
+      }).join('') + '</div>' +
+      '<h3 class="ps-ini-d" aria-live="polite">' + e(fmt(sel, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + ' <span class="ps-mut">semana ' + isoSemana(sel).sem + ', ' + nOps(l.length) + '</span></h3>' +
+      (l.length ? '<table class="ps-ini-t"><thead><tr><th scope="col">Ação</th><th scope="col">Subiu em todos os anos</th><th scope="col">Manter aberto até fazer</th><th scope="col">No ano mais lento demorou</th><th scope="col">Anos</th><th scope="col">Anos com ganho na ação</th></tr></thead><tbody>' +
+        l.slice(0, todas ? l.length : INI_L).map(function (o) {
+          var i = SIMB_I[o.s] || {}, s = e(o.s);
+          return '<tr data-ir="acao/' + s + '"><td><a href="' + rota('acao/' + encodeURIComponent(o.s)) + '"><b class="ps-mono">' + s + '</b><small>' + e(i.n || '') + (i.mc ? (i.n ? ', ' : '') + '<span>' + mcap(i.mc) + '</span>' : '') + '</small></a></td>' +
+            td('Subiu sempre', 'ps-pos', '+' + pctN(o.sb) + '%') + td('Manter até', 'ps-ini-g', '+' + pctN(o.g) + '%') + td('Ano mais lento', '', o.k + (o.k === 1 ? ' sessão' : ' sessões')) + td('Anos', 'ps-ini-x', o.anos) + td('Anos com ganho', 'ps-ini-x', o.an ? o.ag + ' de ' + o.an : '—') + '</tr>';
+        }).join('') + '</tbody></table>' + (todas ? '' : '<div class="ps-ini-m"><button type="button" class="ps-btn" data-a="iniMais">Mostrar as ' + l.length + '</button></div>')
+        : '<div class="ps-vazio">' + (isoDia(sel) > 5 ? 'Fim de semana.' : fechada(sel) ? 'Bolsa fechada.' : 'Sem oportunidades neste dia.') + '</div>');
   };
-  /* ranking dos modelos das 5 sessões: a mesma "Média" do "Quais são os melhores" da página 5 sessões (±5%) */
-  var iniS5 = function () {
-    var cab = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>Os modelos que acertam mais em 5 sessões</h2><a class="ps-btn" href="#previsao-semana">Ver todos</a></div>';
-    if (!S5) return cab + '<div class="ps-card-body ps-vazio">' + (S5_EST ? (S5_EST === '404' ? 'O treino ainda não foi feito.' : 'Não foi possível ler os dados (' + e(S5_EST) + ').') : '<span class="ps-spin" aria-hidden="true"></span>A carregar…') + '</div>';
-    var cols = [];
-    S5.criterios.forEach(function (c) { ['sobe', 'desce'].forEach(function (ev) { cols.push(c.eventos[ev].teste); }); });
-    var best = cols.map(function (t) { var b = 0; t.forEach(function (y, i) { if (y.skill > t[b].skill) b = i; }); return b; });
-    var rows = S5.modelos.map(function (m, i) {
-      return { m: m, med: cols.reduce(function (s, t) { return s + t[i].skill; }, 0) / cols.length, vit: best.filter(function (b) { return b === i; }).length };
-    }).sort(function (a, b) { return b.med - a.med; });
-    return cab + '<ul class="ps-list">' + rows.slice(0, 5).map(function (r, pos) {
-      return '<li><a class="ps-row" href="#previsao-semana"><span class="ps-row-ico"><b>' + (pos + 1) + 'º</b><small>lugar</small></span>' +
-        '<div class="ps-row-txt"><b>' + e(S5_NOME[r.m] || r.m) + '</b><span>Score médio ' + s5pc(r.med) + ' contra a frequência da ação' + (r.vit ? '; o melhor em ' + r.vit + ' de ' + cols.length + ' colunas' : '') + '</span></div></a></li>';
-    }).join('') + '</ul><p class="ps-mut ps-small ps-ini-nota">Score no teste (' + e(fmt(deStr(S5.criterios[0].teste.de))) + ' a ' + e(fmt(deStr(S5.criterios[0].teste.ate))) + '), média dos ' + S5.criterios.length + ' critérios (' + iniCrits() + '), a subir e a descer. Acima de 0: melhor do que a frequência da ação.</p>';
+  /* o resultado de cada ano, em barras; clicar abre esse ano nas Oportunidades */
+  var iniAnos = function () {
+    var r = iniOp(), cab = '<div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>O que teria acontecido em cada ano</h2><button type="button" class="ps-btn" data-a="iniAno">Ver ano a ano</button></div>';
+    if (!r) return cab + '<div class="ps-vazio">' + ooEspera() + '</div>';
+    var mx = 0, mn = 0; r.A.forEach(function (a) { mx = Math.max(mx, a.r); mn = Math.min(mn, a.r); });
+    var amp = mx - mn || 1, pc = function (v) { return (v / amp * 100).toFixed(2) + '%'; };
+    return cab + '<div class="ps-ini-a"><p>' + ooU(ESC0.v) + ' em cada uma das ' + nCompras(r.n) + ': <b class="' + ooCl(r.r) + '">' + usd2(r.r * ESC0.v, true) + '</b>, com ganho em ' + r.g + ' de ' + r.A.length + ' anos</p>' +
+      '<div class="ps-ini-b" role="group" aria-label="Resultado de cada ano, em USD">' + r.A.map(function (a) {
+        var v = a.r * ESC0.v, neg = v < 0, tx = a.y + ': ' + usd2(v, true) + ' em ' + nCompras(a.n) + ' (' + ooPc(a.r, a.n) + ' por compra), ' + pp(a.t[1] / a.n) + ' chegaram ao alvo';
+        return '<button type="button" data-a="iniAno" data-v="' + a.y + '" data-dica="' + e(tx) + '" aria-label="' + e(tx) + '"><span class="ps-ini-z"><i class="' + (neg ? 'neg' : 'pos') + '" style="height:' + pc(Math.abs(a.r)) + ';' + (neg ? 'top:' + pc(mx) : 'bottom:' + pc(-mn)) + '"></i>' +
+          '<em style="' + (neg ? 'top:calc(' + pc(mx - a.r) + ' + 3px)' : 'bottom:calc(' + pc(a.r - mn) + ' + 3px)') + '">' + (neg ? '−' : '+') + Math.abs(v).toFixed(1).replace('.', ',') + '</em><u style="bottom:' + pc(-mn) + '"></u></span><b><span>' + String(a.y).slice(0, 2) + '</span>' + String(a.y).slice(2) + '</b></button>';
+      }).join('') + '</div></div>';
   };
-  var iniS5Preencher = function () {
-    var b = main.querySelector('[data-bloco="ini-s5"]'); if (!b) return;
-    b.innerHTML = iniS5();
-    var a = main.querySelector('[data-ini-s5a]'); if (a) a.outerHTML = iniAnS5();
-    var c = main.querySelector('[data-ini-apl]'); if (c) c.outerHTML = iniAnApl();
+  var iniPreencher = function () {
+    [['kpis', iniKpis], ['entradas', entradas], ['calendario', calendario], ['anos', iniAnos]].forEach(function (x) { var b = main.querySelector('[data-bloco="' + x[0] + '"]'); if (b) b.innerHTML = x[1](); });
+  };
+  /* abre as Oportunidades com os critérios de origem e sem filtros, para mostrarem os mesmos números do Início */
+  var iniAbrir = function (o) {
+    Object.keys(ESC0).forEach(function (k) { ESC[k] = ESC0[k]; });
+    Object.assign(U, { q: '', dia: '0', mc: '0', tl: null, per: null, tlp: null, pos: false }, o);
+    location.hash = rota('oportunidades');
   };
   Paginas.inicio = function () {
-    var h = hoje(), prox = proximas(6), p0 = prox[0];
-    var comScore = Object.keys(SCI).filter(function (s) { return SCI[s].score != null; });
-    var nJoao = Object.keys(JOI).filter(function (s) { return JOI[s].b21_crps_skill != null; }).length;
     var nAcoes = SIMB ? SIMB.length : D.resumo.acoes_total;
-    if (!S5) s5Carregar().then(iniS5Preencher);
-    var melhorPrevistas = comScore.length ? '<section class="ps-card"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>Onde os modelos de Lévy previram melhor</h2><a class="ps-btn" href="' + rota('previsao') + '">Ver todas</a></div>' +
-      '<ul class="ps-list">' + comScore.sort(function (a, b) { return SCI[b].score - SCI[a].score; }).slice(0, 5).map(function (sym) {
-        var o = SCI[sym], x = PVI[sym];
-        return '<li><a class="ps-row" href="' + rota('acao/' + encodeURIComponent(sym)) + '" title="' + e(tipScore(o, sym)) + '"><span class="ps-row-ico"><b>' + Math.round(o.score * 100) + '</b><small>score</small></span>' +
-          '<div class="ps-row-txt"><b><i class="ps-mono ps-sym">' + e(sym) + '</i>, ' + e(x && x.nome || nome(sym)) + '</b><span>Brier ' + fmtN(o.brier, 3) + ' contra ' + fmtN(o.brier_freq, 3) + ' da frequência histórica, ' + o.n + ' previsões testadas</span></div></a></li>';
-      }).join('') + '</ul></section>' : '';
-    var proximasOps = '<section class="ps-card"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.cal + '</span>Próximas oportunidades sazonais</h2><a class="ps-btn" href="' + rota('oportunidades') + '">Ver todas</a></div>' +
-      (prox.length ? '<ul class="ps-list">' + prox.map(function (p) {
-        var eHoje = isoStr(p.dt) === isoStr(h);
-        return '<li class="ps-row"><span class="ps-row-ico' + (eHoje ? ' hoje' : '') + '"><b>' + p.dt.getUTCDate() + '</b><small>' + e(fmt(p.dt, { month: 'short' }).replace('.', '')) + '</small></span>' +
-          '<div class="ps-row-txt"><b>' + e(fmt(p.dt, { weekday: 'long' })) + (eHoje ? ', hoje' : '') + ', semana ' + isoSemana(p.dt).sem + '</b><span>' + (p.ops.length === 1 ? '1 ação' : p.ops.length + ' ações') + '</span>' +
-          '<div class="ps-tickers">' + p.ops.slice(0, 8).map(function (o) { return tk(o); }).join('') + (p.ops.length > 8 ? '<a class="ps-tk" href="#" data-a="irDia" data-v="' + isoStr(p.dt) + '">mais ' + (p.ops.length - 8) + '</a>' : '') + '</div></div></li>';
-      }).join('') + '</ul>' : '<div class="ps-vazio">Sem oportunidades nos próximos meses.</div>') + '</section>';
+    setTimeout(carregarOps, 0);
+    var an = function (ic, tit, tx, href) { return '<li><a class="ps-row" href="' + href + '"><span class="ps-ic">' + ic + '</span><div class="ps-row-txt"><b>' + tit + '</b><span>' + tx + '</span></div></a></li>'; };
     return '<section class="ps-hero ps-fundo-marca">' +
       '<svg class="ps-hero-fx" aria-hidden="true"><defs><pattern id="ps-grelha" width="64" height="64" patternUnits="userSpaceOnUse"><rect x="6" y="6" width="52" height="52" rx="8"/></pattern></defs><rect width="100%" height="100%" fill="url(#ps-grelha)"/></svg>' +
       '<div class="ps-hero-in"><div>' +
         '<h1>StockList</h1>' +
-        '<div class="ps-hero-ola">O histórico diário das ações dos EUA desde 2010: o que se repetiu no passado (as oportunidades sazonais), a probabilidade do que pode acontecer (os modelos de Lévy, a Análise João e os modelos das 5 sessões, testados num período que não viram) e quanto teria dado aplicar cada critério, com a calculadora, a Visão macro e o ótimo. Todos os cálculos à vista.</div>' +
-        '<span class="ps-hero-ciclo">Dados até ' + e(fmt(deStr(D.dados_ate))) + ', ' + num(nAcoes) + ' ações</span>' +
-      '</div><div class="ps-glass">' +
-        '<a class="ps-gk ps-gk-ok" href="' + rota('pesquisa') + '"><div class="ps-gk-l"><i></i>Ações com histórico</div><div class="ps-gk-v">' + num(nAcoes) + '</div></a>' +
-        (comScore.length ? '<a class="ps-gk ps-gk-rev" href="' + rota('previsao') + '"><div class="ps-gk-l"><i></i>Com indicadores de previsão</div><div class="ps-gk-v">' + num(comScore.length) + '<small>ações</small></div></a>' : '') +
-        (nJoao ? '<a class="ps-gk" href="' + rota('previsao') + '"><div class="ps-gk-l"><i></i>Com a Análise João validada</div><div class="ps-gk-v">' + num(nJoao) + '<small>ações</small></div></a>' : '') +
-        '<a class="ps-gk ps-gk-err" href="' + rota('oportunidades') + '"><div class="ps-gk-l"><i></i>Oportunidades sazonais</div><div class="ps-gk-v">' + num(ooN().n) + '<small>em ' + num(ooN().a) + ' ações</small></div></a>' +
-        (p0 ? '<a class="ps-gk dest" href="#" data-a="irDia" data-v="' + isoStr(p0.dt) + '"><div><div class="ps-gk-l"><i></i>Próxima oportunidade sazonal</div><div class="ps-gk-v dia">' + e(fmt(p0.dt, { weekday: 'long', day: 'numeric', month: 'long' })) + '</div>' +
-          '<div class="ps-small" style="margin-top:6px;opacity:.85">' + p0.ops.slice(0, 8).map(function (o) { return e(o.s); }).join(', ') + (p0.ops.length > 8 ? ' e mais ' + (p0.ops.length - 8) : '') + '</div></div><span class="ps-gk-cta">Ver no calendário</span></a>' : '') +
-      '</div></div></section>' +
-      '<div class="ps-wrap"><div class="ps-ini"><div class="ps-ini-esq">' +
-        '<section class="ps-card dock"><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.estrela + '</span>As análises</h2></div><div class="ps-an-g">' +
-          analiseIni(ICONES.gota, 'Pesquisa e página de cada ação', 'Qualquer ação pelo símbolo ou pelo nome: a série diária e quatro separadores, a estatística descritiva, a análise empírica com os modelos de Lévy, a Análise João e a Aplicação previsão.', num(nAcoes), 'ações', rota('pesquisa'), 'Pesquisar') +
-          analiseIni(ICONES.cal, 'Oportunidades sazonais', 'As melhores situações entre as que aconteceram em todos os anos do histórico de cada ação, com o alvo, a próxima entrada e o que teriam dado em cada ano.', num(ooN().n), 'situações', rota('oportunidades'), 'Ver as oportunidades') +
-          analiseIni(ICONES.alvo, 'Previsão: scores e lucro com o ótimo', 'Por ação, o Score João (VECM, GJR-GARCH e simulação), o score do modelo treinado (regressão logística) e o lucro em ' + (OT26 ? OT26.ano : '2026') + ' com o ótimo da Aplicação previsão, com o filtro do market cap.', OT26 ? num(Object.keys(OT26I).length) : num(PV ? PV.acoes.length : 0), OT26 ? 'ações com o ótimo de ' + OT26.ano : 'ações com previsão', rota('previsao'), 'Ver a previsão') +
-          iniAnS5() + iniAnApl() +
-          analiseIni(ICONES.estrela, 'Método e validação', 'As fórmulas, os artigos aplicados, o backtest da previsão (Brier) e a verificação matemática independente de cada número; as fontes em Referências.', PV && PV.backtest ? num(PV.backtest.amostras) : '—', 'previsões no backtest', rota('metodo'), 'Ler o método') +
-        '</div></section>' +
-        '<section class="ps-card" data-bloco="ini-s5">' + iniS5() + '</section>' +
-        melhorPrevistas + proximasOps +
-      '</div><div data-bloco="calendario">' + calendario() + '</div></div></div>';
+        '<div class="ps-hero-ola">As oportunidades nas ações dos EUA, escolhidas pelo que aconteceu em todos os anos do histórico de cada ação.</div>' +
+        '<div class="ps-hero-b"><a class="ps-btn pri" href="' + rota('oportunidades') + '">Ver oportunidades</a><a class="ps-btn" href="' + rota('pesquisa') + '">Pesquisar ação</a></div>' +
+        '<span class="ps-hero-ciclo">Dados até ' + e(fmt(deStr(OA.dados_ate))) + '</span>' +
+      '</div><div class="ps-glass" data-bloco="kpis">' + iniKpis() + '</div></div></section>' +
+      '<div class="ps-wrap"><div class="ps-ini">' +
+        '<section class="ps-card dock" data-bloco="entradas">' + entradas() + '</section>' +
+        '<div class="ps-ini-dir"><div data-bloco="calendario">' + calendario() + '</div>' +
+          '<section class="ps-card ps-ini-o"><div class="ps-card-head"><h2>Outras análises</h2></div><ul class="ps-list">' +
+            an(ICONES.lupa, 'Pesquisa', 'A página de cada uma das ' + num(nAcoes) + ' ações', rota('pesquisa')) +
+            an(ICONES.alvo, 'Previsão', 'Os scores e o lucro com o ótimo', rota('previsao')) +
+            an(ICONES.alvo, '5 sessões (±5%)', 'Os modelos treinados e testados', '#previsao-semana') +
+            an(ICONES.estrela, 'Método', 'Os critérios e a validação', rota('metodo')) +
+          '</ul></section></div>' +
+        '<section class="ps-card ps-ini-an" data-bloco="anos">' + iniAnos() + '</section>' +
+      '</div></div>';
   };
 
   /* --- Oportunidades (28/12/2026, pedido do André: «ter isso apanhado na página oportunidades») ------------------------
@@ -395,12 +382,13 @@
   /* «Só ações sempre positivas» (30/12/2026, pedido do André): por ação, o resultado de cada ano com as compras que cabem na
      calculadora. ok[ação] = n.º de anos com compras, se todos deram ganho (próximas entradas). No passado conta só o que se
      sabia: em cada ano entram as ações com ganho em todos os anos anteriores (passa(i)); com todos os anos dava sempre ganho. */
-  var ooPos = function () {
+  var ooPos = function (E) {
     if (!OP) return null;
-    var ch = Object.keys(ESC0).filter(function (k) { return k !== 'v'; }).map(function (k) { return ESC[k]; }).join();
+    E = E || ESC;
+    var ch = Object.keys(ESC0).filter(function (k) { return k !== 'v'; }).map(function (k) { return E[k]; }).join();
     if (ooPos.ch === ch && ooPos.op === OP) return ooPos.r;
     var R = {}, ok = {}, de = {}, ate = {};
-    ooSel(ESC).forEach(function (i) { var a = OP.a[i], g = R[a] || (R[a] = {}); g[OP.ano[i]] = (g[OP.ano[i]] || 0) + ooR(i, ESC.custo); });
+    ooSel(E).forEach(function (i) { var a = OP.a[i], g = R[a] || (R[a] = {}); g[OP.ano[i]] = (g[OP.ano[i]] || 0) + ooR(i, E.custo); });
     Object.keys(R).forEach(function (a) {
       var A = Object.keys(R[a]).map(Number), mau = A.filter(function (y) { return !(R[a][y] > 0); });
       de[a] = Math.min.apply(null, A); ate[a] = mau.length ? Math.min.apply(null, mau) : Infinity;
@@ -580,7 +568,7 @@
     OP_EST = 'a carregar';
     fetch('site/dados/otimo_acoes_ops.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (j) { OP = ooPreparar(j); OP_EST = 'ok'; }).catch(function (err) { OP_EST = err.message; })
-      .then(function () { if (U.pos) { ooCorpo(); redesenharTl(); } redesenharPassado(); ooSinc(); });
+      .then(function () { if (U.pos) { ooCorpo(); redesenharTl(); } redesenharPassado(); ooSinc(); iniPreencher(); });
   };
   /* --- calculadora: [chave, nome, unidade ou opções, passo, mínimo, máximo, o que muda] --- */
   var OO_CAMPOS = [
@@ -623,11 +611,11 @@
     return '<span class="ps-oo-pos"><button type="button" class="ps-btn" data-a="ooPosAb" aria-pressed="' + U.pos + '">Só ações sempre positivas<span data-oo-npos></span></button>' + ooI('pos', 'Só ações sempre positivas', 'Ações que, com os critérios desta página, tiveram ganho em todos os anos com compras. Clique para saber mais.') + '</span>';
   };
   var ooGanTx = function () { return U.pos ? 'Anos com ganho com os critérios' : 'Anos com ganho na ação'; };
+  var ooPosN = function (X, E) { var ac = {}; ooLista().forEach(function (o) { if (X.ok[o.s] && ooCabe(o, E)) ac[o.s] = 1; }); return Object.keys(ac).length; };
   var ooPosSinc = function () {
-    var b = main.querySelector('[data-a="ooPosAb"]'), X = ooPos(), g = main.querySelector('[data-oo-gan]'), ac = {}; if (!b) return;
+    var b = main.querySelector('[data-a="ooPosAb"]'), X = ooPos(), g = main.querySelector('[data-oo-gan]'); if (!b) return;
     b.setAttribute('aria-pressed', String(U.pos));
-    if (X) ooLista().forEach(function (o) { if (X.ok[o.s] && ooCabe(o, ESC)) ac[o.s] = 1; });
-    b.querySelector('[data-oo-npos]').textContent = X ? ' (' + num(Object.keys(ac).length) + ')' : '';
+    b.querySelector('[data-oo-npos]').textContent = X ? ' (' + num(ooPosN(X, ESC)) + ')' : '';
     if (g) { g.textContent = ooGanTx(); g.title = U.pos ? 'Anos com ganho, contando só as compras que cumprem os critérios desta página' : 'Anos com ganho com todas as situações do ótimo da ação'; }
   };
   var ooCalcHtml = function () {
@@ -720,7 +708,7 @@
     var opMc = ops([['0', 'Todos os market caps']].concat(MC_BINS.map(function (b) { return [b[0], 'Market cap ' + b[1]]; }), [['sem', 'Sem market cap']]), U.mc);
     var opOrd = ops([['data', 'Próxima entrada'], ['sb', 'Maior subida'], ['anos', 'Mais anos'], ['vol', 'Maior volume'], ['acao', 'Ação']].map(function (x) { return [x[0], 'Ordenar: ' + x[1]]; }), U.ord);
     U.opl = 100; if (OP) OO_SEL = ooSel(ESC, true);
-    setTimeout(function () { carregarOps(); redesenharPassado(); ooSinc(); }, 0);
+    setTimeout(function () { carregarOps(); redesenharPassado(); ooSinc(); if (U.irPa) { U.irPa = false; var x = main.querySelector('[data-passado]'); if (x) x.scrollIntoView({ block: 'start' }); } }, 0);
     return '<div class="ps-pag"><header class="ps-pag-head"><h1>Oportunidades&nbsp;' + ooI('otimo', 'Oportunidades', 'Como se escolhem e o que teriam dado. Clique para saber mais.') + '</h1><p>As melhores situações entre as que aconteceram em todos os anos do histórico de cada ação.</p></header>' +
       '<section class="ps-card"><div class="ps-filtros"><input class="ps-in" type="search" placeholder="Pesquisar ação, empresa, indústria ou nº da semana" aria-label="Pesquisar" data-f="q" value="' + e(U.q) + '">' +
       '<select class="ps-sel" data-f="dia" aria-label="Dia de entrada">' + opDia + '</select><select class="ps-sel" data-f="mc" aria-label="Market cap">' + opMc + '</select><select class="ps-sel" data-f="ord" aria-label="Ordenar">' + opOrd + '</select>' + ooPosHtml() + '</div>' +
@@ -2929,6 +2917,7 @@
     cal: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
     alvo: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
     gota: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>',
+    lupa: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
     estrela: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>'
   };
 
@@ -4230,18 +4219,24 @@
     document.title = { inicio: 'StockList', demo: 'Demo Money - StockList', pesquisa: 'Pesquisa - StockList', oportunidades: 'Oportunidades - StockList', previsao: 'Previsão - StockList', acao: sym + ' - StockList', metodo: 'Método - StockList', referencias: 'Referências - StockList' }[pag];
     if (pag === 'acao') { if (SIMB_I[sym] || D.acoes[sym] || PVI[sym]) montarAcao(sym, GER); } else ANTERIOR = pag;
   };
-  var renderCal = function () { var b = main.querySelector('[data-bloco="calendario"]'); if (b) b.innerHTML = calendario(); };
+  var renderCal = function () { iniPreencher(); };
+
+  var iniFoco = function (q) { var b = main.querySelector(q); if (b) b.focus({ preventScroll: true }); };   // o bloco foi redesenhado: o teclado não perde o lugar
 
   var Acoes = {
-    calDia: function (v) { U.cal.dia = v; renderCal(); },
-    calHoje: function () { U.cal = null; renderCal(); },
-    calMes: function (v) { var d = utc(U.cal.ano, U.cal.mes + +v, 1); U.cal.ano = d.getUTCFullYear(); U.cal.mes = d.getUTCMonth(); renderCal(); },
+    calDia: function (v) { U.cal.dia = v; renderCal(); iniFoco('[data-a="calDia"][data-v="' + v + '"]'); },
+    calHoje: function () { calEm(hoje()); renderCal(); iniFoco('[data-a="calHoje"]'); },
+    iniDia: function (v) { calEm(deStr(v)); renderCal(); iniFoco('[data-a="iniDia"][data-v="' + v + '"]'); },
+    iniMais: function () { U.iniT = U.cal.dia; renderCal(); iniFoco('.ps-ini-t tbody tr:nth-child(' + (INI_L + 1) + ') a'); },
+    iniPos: function () { iniAbrir({ pos: true }); },
+    iniAno: function (v) { var a = {}; if (v) a[v] = true; iniAbrir({ pa: true, irPa: true, ooAnos: a }); },
+    calMes: function (v) { var d = utc(U.cal.ano, U.cal.mes + +v, 1); U.cal.ano = d.getUTCFullYear(); U.cal.mes = d.getUTCMonth(); renderCal(); iniFoco('[data-a="calMes"][data-v="' + v + '"]'); },
     irDia: function (v) {
       var d = deStr(v);
-      U.cal = { ano: d.getUTCFullYear(), mes: d.getUTCMonth(), dia: v };
+      calEm(d);
       if ((location.hash || '#inicio') !== '#inicio') { location.hash = '#inicio'; return; }
       renderCal();
-      var b = main.querySelector('[data-bloco="calendario"]'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      var b = main.querySelector('[data-bloco="entradas"]'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
     amLim: function (v) { AMU.lim = v === 'a' ? null : +v; var r1 = main.querySelector('[data-am-res]'); if (r1) r1.innerHTML = amResumoHtml(); var sl = main.querySelector('select[data-amk="lim"]'); if (sl) sl.value = AMU.lim == null ? 'a' : String(AMU.lim); },
     maisS5: function () { U5.n += 200; render(); },

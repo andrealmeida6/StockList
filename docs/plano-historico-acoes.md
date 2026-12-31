@@ -943,3 +943,14 @@ Pedido do André: ver se os preços da Alpaca, onde vai negociar, confirmam os n
 - **O que já se sabe pela documentação deles:** uma ordem de fração só vale para o próprio dia e não entra no leilão de abertura. A venda ao alvo tem de ser posta outra vez em cada sessão.
 - **Publica-se** só o resumo, em `docs/alpaca-precos.md`; os preços deles não se guardam.
 - **Teste:** `scripts/testar_alpaca.py`, com uma Alpaca simulada. Com a Alpaca verdadeira só se testa na outra máquina.
+
+## Início com as Oportunidades (31/12/2026)
+
+Pedido do André: o Início passa a refletir as Oportunidades. Substitui o Início de 04/12/2026 e de 23/12/2026.
+
+- **Topo:** oportunidades, ações sempre positivas, resultado desde 2015, anos com ganho e próxima entrada, com os critérios de origem das Oportunidades (`ESC0`). Cada cartão abre a página no sítio certo.
+- **Próximas entradas:** os 6 próximos dias com entradas e as ações de cada um, pela ordem das Oportunidades. O calendário mostra quantas ações há em cada dia e abre no próximo dia com entradas.
+- **O que teria acontecido em cada ano:** uma barra por ano; o clique abre as Oportunidades com esse ano aberto.
+- **Outras análises:** ligações para Pesquisa, Previsão, 5 sessões e Método. Os rankings dos modelos saíram do Início e continuam nas páginas deles.
+- **Coerência:** o Início não segue o que se mexe na calculadora das Oportunidades. Ao abrir a página a partir dele, os critérios e os filtros voltam aos de origem, para os números serem os mesmos.
+- **Teste:** `scripts/testar_home.js`, com contas próprias a partir dos JSON, as entradas de cada dia contra a lista das Oportunidades, a falha dos dados e 11 larguras de 320 a 1600 px.
