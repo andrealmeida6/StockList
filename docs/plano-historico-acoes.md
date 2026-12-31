@@ -963,3 +963,12 @@ Pedido do André: um botão para ver também o mês em «O que teria acontecido 
 - **A soma dos meses dá o ano:** o mês é o da compra, com a mesma regra do período das Oportunidades (`OP.mes`): as compras dos dias de passagem de ano contam em janeiro ou dezembro do ano da semana.
 - **Dezembro sem compras:** o prazo da subida tem de acabar dentro do ano e os critérios pedem 20 sessões ou mais, que já não cabem em dezembro.
 - **Teste:** `scripts/testar_home.js`, com os 144 meses contra contas próprias e um mês aberto nas Oportunidades.
+
+## Estatística descritiva: o ano em cima e cada ano sempre à vista (31/12/2026)
+
+Pedido do André, em todas as ações: dizer que a tabela do ótimo é a do ano corrente e ter por baixo, sempre visível, o que teria acontecido em cada ano com estes critérios.
+
+- **Tabela de cima:** «Ano 2027: ótimo para todos os anos do histórico», com a coluna «Data em 2027». O ano é o da próxima entrada; quando já não houver entradas num ano, passa ao seguinte.
+- **Durante o ano:** as datas que já passaram ficam a cinzento, em vez de saltarem para o ano seguinte. Um dia de bolsa fechada é indicado e não conta no acumulado.
+- **Tabela de baixo:** «O que teria acontecido em cada ano com estes critérios», igual à que já existia. Saiu o botão que trocava uma pela outra.
+- **Testes:** `testar_plano_acao.js` (TSLA, KO, NVDA e ARM contra o Python), `testar_descritiva.js` (também com a data de 01/06/2027), `testar_calculadora_acao.js` e `testar_larguras_acao.js` (TSLA, PLUG e NVR).

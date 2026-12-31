@@ -20,7 +20,7 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
   await med('página');
   // cada situação do ótimo e cada ano, abertos um de cada vez em cada largura
   const cada = async (s, nome) => { let q = 0; for (const w of W) { await larg(w); const R = await p.evaluate(s => [...document.querySelectorAll(s)].map(x => x.dataset.v).map(v => { const c = () => document.querySelector(s + '[data-v="' + v + '"]').click(); c(); const ab = !!document.querySelector('.ps-pl-det'), r = window.__med(); c(); return [v, ab ? r : ['não abriu']]; }), s); q = R.length; n += q; R.forEach(x => mostra(nome + ' ' + x[0], w, x[1])); } console.log('     ' + q + ' ' + nome + '(s) abertos, um de cada vez: ' + W.length + ' larguras'); };
-  await cada('[data-pl-sit] [data-a="dsPlOp"]', 'situação'); if (await p.$('[data-a="dsPlAnos"]')) { await p.evaluate(() => document.querySelector('[data-a="dsPlAnos"]').click()); await med('cada ano'); await cada('[data-a="dsPlAno"]', 'ano'); }
+  await cada('[data-pl-sit] [data-a="dsPlOp"]', 'situação'); if (await p.$('[data-a="dsPlAno"]')) { await cada('[data-a="dsPlAno"]', 'ano'); }
   const abrir = v => p.evaluate(v => { let x = document.querySelector('[data-cen-f="s"]'); if (!x) { document.querySelector('[data-ds-sem] [data-a="dsInfo"]').click(); x = document.querySelector('[data-cen-f="s"]'); } x.setAttribute('data-v', v); x.click(); }, v);
   await abrir('45-3-2026'); await med('janela'); await p.evaluate(() => document.querySelector('[data-a="dsCenTab"]').click()); await med('janela com compra e venda'); await abrir('53-3-2026'); await med('janela com poucos anos');
   // a calculadora aberta com todos os valores mudados, e a janela que os explica

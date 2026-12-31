@@ -1026,6 +1026,8 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 @media(prefers-reduced-motion:reduce){.ps-cen-g button{transition:none}.ps-cen-g button:hover{transform:none}}
 /* 26/12/2026: o ótimo e o que teria acontecido em cada ano, com o botão à direita do título */
 .ps-pl-cab{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;margin:16px 0 10px}
+@media(max-width:800px){.ps-pl-t[data-pl-anos]>tbody>tr>td.ps-pl-se{white-space:normal}}
+table+.ps-pl-cab,.ps-pl-n2+.ps-pl-cab{margin-top:28px}
 .ps-pl-cab h4{margin:0;font-size:15px;color:var(--primary)}
 .ps-pl-cab h4 .ps-ds-i{position:relative;top:-1px}
 .ps-pl-pr{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:var(--info-50);color:var(--info);font-size:11px;font-weight:600;line-height:1.5}
