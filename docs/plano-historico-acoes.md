@@ -1112,3 +1112,14 @@ Pedido do André: um botão, nas Oportunidades, para ver um gráfico waterfall c
 | **Total** | **2 041 USD** | **2 081 USD** | |
 
 - **Verificação:** `scripts/verificar_dinheiro_dia.py` conta as compras e as vendas de cada mês uma a uma, sem partir das que estão abertas; `scripts/testar_dinheiro_dia.js` tem a parte `cascata`, que compara com essas contas e com o gráfico por dia os 12 meses de todos os anos em seis combinações de critérios, as sessões de cada mês e a posição das barras (0 diferenças), também num ensaio com os dados cortados a 30/06/2026. `uso` e `larguras` passaram a incluir o waterfall.
+
+## Oportunidades: total investido, o que está na mão e o máximo num dia (31/12/2026)
+
+Pedido do André: ver no waterfall quanto está mesmo investido e quanto está na mão, e um cartão com o máximo investido num dia, com os filtros aplicados.
+
+- **Total investido:** uma terceira barra em cada mês, com o que fica investido no fim dele. Substitui a barra «Fim» do ano.
+- **Na mão:** o máximo investido num dia desse ano menos o total investido. É o que sobra a quem começa o ano com o dinheiro que chega para o dia mais cheio, sem contar ganhos nem perdas. Está por cima do total investido, na dica e na tabela do «i».
+- **Por baixo do gráfico:** duas linhas com o total investido e o que está na mão, por mês ou, com um mês aberto, por sessão. No telemóvel, os valores dos meses ficam ao alto e os das sessões só estão no «i».
+- **Cartões:** «Máximo investido num dia em (ano escolhido)» e «Máximo investido num dia de 2015 a 2026» (até ao último fecho), com a data. Seguem o ano, os filtros e a calculadora (`dnCartoes`, `dnMaxJa` em `site/app.js`).
+- **Com 1 USD por compra e os critérios da página:** em 2027 até 417 USD (2 de julho, com o prazo do ano mais lento); de 2015 a 2026 o máximo foi 215 USD (13 de outubro de 2022).
+- **Verificação:** `scripts/testar_dinheiro_dia.js` compara os cartões, as linhas, as barras e a tabela com o dia de mais compras abertas nas contas de `scripts/verificar_dinheiro_dia.py`, em seis combinações de critérios (0 diferenças).
