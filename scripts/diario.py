@@ -1,7 +1,7 @@
 """Tudo o que o StockList precisa de correr, na máquina do André e sem o GitHub Actions (28/12/2026, pedido do André).
 
-    python scripts/diario.py              preços do dia (≈ 35 min), ótimo de todas as ações (≈ 3 min), commit e push
-    python scripts/diario.py --so-otimo   só o ótimo, com os preços que já cá estão (depois de mudar a regra da ação)
+    python scripts/diario.py              preços do dia (≈ 35 min), ótimo de todas as ações (≈ 3 min), previsão da TSLA (segundos), commit e push
+    python scripts/diario.py --so-otimo   só o ótimo e a previsão, com os preços que já cá estão (depois de mudar a regra da ação)
     python scripts/diario.py --agendar    põe a máquina a correr isto sozinha nos dias úteis, às 23:45 (Windows)
 
 Pode repetir-se à vontade: não volta a descarregar preços que já estão em dia e só faz commit se os dados mudaram. Escreve
@@ -18,6 +18,7 @@ REPO, WIN = "andrealmeida6/StockList", os.name == "nt"
 LOCAL = os.path.join(RAIZ, "local")
 LOG = os.path.join(LOCAL, "diario.log")
 SITE = ["site/dados/otimo_acoes.json", "site/dados/otimo_acoes_ops.json"]
+PREV = ["site/dados/previsao_lucro.json", "scripts/previsao_lucro_TSLA.csv"]
 CHAVES = ["SUPABASE_DB_URL", "SUPABASE_SECRET_KEY"]
 FIXAS = ["TSLA", "KO", "NVR", "PLUG", "F", "AAPL", "NVDA"]
 
@@ -162,9 +163,22 @@ def otimo(acoes, saida, amostra):
     return mudou
 
 
+def previsao(acoes, ensaio=False):
+    """A previsão da TSLA (scripts/previsao_lucro.py), conferida à parte. Devolve True se os dados mudaram; se falhar, fica tudo como estava."""
+    le_ = lambda: [open(os.path.join(RAIZ, *x.split("/")), encoding="utf-8").read() for x in PREV]
+    antes = le_()
+    corre([sys.executable, "scripts/previsao_lucro.py", acoes] + ([LOCAL, "--ensaio"] if ensaio else []))
+    if ensaio:
+        return False
+    if corre([sys.executable, "scripts/verificar_previsao_lucro.py", acoes], falha=False):
+        corre(["git", "checkout", "--"] + PREV)
+        raise Falha("a verificação não bate com o cálculo")
+    return antes != le_()
+
+
 def publicar(ate):
-    corre(["git", "add"] + SITE)
-    corre(["git", "commit", "-m", f"Oportunidades: ótimo de todas as ações, dados até {ate}", "--"] + SITE)
+    corre(["git", "add"] + SITE + PREV)
+    corre(["git", "commit", "-m", f"Ótimo de todas as ações e previsão da TSLA, dados até {ate}", "--"] + SITE + PREV)
     enviar()
 
 
@@ -197,10 +211,13 @@ def preparar(git):
     if int(v.lstrip("v").split(".")[0]) < 22:
         raise Falha(f"o Node {v} é antigo: winget install --id OpenJS.NodeJS.LTS -e (e abrir um terminal novo)")
     if git:
-        corre(["git", "checkout", "--"] + SITE)       # restos de uma corrida interrompida; estes dois voltam a ser feitos
+        corre(["git", "checkout", "--"] + SITE + PREV)       # restos de uma corrida interrompida; estes voltam a ser feitos
         if le(["git", "status", "--porcelain", "--untracked-files=no"]):
             raise Falha("há ficheiros mudados por gravar nesta pasta (git status); nada foi corrido")
+        eu = open(__file__, "rb").read()
         corre(["git", "pull", "--rebase"])
+        if open(__file__, "rb").read() != eu:                # veio uma versão nova deste programa: continua com ela
+            sys.exit(subprocess.run([sys.executable, os.path.abspath(__file__)] + sys.argv[1:], cwd=RAIZ).returncode)
     if any(importlib.util.find_spec(m) is None for m in ("pyarrow", "numpy", "pandas", "psycopg", "requests", "openpyxl", "scipy")):
         diz("A instalar os módulos de Python")
         corre([sys.executable, "-m", "pip", "install", "-q", "-r", "scripts/requirements.txt"])
@@ -226,17 +243,24 @@ def main():
         if a.ensaio:
             saida = [os.path.join(LOCAL, "ensaio_" + os.path.basename(s)) for s in SITE]
             m = otimo(os.path.abspath(a.ensaio), saida, 1)
+            previsao(os.path.abspath(a.ensaio), True)
             return diz(f"FIM: ensaio bem, {'dados novos' if m else 'sem alterações'}")
         pasta = os.path.join(LOCAL, "precos")
         if not (a.so_otimo and os.path.isdir(longo(os.path.join(pasta, "acoes")))):
             pasta = precos(dt.datetime.now(dt.timezone.utc))
         saida = [os.path.join(RAIZ, *s.split("/")) for s in SITE]
         mudou = otimo(os.path.join(pasta, "acoes"), saida, 60)
-        ate = conteudo(saida[0])["dados_ate"]
+        ate, erro = conteudo(saida[0])["dados_ate"], None
+        try:
+            mudou = previsao(os.path.join(pasta, "acoes")) or mudou
+        except Falha as e:                                   # o ótimo publica-se na mesma
+            erro = e
         if mudou:
             publicar(ate)
         elif le(["git", "rev-list", "--count", "@{u}..HEAD"]) != "0":      # ficou por enviar de uma corrida anterior
             enviar()
+        if erro:
+            raise Falha(f"previsão da TSLA: {erro}; o resto ficou {'publicado' if mudou else 'sem alterações'}, dados até {ate}")
         diz(f"FIM: {'publicado' if mudou else 'sem alterações'}, dados até {ate}, {round((time.time() - t0) / 60)} min")
     except Falha as e:
         diz(f"ERRO: {e} (ver as últimas linhas de local/diario.log)")

@@ -1,12 +1,13 @@
 # O que a outra máquina corre
 
-Lê só este ficheiro. Não leias código, registos nem outros documentos: o programa faz tudo e diz o resultado numa linha. Nada corre no GitHub Actions.
+Lê só este ficheiro (depois de `git pull --rebase`). Não leias código, registos nem outros documentos: o programa faz tudo e diz o resultado numa linha. Nada corre no GitHub Actions.
 
 ## Todas as vezes que o André pedir
 
 Na pasta do StockList, em segundo plano e com 2 horas de limite (demora cerca de 40 minutos, quase tudo a descarregar preços). Espera pelo aviso de fim, sem consultar pelo meio:
 
 ```sh
+git pull --rebase
 python scripts/diario.py
 ```
 

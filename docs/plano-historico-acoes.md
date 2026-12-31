@@ -991,6 +991,8 @@ Pedido do André, antes da primeira sessão de 2027, em todas as ações e nas O
 
 ## Aplicação previsão: em linha com a Estatística descritiva (31/12/2026)
 
+**Substituído no mesmo dia** pela secção seguinte. O layout com os modelos antigos ficou só no histórico (commit `fab07f2`), com os testes dele.
+
 Pedido do André, primeiro só na TSLA: o separador «Aplicação previsão» com a mesma ordem, os mesmos componentes e as mesmas classes da «Estatística descritiva». Só muda a apresentação; as contas e os números são os mesmos.
 
 - **Só na TSLA:** `A5_ACOES` e `a5Novo()` em `site/app.js`. Para abrir a todas as ações, `a5Novo` passa a devolver sempre verdadeiro. As outras ações ficam com o HTML de antes, byte a byte.
@@ -1003,3 +1005,49 @@ Pedido do André, primeiro só na TSLA: o separador «Aplicação previsão» co
 - **Explicações:** só no «i», com dica ao passar o rato e janela ao clicar (como se calculam a compra e a venda, o que muda cada valor, os modelos). Saíram as notas, a legenda da tabela, as fontes e os nomes de ficheiros.
 - **Larguras:** nada sai do ecrã nem fica cortado de 320 a 1366 px. Os anos por baixo das barras do período passam a ser só os que cabem.
 - **Testes:** `testar_semana5_acao.js` (serve os dois layouts: TSLA no novo, KO no antigo; na TSLA compara cada ano com `verificar_previsao_anos.py`, feito à parte em Python, sem código do site), `testar_larguras_previsao.js` (24 larguras, com o ano aberto, as janelas e a calculadora com todos os valores mudados) e `testar_sem_ponto_medio.js`.
+
+## Aplicação previsão da TSLA: abrir ou não abrir em cada dia (31/12/2026)
+
+Pedido do André, só para a TSLA: uma previsão que dê pelo menos o dobro da Estatística descritiva, com ganho no maior número de anos, com várias compras abertas ao mesmo tempo. Aprovado por ele para substituir os modelos antigos no separador «Aplicação previsão».
+
+**Regra**
+
+- **Quando compra:** na abertura, sempre que o sinal do fecho anterior está entre os valores mais altos das 250 sessões anteriores. Todas as sessões contam, 1 USD em cada compra, mesmo com outras abertas.
+- **Quando vende:** a mesma saída da Estatística descritiva: alvo até ao prazo; depois a ordem passa para o preço de compra e baixa 0,1% por sessão; fecho da 126.ª sessão. Custos de 0,2%.
+- **Regra de cada ano:** escolhida só com os anos anteriores entre 20 sinais, 5 lugares mínimos, alvos até 3% e 11 prazos. Primeiro conta a parte dos anos com ganho, depois o ganho por USD investido, com 10 compras ou mais por ano e 2 anos ou mais. Está em `REGRAS`, em `scripts/previsao_lucro.py`.
+
+| Anos | Sinal | Lugar mínimo | Alvo e prazo |
+| --- | --- | --- | --- |
+| 2015 e 2016 | Agitação dos últimos dias (EWMA) | 75% | +2%, 42 sessões |
+| 2017 | Merton com a volatilidade do GARCH | 85% | +2%, 10 sessões |
+| 2018, 2019, 2023 a 2025 | Merton com a volatilidade do GARCH | 85% | +3%, 10 sessões |
+| 2020 a 2022 | Merton com a volatilidade do GARCH | 85% | +3%, 15 sessões |
+| 2026 e 2027 | Probabilidade de lucro | 85% | +3%, 63 sessões |
+
+**Probabilidade de lucro:** regressão logística (penalização 0,05) com 20 variáveis: a mexida prevista (HAR), a agitação, as probabilidades de +5% em 5 sessões dos modelos (Normal, Merton, Variance Gamma, GARCH e Merton com a mexida prevista), o preço face ao máximo e à média, os últimos 5, 20 e 60 dias, o volume, o mercado (média de 17 ações) e o dia da compra. Aprende se uma compra com alvo de 3% em 21 sessões acaba com lucro. É treinada uma vez por ano, só com as compras cujas 126 sessões já tinham acabado antes da primeira sessão desse ano.
+
+**Resultado, 2015 a 2026**
+
+| | Compras | Resultado | Por compra | Anos com ganho | Pior ano | Por USD investido e ano |
+| --- | --- | --- | --- | --- | --- | --- |
+| Estatística descritiva | 201 | +1,36 USD | +0,68% | 10 de 12 | −0,12 | +20% |
+| Previsão | 678 | +12,04 USD | +1,78% | 12 de 12 | +0,56 | +53% |
+
+- **Sem o filtro do sinal**, com o mesmo alvo e prazo: +1,05% por compra. Nenhum modelo prevê se a ação sobe ou desce; o ganho vem de escolher os dias.
+- **Provas:** um segundo código dá as mesmas 678 compras; com os dados cortados numa data nada muda para trás; em 426 ensaios com as previsões trocadas de sítio, o objetivo todo só saiu por acaso em 0,2%.
+- **Limites:** até 20 compras abertas ao mesmo tempo; compra sobretudo em quedas, em cerca de 20 episódios separados; com a janela do lugar em 500 sessões, em vez de 250, há um ano com perda (−1,00). Só está provado na TSLA.
+
+**Página** (`lu…` em `site/app.js`; ações em `LU_ACOES`)
+
+- Quatro números, a decisão da próxima sessão (probabilidade e a que é precisa), os sinais que pesaram com o efeito de cada um em pontos, as compras abertas com a ordem de venda e as datas, a linha do tempo e cada ano, com todas as compras ao clicar.
+- O efeito de um sinal é a diferença para o valor do meio das 250 sessões anteriores, na escala da probabilidade; os 14 efeitos somam a diferença entre a probabilidade e a de um dia normal.
+- Na TSLA saíram os cartões dos modelos antigos, a calculadora deles e «O que TSLA faz depois do sinal». Nas outras ações não mudou nada.
+- Na página Previsão, a coluna do lucro do ano mostra na TSLA o resultado desta previsão.
+
+**Todos os dias** (`scripts/previsao_lucro.py`, chamado por `scripts/diario.py`; segundos)
+
+- `scripts/previsao_lucro_TSLA.csv` guarda, para cada fecho, o que os modelos deram e a decisão. O que já lá está não é refeito nem muda: a página mostra sempre o que disse em cada dia.
+- `scripts/verificar_previsao_lucro.py` refaz as vendas e os resultados à parte antes de publicar. Se não bater certo, a previsão fica como estava, o ótimo publica-se na mesma e a corrida acaba em `ERRO`.
+- `python scripts/previsao_lucro.py PASTA --conferir` refaz todas as decisões e compara.
+- **No fim de 2027:** escolher a regra de 2028. Sem isso, continua a de 2027.
+- **Testes:** `scripts/testar_previsao_lucro.js` (`dados`, `larguras`, `outras`).
