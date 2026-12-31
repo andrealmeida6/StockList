@@ -1051,3 +1051,22 @@ Pedido do André, só para a TSLA: uma previsão que dê pelo menos o dobro da E
 - `python scripts/previsao_lucro.py PASTA --conferir` refaz todas as decisões e compara.
 - **No fim de 2027:** escolher a regra de 2028. Sem isso, continua a de 2027.
 - **Testes:** `scripts/testar_previsao_lucro.js` (`dados`, `larguras`, `outras`).
+
+## Oportunidades: dinheiro necessário em cada dia (31/12/2026)
+
+Pedido do André: um gráfico, para 2027 por exemplo, de quanto dinheiro é preciso ter disponível em cada dia para fazer as compras das oportunidades que existem.
+
+- **Onde:** página Oportunidades, por baixo da linha do tempo (`dn…` em `site/app.js`). Uma barra por sessão do ano; clicar num mês mostra-o dia a dia; clicar num dia abre as compras dele. Ano à escolha, de 2015 ao do plano.
+- **A colocar:** compras do dia vezes o valor por compra da calculadora. Segue os critérios da calculadora e os filtros da página. Até ao último fecho são as compras de `otimo_acoes_ops.json`; daí em diante, as próximas entradas de `otimo_acoes.json`.
+- **Investido:** compras feitas e ainda por vender, com o dia da compra e o da venda incluídos. Nas que ainda não venderam conta-se o prazo do ano mais lento e, nas que já o passaram, o limite de 126 sessões.
+- **Prudência da estimativa:** de 2016 a 2026, o máximo investido de cada ano foi 39% a 67% do que daria com o prazo do ano mais lento em todas as compras. Nunca o passou.
+
+| Com os critérios da página, 1 USD por compra | Compras | Média por sessão | Dia com mais compras | Máximo investido ao mesmo tempo |
+| --- | --- | --- | --- | --- |
+| 2027, com os preços de 29/12/2026 | 2 041 | 8,13 USD | 33 USD (25/03) | até 417 USD (2/07) |
+| 2027, se todas as ações estiverem abaixo da média de 200 sessões | 3 675 | 14,64 USD | 60 USD (25/03) | até 726 USD (2/07) |
+| 2026 | 1 480 | 5,83 USD | 26 USD (19/03) | 123 USD (8/10) |
+| 2022, o ano com mais dinheiro investido | 1 806 | 7,20 USD | 29 USD (30/06) | 215 USD (13/10) |
+
+- **Tabela «O que teria acontecido em cada ano»:** o máximo investido passou a contar também as compras do ano anterior ainda por vender. Só muda em 2016 (60 em vez de 51 USD) e em 2019 (87 em vez de 83 USD).
+- **Verificação:** `scripts/verificar_dinheiro_dia.py` refaz as contas de cada sessão sem o código do site, com seis combinações de critérios; `scripts/testar_dinheiro_dia.js` compara-as com a página (`contas`, 0 diferenças em cerca de 19 600 sessões, e um ensaio a meio de 2026) e testa os cliques (`uso`) e as larguras de 320 a 1600 px (`larguras`).
