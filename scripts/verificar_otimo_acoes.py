@@ -1,6 +1,7 @@
 """Verificação independente do ótimo do ano de todas as ações (28/12/2026): refaz uma amostra com scripts/verificar_plano_acao.py, que
 não usa o código do site, e compara situação a situação, ano a ano e operação a operação com o que scripts/otimo_acoes.js gravou.
 uso: python verificar_otimo_acoes.py <pasta das partes ou uma parte.json> <pasta dos parquets (acoes/)> <n.º de ações da amostra> [SIMB...]
+Com HOJE=AAAA-MM-DD no ambiente, os dois fazem as contas como se fosse esse dia (ensaios do plano fixo).
 Acaba com código 1 se alguma diferença aparecer."""
 import sys, os, json, glob, subprocess, datetime as dt
 from concurrent.futures import ThreadPoolExecutor
@@ -15,6 +16,11 @@ def uma(s):
     v = json.loads(r.stdout.strip().split('\n')[-1]); x = A[s]; e = []
     a = [[p[0], p[1], p[2] / 2, p[3], p[4] / 2, p[5]] for p in x['P']]; b = [[p[0], p[1], p[2], p[3], p[4], p[5]] for p in v['plano']]
     if a != b: e.append('plano: %s contra %s' % (a, b))
+    # o plano de cada ano fica fixo até o ano acabar (31/12/2026): o ano do plano, o que já aconteceu nesse ano a cada situação e os anos da base
+    E = {None: 0, 'alvo': 1, 'tempo': 2, 'limite': 2, 'aberta': 3}
+    if x.get('Y') != v['ano']: e.append('ano do plano: %s contra %s' % (x.get('Y'), v['ano']))
+    elif a == b and [p[10] for p in x['P']] != [E[z and z[0]] for z in v['vivo']]: e.append('no ano do plano: %s contra %s' % ([p[10] for p in x['P']], v['vivo']))
+    elif a == b and [p[6] for p in x['P']] != [v['vezes']['%d-%d' % (p[0], p[1])][0] for p in x['P']]: e.append('anos em que aconteceu: %s contra %s' % ([p[6] for p in x['P']], [v['vezes']['%d-%d' % (p[0], p[1])] for p in x['P']]))
     F = {f[0]: f for f in v['fora']}      # [ano, n, h, fe, sa, r, dd, pt, lm, np, so, mx]
     if [z[0] for z in x['A']] != sorted(F): e.append('anos: %s contra %s' % ([z[0] for z in x['A']], sorted(F)))
     for z in x['A']:                      # [ano, np, n, h, pt, lm, fe, so, mx, r, dd, manter]

@@ -972,3 +972,19 @@ Pedido do André, em todas as ações: dizer que a tabela do ótimo é a do ano 
 - **Durante o ano:** as datas que já passaram ficam a cinzento, em vez de saltarem para o ano seguinte. Um dia de bolsa fechada é indicado e não conta no acumulado.
 - **Tabela de baixo:** «O que teria acontecido em cada ano com estes critérios», igual à que já existia. Saiu o botão que trocava uma pela outra.
 - **Testes:** `testar_plano_acao.js` (TSLA, KO, NVDA e ARM contra o Python), `testar_descritiva.js` (também com a data de 01/06/2027), `testar_calculadora_acao.js` e `testar_larguras_acao.js` (TSLA, PLUG e NVR).
+
+## O plano de cada ano fica fixo até o ano acabar (31/12/2026)
+
+Pedido do André, antes da primeira sessão de 2027, em todas as ações e nas Oportunidades: o plano de 2027 não pode mexer com o que for acontecendo em 2027; os resultados de 2027 aparecem à medida que acontecem.
+
+- **Antes:** o ótimo era procurado com todos os dados, incluindo o ano corrente. Uma situação que falhasse em 2027 desaparecia e a sequência das seguintes podia mudar a meio do ano.
+- **Agora:** o plano do ano Y é procurado só com os anos anteriores a Y, com a mesma conta de «O que teria acontecido em cada ano» (`dsPlTudo`, `T.Y`). Situações, alvos e prazos não mudam durante o ano.
+- **Ano do plano:** o ano ISO do primeiro dia em que ainda se pode entrar. A partir de 1 de dezembro, quando o plano desse ano já não tem entradas por vir, passa ao do ano seguinte, que fica fechado quando o ano acabar.
+- **Resultados do ano:** por baixo da data de cada entrada já feita aparece o ganho ou a perda e a sessão (ou «aberta»). São as operações da linha desse ano em «cada ano».
+- **Base da estatística:** «N em N anos», sessões do ano mais lento e mais rápido, pior queda a meio, cenários do dia e linha do tempo contam só os anos anteriores ao do plano.
+- **Próxima entrada:** uma situação que este ano saiu sem chegar ao alvo deixa de ter entrada no ano seguinte (página da ação, Oportunidades e Início).
+- **Volume:** nas situações com prazo abaixo de 21 sessões, o volume continua a ver-se na véspera de cada entrada, como desde 29/12/2026. Numa ação perto dos 500 M USD por dia, uma destas entradas pode aparecer ou sair antes da sua véspera.
+- **Passagem de ano:** uma janela que acaba na última sessão de um ano sem mais sessões (calendário da bolsa) deixa esse ano sem mais dias livres, para o plano ser o mesmo antes e depois da primeira sessão do ano novo.
+- **Motor e ficheiros:** `scripts/otimo_acoes.js` grava em `otimo_acoes.json` o ano do plano de cada ação e, em cada situação, o que já lhe aconteceu nesse ano (0 nada, 1 chegou ao alvo, 2 saiu sem chegar, 3 aberta). A corrida diária da outra máquina já o faz, sem instruções novas.
+- **Verificação independente:** `scripts/verificar_plano_acao.py` faz a mesma regra sem o código do site e dá `ano`, `vivo` e `prox`. Com `HOJE` e `ATE` no ambiente faz as contas como se fosse outro dia, com os dados cortados nesse dia; `HOJE` também vale em `otimo_acoes.js` e `verificar_otimo_acoes.py`.
+- **Ensaios (38 ações):** com os dados de hoje o resultado é igual ao de antes em todas. Com os dados cortados em cinco dias de 2024, 2025 e 2026, 420 planos iguais ao do início do ano sem o corte do volume, 2 diferentes só pelo volume da véspera, 854 operações fechadas iguais às do fim do ano.

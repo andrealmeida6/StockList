@@ -22,7 +22,16 @@ Em cada ano (fora): a partir de 5 anos de histórico (o primeiro conta, mesmo in
 anteriores e as janelas acabadas antes da 1.ª sessão de Y; exige-se que a situação tenha acontecido em todos eles, com o mínimo de ANOS
 anos ou, se ainda não os havia, de tantos quantos os anos completos que já tinham passado. Dividendos entre a compra e a venda somados;
 custo por operação. composta: média composta por ano (fora, manter) nos anos de «fora» com operações; com soma, a média simples.
-Saída: plano [semana, dia, alvo, sessões do ano que mais demorou, subida em todos os anos, prazo dessa subida]; anos [ano, operações, no alvo,
+Ano do plano (31/12/2026): o plano de cada ano fica fixo até o ano acabar. O plano do ano ISO Y é procurado só com os anos anteriores a Y
+e as janelas acabadas antes da 1.ª sessão de Y, com o mínimo de ANOS anos; o que acontece em Y não mexe nele. Y é o ano ISO do primeiro
+dia em que ainda se pode entrar (hoje ou, se a sessão de hoje já está nos dados, o dia seguinte); a partir de 1 de dezembro, quando o
+plano desse ano já não tem entradas por vir em dias de bolsa aberta, passa a ser o do ano seguinte. Uma janela que acaba na última
+sessão de um ano que, pelo calendário da bolsa de Nova Iorque, já não tem mais sessões deixa esse ano sem mais nenhum dia livre.
+vivo: por situação, a operação do ano do plano [estado, sessões aberta, venda / compra - 1] ou null. prox: a próxima entrada, a
+contar de hoje: no ano do plano ou, se a deste ano já passou ou calha num dia fechado, nos seguintes, mas só se neste ano não saiu sem
+chegar ao alvo. As vezes contam só os anos anteriores ao do plano. No ambiente, HOJE=AAAA-MM-DD faz as contas como se fosse esse dia e
+ATE=AAAA-MM-DD usa só as sessões até esse dia (ensaios).
+Saída: ano (o do plano); plano [semana, dia, alvo, sessões do ano que mais demorou, subida em todos os anos, prazo dessa subida]; anos [ano, operações, no alvo,
 bolsa fechada, saltadas, resultado, pior queda, saídas pelo tempo, vendidas no limite, as que entraram com outra ainda aberta, máximo de abertas ao mesmo tempo]; fora: o mesmo, com
 o n.º de situações do plano antes das duas últimas; ops [ano,
 data, semana, dia, alvo, sessões do ano que mais demorou, compra, venda, sessão em que chegou ao alvo ou 0, sessões aberta, estado, até onde subiu
@@ -41,6 +50,8 @@ NS = 260; cu = CU / 100; G2 = round(GM * 2); amb = lambda n, v, f=float: f(os.en
 MARGEM, TETO, LIMITE, DESCE, INICIO, VEZ = amb('MARGEM', 50) / 100, max(amb('TETO', 3), GM), amb('LIMITE', 126, int), amb('DESCE', 0.1), amb('INICIO', 5, int), amb('VEZ', 5, int); T2 = round(TETO * 2); KM = min(KM, LIMITE); PRAZOMIN = amb('PRAZOMIN', 21, int); VOLUME = amb('VOLUME', 500) * 1e6
 fx = os.environ.get('PARQUET') or 'https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s
 t = pq.read_table(io.BytesIO(open(fx, 'rb').read() if os.path.exists(fx) else urllib.request.urlopen(fx).read())).to_pydict()
+if os.environ.get('ATE'): fica = [i for i, x in enumerate(t['data']) if str(x)[:10] <= os.environ['ATE']]; t = {c: [v[i] for i in fica] for c, v in t.items()}
+HOJE = dt.date.fromisoformat(os.environ['HOJE']) if os.environ.get('HOJE') else dt.date.today()
 n0 = len(t['data']); dia = lambda i: dt.date.fromisoformat(str(t['data'][i])[:10]); p = lambda c, i: t[c][i] or 0
 tudo = sorted((dia(i), i) for i in range(n0) if p('open', i) > 0 and p('high', i) > 0 and p('low', i) > 0 and p('close', i) > 0)
 div = {}                                                            # dividendo por ação na data ex-dividendo, tirado do adj_close
@@ -56,6 +67,22 @@ def slot(d): y, w, wd = d.isocalendar(); return NS if w > 52 else (w - 1) * 5 + 
 meio = lambda v: math.floor(v * 200 + 1e-4) if v >= 0 else -1             # em meios pontos; a folga cobre o arredondamento dos preços (float32)
 def ganho(j, k): return meio(max(H[j:j + k]) / O[j] - 1)
 def chega(j, g, k): return next((q + 1 for q in range(min(k, N - j)) if meio(H[j + q] / O[j] - 1) >= round(g * 2)), 0)   # sessão em que chega ao alvo, ou 0
+def pascoa(y):                                                      # domingo de Páscoa (calendário gregoriano)
+    a, b, c = y % 19, y // 100, y % 100; h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    l = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7; m = (a + 11 * h + 22 * l) // 451; n = h + l - 7 * m + 114
+    return dt.date(y, n // 31, n % 31 + 1)
+def fechada(x):                                                     # fim de semana ou feriado da bolsa de Nova Iorque
+    wd, y, m, d = x.weekday(), x.year, x.month, x.day
+    if wd > 4: return True
+    for fm, fd in ((1, 1), (6, 19), (7, 4), (12, 25)):              # fixos: ao sábado passam para sexta (menos o 1 de janeiro), ao domingo para segunda
+        q = dt.date(y, fm, fd); q = q - dt.timedelta(1) if q.weekday() == 5 and fm != 1 else q + dt.timedelta(1) if q.weekday() == 6 else q
+        if q == x: return True
+    if wd == 0 and ((m in (1, 2) and 15 <= d <= 21) or (m == 5 and d > 24) or (m == 9 and d < 8)): return True
+    if wd == 3 and m == 11 and 22 <= d <= 28: return True
+    return x == pascoa(y) - dt.timedelta(2)                         # Sexta-Feira Santa
+seguinte = D[-1] + dt.timedelta(1)
+while fechada(seguinte): seguinte += dt.timedelta(1)
+ACABOU = seguinte.isocalendar()[0] != IY[-1]                        # o ano da última sessão já não tem mais sessões
 def anos_do_slot(sl):
     w, d = sl // 5 + 1, sl % 5 + 1; l = []
     for y in range(IY[0], IY[-1] + 1):
@@ -77,7 +104,7 @@ def plano(yT=None, A=A):
                 if j + k > fim: continue
                 c += 1; g = ganho(j, k); mn = g if mn is None else min(mn, g)
                 if IY[j + k - 1] != y: dentro = False
-                elif j + k < N: f = max(f, NS if IY[j + k] != y else min(NS, slot(D[j + k])))
+                elif j + k < N or ACABOU: f = max(f, min(NS, slot(D[j + k])) if j + k < N and IY[j + k] == y else NS)
             if c < A or not dentro: break
             alvo = min(T2, math.floor(mn * MARGEM + 1e-9))
             if alvo >= G2 and alvo > ult:
@@ -121,11 +148,24 @@ def correr(pl, y, abertas):
 def manter(y):
     I = [i for i in range(N) if IY[i] == y]
     return round((fecho[D[I[-1]]] + sum(div.get(D[i], 0) for i in I[1:])) / O[I[0]] - 1, 5)
-P = ficam(plano()); anos = []; opsP = []; fora = []; opsF = []; planosF = {}; abertas = []
+REF = max(HOJE, D[-1] + dt.timedelta(1))                            # 1.º dia em que ainda se pode entrar
+data_de = lambda y, c: dt.date.fromisocalendar(y, c[0], c[1])
+Y = REF.isocalendar()[0]; P = ficam(plano(Y, A), Y)
+if REF >= dt.date(Y, 12, 1) and not any(data_de(Y, c) >= REF and not fechada(data_de(Y, c)) for c in P): Y += 1; P = ficam(plano(Y, A), Y)
+anos = []; opsP = []; fora = []; opsF = []; planosF = {}; abertas = []
 for y in range(IY[0], IY[-1] + 1): a, o, abertas = correr(P, y, abertas); anos.append(a); opsP += o
 prim = IY[0] if slot(D[0]) < 5 else IY[0] + 1                         # 1.º ano completo do histórico
 abertas = []
 for y in range(IY[0] + INICIO, IY[-1] + 1): q = ficam(plano(y, min(A, y - prim)), y); a, o, abertas = correr(q, y, abertas); fora.append(a[:9] + [len(q)] + a[9:]); opsF += o; planosF[y] = [list(x) for x in q]
+# o que já aconteceu no ano do plano a cada situação: a operação desse ano, a mesma de «cada ano» quando o plano é o mesmo
+vivas = opsF if planosF.get(Y) == [list(x) for x in P] else opsP
+vivo = [next(([o[10], o[9], round(o[7] / o[6] - 1, 6)] for o in vivas if o[0] == Y and (o[2], o[3]) == c[:2]), None) for c in P]
+def proxima(q, c):
+    desde = max(HOJE, dt.date.fromisocalendar(Y, 1, 1))
+    for y in range(desde.isocalendar()[0], desde.isocalendar()[0] + 4):
+        x = data_de(y, c)
+        if x >= desde and not fechada(x): return x if y == Y or not (vivo[q] and vivo[q][0] in ('tempo', 'limite')) else None
+prox = min([x for x in (proxima(q, c) for q, c in enumerate(P)) if x], default=None)
 vezes = {}
 def conta(l, g, k, u=None):                                           # u: prazo da procura, nos dias do plano; aí um ano por acabar conta se já chegou
     r = [(0 if j is None else chega(j, g, k), j is None or j + (u or k) <= N) for _, j in l]; r = [x for x, acabou in r if acabou or (u and x)]
@@ -133,16 +173,16 @@ def conta(l, g, k, u=None):                                           # u: prazo
 for w in range(1, 54):
     for d in range(1, 6):
         l = []
-        for y in range(IY[0], IY[-1] + 1):
+        for y in range(IY[0], min(IY[-1], Y - 1) + 1):
             try: x = dt.date.fromisocalendar(y, w, d)
             except ValueError: continue
             if D[0] <= x <= D[-1]: l.append((y, pos.get(x)))
         q = next((c for c in P if c[:2] == (w, d)), None); k = min(VEZ, KM)
         if l: vezes['%d-%d' % (w, d)] = conta(l, q[2], q[3], q[5]) if q else conta(l, GM, k)
-print('%s, alvo ≥ %g%%, %d anos ou mais, custos %g%%: plano com %d situações' % (s, GM, A, CU, len(P)))
+print('%s, alvo ≥ %g%%, %d anos ou mais, custos %g%%: plano de %d com %d situações' % (s, GM, A, CU, Y, len(P)))
 for w, d, g, m, sb, k in P: print('  semana %d %s: +%g%%, chegou sempre em até %d sessões (subiu sempre +%g%% em até %d)' % (w, ' seg ter qua qui sex'.split(' ')[d], g, m, sb, k))
 print('  no passado:', ', '.join('%d %+.1f%% (%d/%d)' % (a[0], a[5] * 100, a[2], a[1]) for a in anos))
 print('  procurado só com os anos anteriores:', ', '.join('%d %+.1f%% (%d/%d no alvo, %d pelo tempo, %d no limite; %d fechadas, %d saltadas)' % (a[0], a[5] * 100, a[2], a[1], a[7], a[8], a[3], a[4]) for a in fora))
 print('  comprar e manter:', ', '.join('%d %+.1f%%' % (y, manter(y) * 100) for y in range(IY[0], IY[-1] + 1)))
 F = [a for a in fora if a[1]]; comp = lambda l: 0 if not l else round(sum(l) / len(l), 5) if SOMA else round(max(0, math.prod(1 + x for x in l)) ** (1 / len(l)) - 1, 5)
-print(json.dumps({'soma': SOMA, 'saida': [LIMITE, DESCE], 'composta': [comp([a[5] for a in F]), comp([manter(a[0]) for a in F])], 'plano': [list(x) for x in P], 'anos': anos, 'fora': fora, 'manter': {y: manter(y) for y in range(IY[0], IY[-1] + 1)}, 'opsP': opsP, 'opsF': opsF, 'planosF': planosF, 'vezes': vezes}))
+print(json.dumps({'ano': Y, 'vivo': vivo, 'prox': prox.isoformat() if prox else '', 'soma': SOMA, 'saida': [LIMITE, DESCE], 'composta': [comp([a[5] for a in F]), comp([manter(a[0]) for a in F])], 'plano': [list(x) for x in P], 'anos': anos, 'fora': fora, 'manter': {y: manter(y) for y in range(IY[0], IY[-1] + 1)}, 'opsP': opsP, 'opsF': opsF, 'planosF': planosF, 'vezes': vezes}))

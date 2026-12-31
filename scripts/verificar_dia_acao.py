@@ -7,7 +7,10 @@ até 63, em que aconteceu em todos os anos (0 se nenhum; precisa de 10 anos, ou 
 det: por «alvo|prazo» do mapa: h de n anos, mn e med sessões até ao alvo, rm resultado médio (com dividendos e custos; quem falha vende
 no fecho do último dia), pior ano, dd maior queda abaixo da compra antes da venda, e cada ano: [ano, sessão ou 0, resultado, compra, venda, queda].
 uso: python verificar_dia_acao.py SIMB SEMANA-DIA [SEMANA-DIA ...]   (JSON)
-No ambiente, os valores da calculadora da página (28/12/2026), com os de origem: CEN=75 (% dos anos), GMIN=1 (primeiro alvo, %), ANOS=10, CUSTO=0.2 (%)."""
+No ambiente, os valores da calculadora da página (28/12/2026), com os de origem: CEN=75 (% dos anos), GMIN=1 (primeiro alvo, %), ANOS=10, CUSTO=0.2 (%).
+Só contam os anos anteriores ao ano do plano (31/12/2026: o plano de cada ano fica fixo até o ano acabar). ANO=o «ano» da saída de
+verificar_plano_acao.py; por omissão, o ano ISO do primeiro dia em que ainda se pode entrar (com HOJE=AAAA-MM-DD, como se fosse esse dia)
+ou, a partir de 1 de dezembro, o seguinte."""
 import sys, io, os, json, urllib.request, datetime as dt, pyarrow.parquet as pq
 s = sys.argv[1]; COL = (1, 2, 3, 5, 10, 15, 20, 30, 45, 63); CEN, GMIN, ANOS, CU = [float(os.environ.get(n, v)) for n, v in (('CEN', 75), ('GMIN', 1), ('ANOS', 10), ('CUSTO', .2))]; CU /= 100; EPS = 5e-7             # folga para o arredondamento dos preços (float32)
 fx = os.environ.get('PARQUET'); t = pq.read_table(io.BytesIO(open(fx, 'rb').read() if fx else urllib.request.urlopen('https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s).read())).to_pylist()
@@ -18,13 +21,15 @@ for a, b in zip(V, V[1:]):                                          # dividendo 
         q = 1 - a['adj_close'] / a['close'] * b['close'] / b['adj_close']
         if 1e-4 < q < 0.5: div[b['d']] = a['close'] * q
 L = [r for r in t if (r['open'] or 0) > 0 and (r['high'] or 0) > 0]; N = len(L); pos = {r['d']: i for i, r in enumerate(L)}
+HOJE = dt.date.fromisoformat(os.environ['HOJE']) if os.environ.get('HOJE') else dt.date.today(); REF = max(HOJE, L[-1]['d'] + dt.timedelta(1))
+ANO = int(os.environ.get('ANO') or REF.isocalendar()[0] + (REF >= dt.date(REF.isocalendar()[0], 12, 1)))
 def chega(j, g, k):                                                 # 1.ª sessão, até k, com o máximo a g% ou mais da abertura da compra
     alvo = g / 100 - EPS
     return next((i + 1 for i in range(k) if L[j + i]['high'] / L[j]['open'] - 1 >= alvo), 0)
 out = {}
 for a in sys.argv[2:]:
     w, d = map(int, a.split('-')); anos = []
-    for y in range(L[0]['d'].isocalendar()[0], L[-1]['d'].isocalendar()[0] + 1):
+    for y in range(L[0]['d'].isocalendar()[0], min(L[-1]['d'].isocalendar()[0], ANO - 1) + 1):
         try: x = dt.date.fromisocalendar(y, w, d)
         except ValueError: continue
         if L[0]['d'] <= x <= L[-1]['d']: anos.append((y, pos.get(x)))

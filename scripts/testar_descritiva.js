@@ -1,11 +1,11 @@
 /* Teste do separador «Estatística descritiva» (24/12/2026: situações fixas).
-   uso: node testar_descritiva.js <base> <pasta local|-> <SIMB> <largura> ["k,gm,anos,custo=ficheiro com a saída do verificador|..."] [AAAA-MM-DD: finge que hoje é este dia]
+   uso: node testar_descritiva.js <base> <pasta local|-> <SIMB> <largura> ["k,gm,anos,custo=ficheiro com a saída do verificador|..."] [AAAA-MM-DD: finge que hoje é este dia] [pasta com os .parquet cortados nesse dia]
    Os valores esperados são os do verificar_plano_acao.py SIMB GM ANOS CUSTO PRAZO (Python independente): cartões, semana, linha do tempo,
    tabela do ótimo e tabela de baixo têm de mostrar as mesmas situações. As operações de cada ano e de cada situação estão em testar_plano_acao.js. */
 const { chromium } = require('playwright'), path = require('path'), fs = require('fs');
 const lerPy = f => JSON.parse(fs.readFileSync(f, 'utf8').trim().split('\n').pop());
 (async () => {
-  const [base, pasta, sym, w0, esp, dia] = process.argv.slice(2), w = +(w0 || 1366); let mau = 0;
+  const [base, pasta, sym, w0, esp, dia, cortes] = process.argv.slice(2), w = +(w0 || 1366); let mau = 0;
   const ok = (c, t) => { console.log((c ? 'ok   ' : 'FALHA ') + t); if (!c) mau++; };
   const b = await chromium.launch({ args: ['--disable-gpu', '--js-flags=--max-old-space-size=384', '--disable-dev-shm-usage'] });
   const ctx = await b.newContext({ viewport: { width: w, height: 900 }, locale: 'pt-PT' }); await ctx.addInitScript(() => localStorage.setItem('stocklist.sessao', 'jose.cruz'));
@@ -14,6 +14,7 @@ const lerPy = f => JSON.parse(fs.readFileSync(f, 'utf8').trim().split('\n').pop(
     await ctx.route(u => u.href === base || u.href === base + 'index.html', f('index.html', 'text/html'));
     await ctx.route('**/site/app.js*', f('site/app.js', 'application/javascript')); await ctx.route('**/site/estilo.css*', f('site/estilo.css', 'text/css'));
   }
+  if (cortes) await ctx.route(u => /\/acoes\/[^/]+\.parquet/.test(u.href), r => { const f = path.join(cortes, decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop())); return fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: 'application/octet-stream', headers: { 'access-control-allow-origin': '*' } }) : r.continue(); });
   const p = await ctx.newPage(), erros = []; p.on('pageerror', x => erros.push(String(x)));
   if (dia) await p.clock.setFixedTime(new Date(dia + 'T12:00:00Z'));
   const t0 = Date.now(); await p.goto(base + '#acao-' + sym); await p.waitForSelector('[data-pl]', { timeout: 40000 }); console.log('     pronto em ' + (Date.now() - t0) + ' ms');
@@ -33,7 +34,7 @@ const lerPy = f => JSON.parse(fs.readFileSync(f, 'utf8').trim().split('\n').pop(
     const iso = d => { const t = new Date(+d); t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); return [t.getUTCFullYear(), Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7)]; };
     const tl = async () => p.evaluate(() => ({ a: [...document.querySelectorAll('[data-ds-y]')].map(x => +x.value), n: document.querySelectorAll('[data-mapa] .ps-tl-b').length, cab: document.querySelector('[data-mapa] .ps-leg').innerText.replace(/\s+/g, ' '), b: [...document.querySelectorAll('[data-mapa] .ps-dtl-b.todos')].map(x => [+x.dataset.y, +x.dataset.w, x.dataset.tip]), larg: document.documentElement.scrollWidth <= innerWidth }));
     const datas = X => X.b.length > 0 && X.b.every(x => { const m = [...x[2].matchAll(/(segunda|terça|quarta|quinta|sexta), (\d+)\/(\d+)\/(\d+)/g)]; return m.length && m.every(q => { const d = new Date(Date.UTC(+q[4], +q[3] - 1, +q[2])), i = iso(d); return i[0] === x[0] && i[1] === x[1] && ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'][d.getUTCDay()] === q[1]; }); });
-    let Y = await tl(); if (!dia) ok(Y.a.join() === (new Date().getMonth() === 11 ? [new Date().getFullYear() + 1, new Date().getFullYear() + 1] : [new Date().getFullYear(), new Date().getFullYear()]).join(), 'ano por omissão: ' + Y.a);
+    let Y = await tl(); const pa = JSON.parse(await p.getAttribute('[data-pl]', 'data-pl')).ano; ok(Y.a.join() === [pa, pa].join() && /^20\d\d$/.test(String(pa)), 'ano por omissão, o do plano: ' + Y.a);
     ok(datas(Y), Y.cab.slice(-24) + '; ' + Y.b[0][2]); await p.locator('[data-mapa]').screenshot({ path: 'tl1_' + sym + '_' + w + '.png' });
     await p.selectOption('[data-ds-y="0"]', '2024'); Y = await tl(); ok(Y.a.join() === '2024,2024' && datas(Y) && Y.b.every(x => /chegou lá na/.test(x[2])), 'outro ano: ' + Y.cab.slice(-24) + '; ' + Y.b[0][2]);
     await p.click('[data-a="dsAno"][data-v="1"]'); Y = await tl(); ok(Y.a.join() === '2025,2025', 'seta: ' + Y.a);

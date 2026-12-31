@@ -913,6 +913,8 @@ button.ps-calc-o1:hover,button.ps-calc-o1:focus-visible{color:var(--primary);tex
 .ps-pl-t .ps-ds-abb{white-space:nowrap}
 .ps-pl-prx>*{background:var(--info-50)}
 .ps-pl-prx .ps-chip{margin-left:6px;padding:1px 8px;font-size:11px}
+/* 31/12/2026: o que já aconteceu este ano a cada entrada do plano, por baixo da data */
+.ps-pl-res{display:block;font-size:11px;font-weight:600;line-height:1.3;white-space:nowrap}
 .ps-pl-det>td{padding:0 0 10px;text-align:left}
 .ps-pl-det .ps-ds-opt td{padding:6px 12px;font-size:12.5px;text-align:right;border-bottom:1px solid var(--line-soft)}
 .ps-pl-det .ps-ds-opt td:first-child{text-align:left;font-weight:700}

@@ -30,13 +30,17 @@ const fonte = function (src, nome) {
   }
   throw new Error('site/app.js: fim de "var ' + nome + '" não encontrado');
 };
-const NOMES = ['utc', 'isoStr', 'deStr', 'soma', 'isoDia', 'isoSemana', 'dataDe', 'c5Div', 'DS0', 'dsK', 'dsA', 'dsQ', 'dsOri', 'dsSob', 'dsMudou', 'dsPlTeto',
-  'dsBase', 'dsHit', 'dsDivs', 'dsPlBase', 'dsOp', 'dsPlano', 'dsPlVol', 'dsPlFica', 'dsPlCorre', 'dsPlManter', 'dsPlTudo'];
-const site = function () {
+const NOMES = ['utc', 'isoStr', 'deStr', 'hoje', 'soma', 'isoDia', 'isoSemana', 'dataDe', 'fechada', 'c5Div', 'DS0', 'dsK', 'dsA', 'dsQ', 'dsOri', 'dsSob', 'dsMudou', 'dsPlTeto',
+  'dsBase', 'dsHit', 'dsDivs', 'dsPlBase', 'dsOp', 'dsPlano', 'dsPlVol', 'dsPlFica', 'dsPlCorre', 'dsPlManter', 'dsPlRef', 'dsPlPorVir', 'dsPlTudo'];
+/* o plano de cada ano fica fixo até o ano acabar (31/12/2026): o ano do plano depende do dia de hoje. HOJE=AAAA-MM-DD no ambiente, ou
+   site('AAAA-MM-DD'), faz as contas como se fosse esse dia (ensaios) */
+const site = function (dia) {
+  const HOJE = dia || process.env.HOJE || null;
   const src = fs.readFileSync(path.join(RAIZ, 'site', 'app.js'), 'utf8');
-  return new Function(NOMES.map(function (n) { return fonte(src, n); }).join('\n') +
+  return new Function('HOJE', NOMES.map(function (n) { return fonte(src, n); }).join('\n') +
+    '\nif (HOJE) hoje = function () { return deStr(HOJE); };' +
     '\nObject.keys(DS0).forEach(function (k) { DS[k] = DS0[k]; });' +
-    '\nreturn { DS: DS, KM: DS_KM, base: dsPlBase, tudo: dsPlTudo, hit: dsHit, divs: dsDivs };')();
+    '\nreturn { DS: DS, KM: DS_KM, base: dsPlBase, tudo: dsPlTudo, hit: dsHit, divs: dsDivs };')(HOJE);
 };
 
 /* --- leitura do Parquet como em carregarSerie() --- */
@@ -82,15 +86,16 @@ const otimoAcao = async function (F, sym, pq) {
   const base = { de: R.d[0], ate: R.d[R.n - 1] }, B = F.base(S);
   if (B.iy[R.n - 1] - B.iy[0] < F.DS.y) return Object.assign({ sem: 'pouco histórico' }, base);
   const T = F.tudo(S), P = T.P.map(function (c, q) {
-    // anos em que a situação aconteceu, sessões do ano mais rápido e do mais lento e pior queda a meio (só anos com o alvo atingido)
-    let n = 0, mn = 999, mx = 0, dd = 0, som = 0;
-    T.anos.forEach(function (a) { a.ops.forEach(function (x) { if (x.q !== q) return; if (x.h) { n++; som += x.h; mn = Math.min(mn, x.h); mx = Math.max(mx, x.h); } if (x.m < dd) dd = x.m; }); });
-    return [c.w, c.d, Math.round(c.g * 2), mx || c.k, Math.round(c.sb * 2), c.sk, n, mn, r5(dd), r5(n ? som / n / 1000 : 0)];
+    // anos em que a situação aconteceu, sessões do ano mais rápido e do mais lento e pior queda a meio (só anos com o alvo atingido), nos
+    // anos anteriores ao do plano; no fim, o que já lhe aconteceu no ano do plano: 0 nada, 1 chegou ao alvo, 2 saiu sem chegar, 3 aberta
+    let n = 0, mn = 999, mx = 0, dd = 0, som = 0; const v = T.viv[q];
+    T.anos.forEach(function (a) { if (a.y < T.Y) a.ops.forEach(function (x) { if (x.q !== q) return; if (x.h) { n++; som += x.h; mn = Math.min(mn, x.h); mx = Math.max(mx, x.h); } if (x.m < dd) dd = x.m; }); });
+    return [c.w, c.d, Math.round(c.g * 2), mx || c.k, Math.round(c.sb * 2), c.sk, n, mn, r5(dd), r5(n ? som / n / 1000 : 0), !v ? 0 : v.t === 1 ? 1 : v.t === 0 ? 3 : 2];
   });
   const A = T.fora.map(function (a) { return [a.y, a.np, a.n, a.h, a.pt, a.lm, a.fe, a.so, a.mx, r5(a.r), r5(a.dd), a.bh == null ? null : r5(a.bh)]; });
   const O = [], pos = {}, uf = S.c[S.n - 1]; S.d.forEach(function (x, i) { pos[x] = i; });
   T.fora.forEach(function (a) { a.ops.forEach(function (x) { const c = a.P[x.q]; O.push([a.y, c.w, c.d, Math.round(c.g * 2), c.k, dia(R.d[x.j]), x.e, x.t, r5(x.x), r5(F.divs(B, x.j, x.e)), r5(x.r), Math.round(c.sb * 2), c.sk, r5(x.m), Math.round(1000 * Math.log10(R.o[x.j] / uf))].concat(vespera(S, pos[R.d[x.j]]), dia(R.d[x.j + x.e - 1]))); }); });
-  return Object.assign({ P: P, A: A, O: O, U: vespera(S, S.n), prim: B.sl[0] <= 4 ? 1 : 0 }, base);
+  return Object.assign({ P: P, Y: T.Y, A: A, O: O, U: vespera(S, S.n), prim: B.sl[0] <= 4 ? 1 : 0 }, base);
 };
 
 const parte = async function (i, N, pq, saida, lista) {
@@ -108,8 +113,9 @@ const parte = async function (i, N, pq, saida, lista) {
 };
 
 /* ficheiros do site. otimo_acoes.json: por ação [volume mediano por dia (USD), fecho face à média de 200 sessões (milésimas), anos com
-   ganho, anos com compras, média por ano, pior ano (resultado), pior ano, situações], cada situação [semana, dia, alvo e subida em todos os
-   anos (meios pontos), sessões do ano mais lento, do mais rápido, prazo da subida, anos em que aconteceu, pior queda a meio].
+   ganho, anos com compras, média por ano, pior ano (resultado), pior ano, situações, ano do plano], cada situação [semana, dia, alvo e subida em todos os
+   anos (meios pontos), sessões do ano mais lento, do mais rápido, prazo da subida, anos em que aconteceu, pior queda a meio, o que já lhe
+   aconteceu no ano do plano (0 nada, 1 chegou ao alvo, 2 saiu sem chegar, 3 aberta)]. O plano de cada ano fica fixo até o ano acabar.
    otimo_acoes_ops.json: todas as compras de «O que teria acontecido em cada ano» da página da ação (a partir de V.y anos de histórico), por colunas: a (ação), i e f (dias da compra e da
    venda desde 01/01/2010), g (alvo, meios pontos), k (sessões do ano mais lento), n (anos de histórico), e (sessões aberta), t (1 alvo,
    2 pelo tempo, 3 limite, 0 aberta), x (venda / compra - 1) e d (dividendos) em 1e-5, v (volume na véspera, 1000 log10 USD), m (fecho da
@@ -130,7 +136,7 @@ const juntar = function (pasta, saida, saidaOps) {
     if (dia(x.ate) < lim) { fora.push(s); return; }                                       // deixou de negociar
     const F = x.A.filter(function (a) { return a[2]; }), r = F.map(function (a) { return a[9]; }), mn = Math.min.apply(null, r);
     acoes[s] = [x.U[0] == null ? 0 : Math.round(Math.pow(10, x.U[0] / 1000)), x.U[2] == null ? 9999 : x.U[2], r.filter(function (v) { return v > 0; }).length, F.length, F.length ? Math.round(r.reduce(function (p, q) { return p + q; }, 0) / F.length) : 0, F.length ? mn : 0, F.length ? F[r.indexOf(mn)][0] : 0,
-      x.P.map(function (p) { return [p[0], p[1], p[2], p[4], p[3], p[7], p[5], p[6], p[8]]; })];
+      x.P.map(function (p) { return [p[0], p[1], p[2], p[4], p[3], p[7], p[5], p[6], p[8], p[10]]; }), x.Y];
   });
   const g = new Date().toISOString().slice(0, 10);
   fs.writeFileSync(saida, JSON.stringify({ gerado: g, dados_ate: ate, valores: V, total: S.length, fora: fora, acoes: acoes }));

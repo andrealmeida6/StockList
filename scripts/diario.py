@@ -215,6 +215,7 @@ def main():
     ap.add_argument("--ensaio", metavar="PASTA", help="calcula com os .parquet desta pasta e deixa tudo em local/, sem git")
     a = ap.parse_args()
     os.makedirs(LOCAL, exist_ok=True)
+    os.environ.setdefault("HOJE", dt.date.today().isoformat())      # o motor e o verificador fazem o ano do plano com o mesmo dia, mesmo que a corrida passe da meia-noite
     if os.path.exists(LOG):
         os.replace(LOG, LOG + ".anterior")
     t0 = time.time()

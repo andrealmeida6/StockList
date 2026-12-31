@@ -1,13 +1,16 @@
 /* Plano do ano da Estatística descritiva: a página tem de dar o mesmo que scripts/verificar_plano_acao.py.
-   uso: node testar_plano_acao.js <base> <pasta|-> <SIMB> <largura> [ficheiro com a saída do verificador] */
+   uso: node testar_plano_acao.js <base> <pasta|-> <SIMB> <largura> [ficheiro com a saída do verificador] [AAAA-MM-DD: finge que hoje é este dia] [pasta com os .parquet cortados nesse dia]
+   Com o dia a fingir, o verificador corre-se com HOJE e ATE iguais (31/12/2026: o plano de cada ano fica fixo até o ano acabar). */
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
 (async () => {
-  const [base, pasta, sym, w, fpy] = [process.argv[2], process.argv[3], process.argv[4], +process.argv[5] || 1366, process.argv[6]]; let falhas = 0; const erros = [];
+  const [base, pasta, sym, w, fpy, dia, cortes] = [process.argv[2], process.argv[3], process.argv[4], +process.argv[5] || 1366, process.argv[6], process.argv[7], process.argv[8]]; let falhas = 0; const erros = [];
   const ok = (c, m) => { console.log((c ? 'ok   ' : 'FALHA ') + m); if (!c) falhas++; };
   const b = await chromium.launch({ args: ['--disable-gpu', '--js-flags=--max-old-space-size=384', '--disable-dev-shm-usage'] });
   const ctx = await b.newContext({ viewport: { width: w, height: 900 }, locale: 'pt-PT' }); await ctx.addInitScript(() => localStorage.setItem('stocklist.sessao', 'jose.cruz'));
   if (pasta !== '-') await ctx.route(u => u.href.startsWith(base), r => { const u = new URL(r.request().url()).href.slice(base.length).split(/[?#]/)[0] || 'index.html', f = path.join(pasta, u); return /^(index\.html|site\/[^/]+\.(js|css))$/.test(u) && fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: u.endsWith('.js') ? 'application/javascript' : u.endsWith('.css') ? 'text/css' : 'text/html' }) : r.continue(); });
+  if (cortes) await ctx.route(u => /\/acoes\/[^/]+\.parquet/.test(u.href), r => { const f = path.join(cortes, decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop())); return fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: 'application/octet-stream', headers: { 'access-control-allow-origin': '*' } }) : r.continue(); });
   const p = await ctx.newPage(); p.on('pageerror', e => erros.push(e.message));
+  if (dia) await p.clock.setFixedTime(new Date(dia + 'T12:00:00Z'));
   await p.goto(base + '#acao-' + sym); await p.waitForSelector('[data-pl]', { timeout: 40000 });
   // a mesma configuração em todas as ações: título, linha do tempo, ótimo; sem os quatro cartões
   const ord = await p.evaluate(() => { const c = document.querySelector('[data-ds-pl]'); if (!c) return null; const y = s => { const x = c.querySelector(s); return x ? Math.round(x.getBoundingClientRect().top) : null; }; return { y: [y('h3'), y('[data-mapa] .ps-dtl-b'), y('.ps-pl-cab')], kpi: c.querySelectorAll('.ps-kpi').length, mapas: document.querySelectorAll('[data-mapa]').length, n: c.querySelectorAll('.ps-dtl-b').length, h: c.querySelector('#ps-pl-h') && c.querySelector('#ps-pl-h').innerText }; });
@@ -37,6 +40,13 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
     const lucro = (r, a, o) => { const v = r[a + 2], d = nu(r[a + 1]) - nu(r[a]); return /^[+-]?[\d.\u00a0]+(,\d+)? USD$/.test(v) && Math.abs(nu(v) - d) < 1e-6 && Math.abs(nu(v) - (o[7] - o[6])) <= 0.0101 && (nu(v) === 0 || (v[0] === '+' ? 1 : -1) === Math.sign(o[7] - o[6])) && r[a + 3].endsWith('%' + v.replace(' USD', '')) && perto2([r[a], r[a + 1], r[a + 3].split('%')[0]], o[6], o[7]); };
     const corte = () => p.$$eval('[data-pl] table', a => a.map(x => { const r = x.getBoundingClientRect(), q = x.closest('[data-ds-pl]').getBoundingClientRect(), u = [...x.querySelectorAll('tr:first-child>*')].filter(c => c.offsetParent).pop().getBoundingClientRect(); return Math.round(Math.max(r.right, u.right) - q.right); }));
     const sess = n => n + (n === 1 ? ' sessão' : ' sessões'), fim = o => ({ alvo: 'chegou na ' + o[8] + '.ª sessão', tempo: 'vendida na ' + o[9] + '.ª sessãopelo tempo', limite: 'não recuperou em ' + sess(o[9]), aberta: 'ainda aberta, há ' + sess(o[9]) })[o[10]];
+    // o plano do ano fica fixo: o ano, o que já aconteceu nele a cada situação e a próxima entrada = Python; o resultado aparece por baixo da data
+    const ES = { alvo: 1, tempo: 2, limite: 3, aberta: 0 }, viv = Y.vivo.map(v => v && [ES[v[0]], v[1], v[2]]), prx0 = await p.getAttribute('[data-pl]', 'data-pl-prox');
+    ok(P.ano === Y.ano && c0.h.slice(4, 8) === String(Y.ano) && P.vivo.length === viv.length && P.vivo.every((v, i) => (!v && !viv[i]) || (v && viv[i] && v[0] === viv[i][0] && v[1] === viv[i][1] && Math.abs(v[2] - viv[i][2]) < 2e-5)) && prx0 === Y.prox, 'ano do plano, o que já aconteceu nele e a próxima entrada = Python: ' + P.ano + ', ' + viv.filter(Boolean).length + ' entradas já feitas, próxima ' + (Y.prox || 'nenhuma') + (prx0 === Y.prox ? '' : ' (na página ' + prx0 + ')'));
+    const res = await p.$$eval('[data-pl-sit]>tbody>tr', a => a.filter(r => !r.classList.contains('ps-pl-det')).map(r => { const x = r.querySelector('[data-pl-res]'); return x ? [+x.getAttribute('data-pl-res'), x.textContent, x.className, x.closest('td').cellIndex] : null; }));
+    ok(res.length === viv.length && res.every((r, i) => (!r && !viv[i]) || (r && viv[i] && r[3] === 2 && r[0] === viv[i][0] && (viv[i][0] === 0 ? /^aberta há \d+ sess/.test(r[1]) : Math.abs(nu(r[1].split('%')[0]) - viv[i][2] * 100) <= 0.051 && r[1].includes(' na ' + viv[i][1] + '.ª sessão') && (viv[i][2] > 0.0005 ? / ps-pos/.test(r[2]) : viv[i][2] < -0.0005 ? / ps-neg/.test(r[2]) : true)))), 'o resultado de ' + P.ano + ' por baixo da data de cada entrada já feita: ' + (res.filter(Boolean).map(r => r[1]).join(' | ') || 'nenhuma ainda'));
+    // e é o mesmo que está na linha desse ano em «cada ano»
+    const fa = Y.fora.find(f => f[0] === Y.ano), feitas = viv.filter(Boolean); ok(!feitas.length || (fa && fa[1] === feitas.length && fa[2] === feitas.filter(v => v[0] === 1).length), 'as entradas já feitas são as da linha de ' + Y.ano + ' em «cada ano»: ' + (fa ? fa[2] + ' de ' + fa[1] + ' no alvo' : 'ainda sem sessões'));
     // cada situação, ano a ano: compra, venda, lucro e até onde subiu
     let mal = 0, tot = 0; for (let q = 0; q < P.plano.length; q++) {
       await p.click('[data-pl-sit] [data-a="dsPlOp"][data-v="' + q + '"]'); const T = await p.$$eval('[data-pl-op] tbody tr', a => a.map(r => [...r.children].map(c => c.textContent.trim()))), E = Y.opsP.filter(o => o[2] === P.plano[q][0] && o[3] === P.plano[q][1]).sort((a, b) => b[0] - a[0]); tot += T.length;
@@ -70,13 +80,13 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
     const corta = await corte(); ok(corta.every(v => v <= 0), 'tabelas dentro do cartão, sem colunas cortadas: ' + corta);
     // mudar a calculadora refaz o plano; clicar numa situação abre o detalhe
     await p.$eval('[data-ds="custo"]', q => { q.value = '0'; q.dispatchEvent(new Event('input', { bubbles: true })); }); await p.waitForTimeout(400);
-    const P0 = JSON.parse(await p.getAttribute('[data-pl]', 'data-pl')); ok(P0.anos[P0.anos.length - 1][5] > P.anos[P.anos.length - 1][5], 'sem custos rende mais: ' + (P0.anos[P0.anos.length - 1][5] * 100).toFixed(1) + '%');
+    const P0 = JSON.parse(await p.getAttribute('[data-pl]', 'data-pl')); const tot5 = X => X.anos.reduce((t, a) => t + a[5], 0); ok(tot5(P0) > tot5(P), 'sem custos rende mais: ' + (tot5(P0) * 100).toFixed(1) + '% contra ' + (tot5(P) * 100).toFixed(1) + '% na soma dos anos');      // a soma, porque o último ano pode ainda não ter operações
     await p.$eval('[data-ds="custo"]', q => { q.value = '0.2'; q.dispatchEvent(new Event('input', { bubbles: true })); }); await p.waitForTimeout(400);
     await p.locator('[data-ds-pl]').scrollIntoViewIfNeeded(); await p.locator('[data-ds-pl]').screenshot({ path: 'plano_' + sym + '_' + w + '.png' });
     // a próxima entrada tem de ser a mesma no cartão de cima, na frase da semana e na tabela do ótimo
-    const cart = await p.getAttribute('[data-ds-prox]', 'data-ds-prox'), prox = await p.getAttribute('[data-pl]', 'data-pl-prox'), marc = await p.$$eval('[data-pl-sit] tr.ps-pl-prx', a => a.map(x => x.children[2].textContent)), fr = await p.$eval('[data-ds-ab]', x => x.innerText);
+    const prox = await p.getAttribute('[data-pl]', 'data-pl-prox'), cart = prox ? await p.getAttribute('[data-ds-prox]', 'data-ds-prox') : '', marc = await p.$$eval('[data-pl-sit] tr.ps-pl-prx', a => a.map(x => x.children[2].textContent)), fr = await p.$eval('[data-ds-ab]', x => x.innerText);
     const dm = prox.slice(8) * 1 + '/' + prox.slice(5, 7); const dc = cart.slice(8) * 1 + '/' + cart.slice(5, 7) + '/' + cart.slice(0, 4);
-    ok(cart === prox && marc.length === 1 && marc[0].startsWith(dm) && (!/Próxima entrada/.test(fr) || fr.includes(dc)), 'próxima entrada igual no cartão, na frase da semana e na tabela: ' + cart + ', ótimo ' + prox + ' | ' + await p.$eval('[data-ds-kpis] .ps-kpi:last-child', x => x.innerText.replace(/\s+/g, ' ')));
+    ok(cart === prox && marc.length === (prox.slice(0, 4) === String(P.ano) ? 1 : 0) && (!marc.length || marc[0].startsWith(dm)) && !!(await p.$('[data-ds-prox]')) === !!prox && (!/Próxima entrada/.test(fr) || fr.includes(dc)), 'próxima entrada igual no cartão, na frase da semana e na tabela: ' + cart + ', ótimo ' + prox + ' | ' + await p.$eval('[data-ds-kpis] .ps-kpi:last-child', x => x.innerText.replace(/\s+/g, ' ')));
     // carregar no cartão abre a situação na tabela do ótimo
     if (cart === prox) {
     await p.click('[data-ds-kpis] .ps-kpi:last-child [data-a="dsPlVer"]'); await p.waitForTimeout(600); const det = await p.$$eval('.ps-pl-det tbody tr', a => a.map(x => x.innerText.replace(/\s+/g, ' ')));
