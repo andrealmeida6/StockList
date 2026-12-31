@@ -1149,3 +1149,6 @@ table+.ps-pl-cab,.ps-pl-n2+.ps-pl-cab{margin-top:28px}
 @media(max-width:820px){.ps-dn .ps-tl-g{column-gap:0}.ps-dn .ps-tl-m{font-size:10px;padding:8px 1px 4px;text-overflow:clip}.ps-dn .ps-dn-m{column-gap:1px}}
 @media(max-width:640px){.ps-dn-c{width:100%;justify-content:space-between}.ps-dn-c .ps-sel{font-size:16px;min-height:40px}.ps-dn-c .ps-seg button{min-height:40px;padding:6px 14px}.ps-dn-t th,.ps-dn-t td{padding:7px 4px}.ps-dn-t .ps-dn-n{display:none}.ps-dn-t td{white-space:normal}.ps-dn-t .ps-regra-pc{display:block}}
 @media(max-width:359px){.ps-dn-t{font-size:12px}.ps-dn-t th,.ps-dn-t td{padding:6px 2px}.ps-dn-t thead th{font-size:11px;overflow-wrap:anywhere}}
+/* 31/12/2026: média e total no fim dos quadros por ano */
+.ps-pl-t tfoot tr+tr th,.ps-pl-t tfoot tr+tr td,.ps-regra tr.ps-regra-tot+tr.ps-regra-tot th,.ps-regra tr.ps-regra-tot+tr.ps-regra-tot td{border-top:1px solid var(--line-soft)}
+.ps-pl-t tfoot td{white-space:nowrap}

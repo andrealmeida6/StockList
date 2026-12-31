@@ -21,6 +21,8 @@ const { chromium } = require('playwright'), fs = require('fs');
     T.forEach(r => { const a = C.anos[r[0]]; ok(r[2] === a[1] + ' de ' + a[0] && (r[3] === '—' ? 0 : +r[3]) === a[2] && num(r[4]) === +a[3].toFixed(2) && num(r[5]) === +(a[3] / a[0] * 100).toFixed(2), 'ano ' + r + ' contra ' + a); });
     const tot = Y.reduce((s, y) => [s[0] + C.anos[y][0], s[1] + C.anos[y][3]], [0, 0]), K = await p.$$eval('[data-lu-kpis] b', l => l.map(x => x.innerText));
     ok(num(K[3]) === +tot[1].toFixed(2) && K[1] === Y.filter(y => C.anos[y][3] > 0).length + ' de ' + Y.length && K[2] === S.ops.filter(o => o[6] && o[8] > 0).length + ' de ' + S.ops.filter(o => o[6]).length, 'cartões: ' + K);
+    const pé = await p.$$eval('[data-lu-anos] > tfoot > tr', l => l.map(r => [...r.children].map(c => c.innerText.trim()))), st = Y.reduce((s, y) => s + C.anos[y][2], 0), sa = Y.reduce((s, y) => s + C.anos[y][1], 0);
+    ok(pé.length === 2 && /^Média/.test(pé[0][0]) && num(pé[0][4]) === +(tot[1] / Y.length).toFixed(2) && pé[1][0] === 'Total' && pé[1][2] === sa + ' de ' + tot[0] && +pé[1][3] === st && num(pé[1][4]) === +tot[1].toFixed(2) && num(pé[1][5]) === +(tot[1] / tot[0] * 100).toFixed(2), 'média e total: ' + pé.map(r => r.join(' | ')).join(' // '));
     const h = await p.$eval('[data-lu-hoje]', x => [x.dataset.luHoje, x.innerText]);
     ok(+h[0] === S.compra && (S.prob >= S.exigida) === /\nAbrir\./.test(h[1]) && h[1].includes(vir(S.prob * 100, 1) + '%') && h[1].includes(vir(S.exigida * 100, 1) + '%') && h[1].includes(S.sessao.split('-').reverse().map((x, i) => i ? x : String(+x)).join('/').replace(/^(\d)\//, '$1/')), 'decisão: ' + h);
     ok((await p.$$('[data-lu-sin] tbody tr')).length === 6, 'sinais à vista'); await p.click('[data-a="luSinais"]');

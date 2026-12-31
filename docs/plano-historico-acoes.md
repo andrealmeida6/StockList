@@ -1070,3 +1070,13 @@ Pedido do André: um gráfico, para 2027 por exemplo, de quanto dinheiro é prec
 
 - **Tabela «O que teria acontecido em cada ano»:** o máximo investido passou a contar também as compras do ano anterior ainda por vender. Só muda em 2016 (60 em vez de 51 USD) e em 2019 (87 em vez de 83 USD).
 - **Verificação:** `scripts/verificar_dinheiro_dia.py` refaz as contas de cada sessão sem o código do site, com seis combinações de critérios; `scripts/testar_dinheiro_dia.js` compara-as com a página (`contas`, 0 diferenças em cerca de 19 600 sessões, e um ensaio a meio de 2026) e testa os cliques (`uso`) e as larguras de 320 a 1600 px (`larguras`).
+
+## Média e total no fim dos quadros por ano (31/12/2026)
+
+Pedido do André: além da média, uma linha com o total, nas Oportunidades e na previsão.
+
+- **Estatística descritiva** (todas as ações) e **Aplicação previsão** (TSLA): já tinham «Média por ano»; ganharam «Total», com as compras que chegaram ao alvo, as que saíram pelo tempo e a soma dos resultados. Na pior queda, o total é a pior de todos os anos.
+- **Oportunidades**, «O que teria acontecido em cada ano»: já tinha «Total»; ganhou «Média por ano». O máximo investido do total é o maior de todos os anos.
+- **Janela de um dia** do gráfico do dinheiro: linha «Total».
+- O total soma todas as linhas à vista. Nos anos sem entradas, «Comprar e manter» entra no total mas não na média, que é só dos anos com entradas.
+- **Verificação:** TSLA e NVDA contra `verificar_plano_acao.py`; previsão contra `verificar_previsao_lucro.py`; Oportunidades contra a soma dos anos. As linhas novas estão em `testar_plano_acao.js`, `testar_previsao_lucro.js` e `testar_dinheiro_dia.js`.

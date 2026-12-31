@@ -60,10 +60,14 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
     // a tabela dos anos diz o mesmo
     await p.click('[data-passado] summary'); await p.waitForSelector('[data-oo-anos]');
     const A = await p.$$eval('[data-oo-anos] tbody tr:not(.ps-oo-det)', l => l.map(r => [...r.children].map(x => x.textContent.replace(/[\u00a0\u202f]/g, ' '))));
-    for (const r of A) if (r[0] !== 'Total') { const t = T.find(x => x[0] === r[0]); ok(t && t[1] === r[1] && t[4].startsWith(r[4]), '«O que teria acontecido em cada ano» = gráfico: ' + r[0] + ' ' + r[1] + ' ' + r[4]); }
+    const nu = t => +t.replace(/[^\d,−-]/g, '').replace('−', '-').replace(',', '.'), so = A.filter(r => /^\d/.test(r[0])), [mé, to] = A.slice(-2), us = r => nu(r[3].split('(')[0]), sm = f => so.reduce((x, r) => x + f(r), 0);
+    ok(to[0] === 'Total' && nu(to[1]) === sm(r => nu(r[1])) && nu(to[2].split('(')[0]) === sm(r => nu(r[2].split('(')[0])) && Math.abs(us(to) - sm(us)) < 0.07, 'linha Total = soma dos anos: ' + to.join(' | '));
+    ok(mé[0] === 'Média por ano' && nu(mé[1]) === Math.round(nu(to[1]) / so.length) && Math.abs(us(mé) - us(to) / so.length) < 0.006, 'linha Média por ano: ' + mé.join(' | '));
+    for (const r of so) { const t = T.find(x => x[0] === r[0]); ok(t && t[1] === r[1] && t[4].startsWith(r[4]), '«O que teria acontecido em cada ano» = gráfico: ' + r[0] + ' ' + r[1] + ' ' + r[4]); }
     await p.selectOption('[data-f="dnY"]', '2022'); ok(/^2022: /.test(await ler()) && await p.evaluate(() => document.activeElement.getAttribute('data-f')) === 'dnY', 'mudar de ano');
     await q('button[data-a="dnMes"][data-v="8"]').click(); await q('[data-a="dnDia"]').first().click(); const P = J.origem.anos['2022'].filter(e => e[0].startsWith('2022-09') && e[1])[0];
-    ok(await p.$$eval('[data-oo-dlg] tbody tr', l => l.length) === P[1] && /colocados/.test(await p.textContent('[data-oo-dlg] p')) && await p.$$eval('[data-oo-dlg] tbody tr td:last-child', l => l.every(x => /USD/.test(x.textContent))), 'dia do passado com o resultado de cada compra'); await p.click('[data-oo-dlg] button[value="fechar"]');
+    ok(await p.$$eval('[data-oo-dlg] tbody tr', l => l.length) === P[1] && /colocados/.test(await p.textContent('[data-oo-dlg] p')) && await p.$$eval('[data-oo-dlg] tbody tr td:last-child', l => l.every(x => /USD/.test(x.textContent))), 'dia do passado com o resultado de cada compra');
+    const TD = await p.$$eval('[data-oo-dlg] tbody tr', l => l.map(r => r.lastElementChild.textContent.split('(')[0])), tt = await p.$$eval('[data-oo-dlg] tfoot tr > *', l => l.map(x => x.textContent.replace(/[\u00a0\u202f]/g, ' '))); ok(tt[0] === 'Total' && tt[1] === P[1] + ' USD' && Math.abs(nu(tt[3].split('(')[0]) - TD.reduce((x, t) => x + nu(t), 0)) < 0.0051 * TD.length, 'total do dia: ' + tt.join(' | ')); await p.click('[data-oo-dlg] button[value="fechar"]');
     await p.fill('[data-f="q"]', 'zzzz'); ok(/sem compras/.test(await ler()), 'pesquisa sem resultados: ' + await ler());
     await p.fill('[data-f="q"]', 'AAPL'); await p.selectOption('[data-f="dnY"]', y); ok(!/undefined|NaN/.test(await p.$eval('[data-dn]', x => x.outerHTML)), 'pesquisa de uma ação: ' + await ler());
   }
