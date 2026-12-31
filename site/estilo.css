@@ -1109,3 +1109,23 @@ table+.ps-pl-cab,.ps-pl-n2+.ps-pl-cab{margin-top:28px}
 .ps-oo-dc .ps-oo-g .ps-dc-s:first-child>div{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:700px){.ps-oo-dc .ps-oo-g,.ps-oo-dc .ps-oo-g .ps-dc-s:first-child>div{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){.ps-tlp .ps-per-b{padding:0;border-radius:1px}.ps-tlp .ps-per-esc span:nth-child(even){display:none}}
+/* Aplicação previsão com o layout da Estatística descritiva (31/12/2026): só o que as classes da descritiva não dão */
+.ps-a5 .ps-kpi b.ps-pos{color:var(--ok)}.ps-a5 .ps-kpi b.ps-neg{color:var(--err)}
+.ps-a5 .ps-graf{margin-bottom:0}
+.ps-a5 .ps-regra td{white-space:nowrap}
+.ps-a5 .ps-pl-t[data-c5-anos]>tbody>tr>td{white-space:nowrap}.ps-a5 .ps-pl-t[data-c5-anos]>tbody>tr.ps-pl-det>td{white-space:normal}
+.ps-a5-dc .ps-per-w{margin:14px 0 0;background:var(--surface);border-radius:12px}
+.ps-a5-dc .ps-per-esc span:nth-child(n){display:block;transform:translateX(-50%)}
+.ps-a5-dc .ps-calc-ot{display:block;margin:12px 2px 0}.ps-a5-dc .ps-calc-ot-i{margin-right:6px;vertical-align:-2px}.ps-a5-dc .ps-calc-ot-b{margin-left:6px;vertical-align:baseline}
+.ps-a5-dc .ps-per-cab .ps-calc-l{flex:none}
+.ps-a5-dc .ps-calc-o1{white-space:normal}
+.ps-a5-m tr.ps-s5-cal td:first-child{color:var(--muted)}
+@media(min-width:821px){.ps-a5-m tr.ps-s5-cal td:first-child{padding-left:26px}}
+@media(max-width:820px){.ps-a5-m td:first-child>span{text-align:right}}
+.ps-a5-dc .ps-a5-ms{position:relative;height:auto;min-height:37px}
+.ps-a5-dc .ps-a5-mt{flex:1;min-width:0;padding:8px 28px 8px 8px;font-size:13.5px;line-height:1.3;color:var(--text);overflow-wrap:anywhere}
+.ps-a5-dc .ps-a5-ms::after{content:"";position:absolute;right:11px;top:50%;width:6px;height:6px;margin-top:-5px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg);pointer-events:none}
+.ps-a5-dc .ps-a5-ms select{position:absolute;top:0;left:0;width:100%;height:100%;padding:0;opacity:0;cursor:pointer}
+.ps-a5-dc .ps-a5-ms select:disabled{cursor:default}.ps-a5-dc .ps-a5-ms:has(select:disabled) .ps-a5-mt{color:var(--muted)}
+@media(max-width:359px){.ps-a5-dlg{padding:18px 14px}.ps-a5-dlg .ps-s5-dlg-t th,.ps-a5-dlg .ps-s5-dlg-t td{padding:5px}}
+@media(max-width:700px){.ps-a5-dc [data-a5-c="modelo"] .ps-calc-l,.ps-a5-dc [data-a5-c="modelo"] .ps-calc-i{flex:0 0 100%}.ps-a5-dc .ps-calc-c{flex-wrap:wrap}.ps-a5-dc .ps-calc-o{flex:0 0 100%;min-height:0;text-align:right}.ps-a5-dc .ps-calc-o:empty{display:none}.ps-a5-dc .ps-calc-o1{text-align:right}}
