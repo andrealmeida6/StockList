@@ -106,7 +106,36 @@ def contas(A, P, extra):
         if d.weekday() < 5 and (aberta(d) or n.get(d)):
             out[d.isocalendar()[0]].append([d.isoformat(), n.get(d, 0), ab])
         d += UM
-    return dict(out), cascata(compras, sorted(out))
+    return dict(out), dict(cascata(compras, sorted(out)), zero={y: zero(compras, y) for y in sorted(out)})
+
+
+def zero(compras, y):
+    """Quem começa a 1 de janeiro de y sem nada: só as compras desse dia ao fim do ano da semana.
+
+    O dinheiro novo de um dia é o que falta para as compras dele depois de usar o que as vendas de dias anteriores libertaram."""
+    d, fim = dt.date(y, 1, 1), dt.date.fromisocalendar(y + 1, 1, 1)
+    C = [c for c in compras if d <= c[0] < fim]
+    k = cascata(C, [y])
+    novo, dias, mao, posto, metido, cheio = [0] * 12, {}, 0, 0, 0, ['', 0]
+    entra, sai = defaultdict(int), defaultdict(int)
+    for a, b, _ in C:
+        entra[a] += 1
+        sai[b] += 1
+    while d < fim:
+        falta = max(0, entra[d] - mao)
+        mao += falta - entra[d]
+        posto += falta
+        metido += entra[d]
+        if metido > cheio[1]:
+            cheio = [d.isoformat(), metido]
+        if falta:
+            novo[0 if d.isocalendar()[0] < y or d.year < y else 11 if d.year > y else d.month - 1] += falta
+            dias[d.isoformat()] = falta
+        mao += sai[d]                                                     # o que vende hoje só serve para as compras de amanhã
+        metido -= sai[d]
+        d += UM
+    assert posto == sum(novo) == cheio[1] == mao + metido, (y, posto, novo, cheio, mao, metido)
+    return dict(meses=k['meses'][y], vendas=k['vendas'], novo=novo, dias=dias, cheio=cheio, compras={a.isoformat(): n for a, n in entra.items() if n})
 
 
 def cascata(compras, anos):

@@ -2,6 +2,7 @@
    scripts/verificar_dinheiro_dia.py, com vários valores da calculadora e filtros; os cliques; as larguras.
    uso: node testar_dinheiro_dia.js <base com / no fim> contas <conta.json> [cenário,…] [pasta com os dois ficheiros de ensaio] [AAAA-MM-DD: hoje a fingir]
         node testar_dinheiro_dia.js <base> cascata <conta.json> [cenário,…] [pasta] [hoje]: o waterfall, mês a mês e dia a dia
+        node testar_dinheiro_dia.js <base> zero <conta.json> [cenário,…] [pasta] [hoje]: o waterfall a começar a 1 de janeiro
         node testar_dinheiro_dia.js <base> uso <conta.json>
         node testar_dinheiro_dia.js <base> larguras [largura,…] */
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
@@ -27,7 +28,7 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
     if (mu._dia) await p.selectOption('[data-f="dia"]', String(mu._dia)); if (mu._pos) await p.click('[data-a="ooPosAb"]'); await p.waitForTimeout(300);   // a calculadora redesenha 120 ms depois da última tecla
   };
   /* waterfall: um passo por extenso -> [investido, libertado, total investido, resultado ou null, na mão], em USD */
-  const usd = t => num(t.replace('−', '-').replace('+', '').replace(' USD', '')), passo = t => { const m = t.replace(/[\u00a0\u202f]/g, ' ').match(/nvestido ([\d .,]+ USD), libertado ([\d .,]+ USD), total investido ([\d .,]+ USD), na mão ([\d .,]+ USD)(?:, resultado das vendas ([+−]?[\d .,]+ USD))?$/); return m ? [usd(m[1]), usd(m[2]), usd(m[3]), m[5] ? usd(m[5]) : null, usd(m[4])] : [t]; };
+  const usd = t => num(t.replace('−', '-').replace('+', '').replace(' USD', '')), passo = t => { const m = t.replace(/[\u00a0\u202f]/g, ' ').match(/nvestido ([\d .,]+ USD)(?:, dinheiro novo ([\d .,]+ USD))?, libertado ([\d .,]+ USD), total investido ([\d .,]+ USD), na mão ([\d .,]+ USD)(?:, resultado das vendas ([+−]?[\d .,]+ USD))?$/); return m ? [usd(m[1]), usd(m[3]), usd(m[4]), m[6] ? usd(m[6]) : null, usd(m[5]), m[2] ? usd(m[2]) : null] : [t]; };
   /* o que está desenhado: o valor de cada passo e, em USD, onde começa e acaba cada barra (medido nos píxeis, com a escala do eixo) */
   const lerCascata = p => p.$eval('[data-dn] .ps-wf-g', g => {
     const L = g.querySelector('.ps-wf-l').getBoundingClientRect(), n = t => +t.replace(/[^\d,]/g, '').replace(',', '.'), y = [...g.closest('.ps-wf').querySelectorAll('.ps-dn-y span')].map(x => n(x.textContent)), hi = y[0], lo = y[y.length - 1];
@@ -72,6 +73,32 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
         }
       }
       ok(!dif, c + ': ' + dif + ' diferenças'); console.log(c + ': ' + anos.length + ' anos, ' + meses + ' meses e ' + dias + ' sessões do waterfall, ' + dif + ' diferenças'); await p.context().close();
+    }
+  }
+  if (parte === 'zero') {
+    for (const c of a4 && a4 !== '-' ? a4.split(',') : Object.keys(J)) {
+      const p = await abrir(1366), mu = J[c].muda, v = mu.v || 1, ate = J[c].ate; let meses = 0, dias = 0, dif = 0; await aplicar(p, mu); await p.click('[data-a="dnVer"][data-v="w"]'); await p.click('[data-a="dnZero"]');
+      const dz = (m, ...x) => { if (!dif++) console.log('  primeira diferença', c, m, JSON.stringify(x)); }, res = (t, r) => perto(t, r * v, Math.abs(t) >= 1000 ? 0.51 : 0.0051), md = (d, y) => d.slice(0, 4) < y ? 0 : d.slice(0, 4) > y ? 11 : +d.slice(5, 7) - 1;
+      const anos = await p.$$eval('[data-f="dnY"] option', l => l.map(o => o.value));
+      for (const y of anos) {
+        await p.selectOption('[data-f="dnY"]', y); const C = await lerCascata(p), Z = J[c].zero[y], M = Z.meses, V = C.meses.map(passo), mx = Z.cheio[1] * v, K = C.cartoes, por = Z.cheio[0] > ate; let a = 0;
+        ok(V.length === 12 && !C.pontas.length && await p.$eval('[data-a="dnZero"]', b => b.getAttribute('aria-pressed')) === 'true', c + ' ' + y + ': começa sem nada');
+        V.forEach((x, k) => { meses++; const e = M[k]; if (!perto(x[0], e[1] * v, 0.005) || !perto(x[1], e[2] * v, 0.005) || !perto(x[2], e[3] * v, 0.005) || !perto(x[5], Z.novo[k] * v, 0.005) || !perto(x[4], mx - x[2], 0.011) || !perto(a + x[0] - x[1], x[2], 0.011) || (x[3] != null && !res(x[3], e[4]))) dz(y + ' mês ' + (k + 1), x, e, Z.novo[k]); a = x[2]; });
+        barras(C, V, 0, c + ' ' + y + ' do zero', mx);
+        if (!mx) { ok(K.ano && K.ano[1] === '0 USD', c + ' ' + y + ': sem compras'); continue; }
+        ok(C.linhas.length === 3 && [5, 2, 4].every((i, l) => C.linhas[l].length === 12 && C.linhas[l].every((z, k) => perto(z, V[k][i], 0.51))), c + ' ' + y + ': as três linhas por baixo do gráfico');
+        const m1 = Z.novo.findIndex(x => x), dia = nome(Z.cheio[0]).replace(/^[^,]*, /, '').replace(/ de \d+$/, ''), u = t => usd(t.replace('até ', '')), mn = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+        ok(K.ter[0] === 'Dinheiro a ter para ' + y && perto(u(K.ter[1]), mx, 0.51) && /^até /.test(K.ter[1]) === por && K.ter[2] === 'Dia mais cheio: ' + dia, c + ' ' + y + ': cartão ' + K.ter + ' esperado ' + Z.cheio);
+        const mais = mx - Z.novo[m1] * v; ok(K.novo[0] === 'Dinheiro novo em ' + mn[m1] && perto(u(K.novo[1]), Z.novo[m1] * v, 0.51) && (mais ? K.novo[2].endsWith(' até ' + dia) && perto(usd(K.novo[2].replace('Mais ', '').replace(/ até .*/, '')), mais, 0.51) : K.novo[2] === 'Chega para o ano todo'), c + ' ' + y + ': cartão ' + K.novo + ' esperado ' + Z.novo);
+        if (c === 'origem') for (let k = 0; k < 12; k++) {
+          await p.click('[data-dn] button[data-a="dnMes"][data-v="' + k + '"]'); const D = await lerCascata(p), Q = D.passos.map(x => passo(x.tx)); let b = k ? M[k - 1][3] * v : 0, n1 = 0;
+          const E = Object.fromEntries([...new Set([...Object.keys(Z.compras), ...Object.keys(Z.vendas)])].filter(d => md(d, y) === k).map(d => [nome(d), d])); let vistos = 0;
+          Q.forEach((x, i) => { dias++; const d = E[D.passos[i].tx.split(':')[0]], w = d && Z.vendas[d] || [0, 0]; if (d) vistos++; if (!perto(x[0], (d && Z.compras[d] || 0) * v, 0.005) || !perto(x[1], w[0] * v, 0.005) || !perto(x[5], (d && Z.dias[d] || 0) * v, 0.005) || !perto(b + x[0] - x[1], x[2], 0.011) || !perto(x[4], mx - x[2], 0.011)) dz(D.passos[i].tx, d, w, Z.dias[d], b); b = x[2]; n1 += x[5]; });
+          if (!perto(n1, Z.novo[k] * v, 0.005) || !perto(b, M[k][3] * v, 0.005) || vistos !== Object.keys(E).filter(z => +y < 2100 && (E[z].slice(0, 4) <= y || Z.compras[E[z]])).length) dz(y + ' mês ' + (k + 1) + ': a soma dos dias não é o mês', n1, Z.novo[k], b, M[k][3], vistos, Object.keys(E).length);
+          const K2 = D.cartoes; if (K2.ter.join() !== K.ter.join() || K2.novo.join() !== K.novo.join()) dz(y + ' mês ' + (k + 1) + ': os cartões mudaram', K2); await p.click('[data-dn] [data-tl-ler] [data-a="dnMes"]');
+        }
+      }
+      ok(!dif, c + ': ' + dif + ' diferenças'); console.log(c + ': ' + anos.length + ' anos, ' + meses + ' meses e ' + dias + ' sessões a começar a 1 de janeiro, ' + dif + ' diferenças'); await p.context().close();
     }
   }
   if (parte === 'contas') {
@@ -140,6 +167,10 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
     [hj, W] = await janela(); ok(W[0].length === 6 && W.slice(2, 14).every((r, k) => perto(usd(r[5]), MW['2022'][k][4], 0.0051)) && perto(usd(W[15][5]), tot('2022', 4), 0.0051) && perto(usd(W[14][5]), tot('2022', 4) / 12, 0.0051), 'janela de 2022 com o resultado: ' + W[15].join(' | '));
     await p.click('[data-a="ooCalcAb"]'); await p.fill('[data-oo="v"]', '50'); await p.press('[data-oo="v"]', 'Tab'); await p.waitForTimeout(300); ok(igual(await pux(), '2022', 50), 'o valor por compra da calculadora muda o gráfico'); await p.click('[data-a="ooRepor"]'); await p.waitForTimeout(300); ok(igual(await pux(), '2022', 1), 'Repor volta ao de origem'); await p.click('[data-a="ooCalcAb"]');
     await p.selectOption('[data-f="dia"]', '3'); const qv = await pux(); ok(qv.every((x, k) => [1, 2, 3].every((j, i) => x[i] === J.quarta.meses['2022'][k][j])), 'o filtro do dia de entrada muda o gráfico'); { const K = (await lerCascata(p)).cartoes; ok(cartao(K.ano, maxDia(J.quarta.anos['2022']), 1), 'e muda o cartão do máximo num dia: ' + K.ano); } await p.selectOption('[data-f="dia"]', '0');
+    { const Z = J.origem.zero[y]; await p.selectOption('[data-f="dnY"]', y); await p.click('[data-a="dnZero"]'); ok(await p.evaluate(() => document.activeElement.getAttribute('data-a')) === 'dnZero' && (await pux()).every((x, k) => x[5] === Z.novo[k]), 'Começar a 1 de janeiro mostra o dinheiro novo e fica com o foco');
+      await q('.ps-wf-b[data-v="' + mm + '"]').hover(); ok((await dica()).includes(Z.novo[mm] + ' USD de dinheiro novo'), 'dica com o dinheiro novo: ' + (await dica()).replace(/\n/g, ' | '));
+      const [, B] = await janela(); ok(B.length === 15 && B[0].join() === y + ', USD,Investido,Dinheiro novo,Libertado,Total investido,Na mão'.replace(y, y) || B[0].slice(1).join() === 'Investido,Dinheiro novo,Libertado,Total investido,Na mão', 'janela com o dinheiro novo: ' + B[0].join()); ok(B.slice(1, 13).every((r, k) => usd(r[2]) === Z.novo[k] && usd(r[4]) === Z.meses[k][3] && usd(r[5]) === Z.cheio[1] - Z.meses[k][3]) && usd(B[14][2]) === Z.cheio[1], 'tabela do zero: ' + B[14].join(' | '));
+      await q('[data-a="dnVer"][data-v="i"]').click(); ok(await q('[data-a="dnZero"]').count() === 0 && li(await ler()).includes(maxDia(J.origem.anos[y])[2] + ' USD investidos ao mesmo tempo'), 'as outras vistas não mudam'); await q('[data-a="dnVer"][data-v="w"]').click(); ok(await q('[data-a="dnZero"]').getAttribute('aria-pressed') === 'true', 'o waterfall lembra-se da escolha'); await p.click('[data-a="dnZero"]'); ok(igual(await pux(), y, 1), 'voltar a clicar repõe o que vinha de trás'); await p.selectOption('[data-f="dnY"]', '2022'); }
     await p.fill('[data-f="q"]', 'zzzz'); ok(/^2022: sem compras$/.test(await ler()) && await q('.ps-wf-b i:not(.zero)').count() === 0, 'waterfall sem compras: ' + await ler()); await p.fill('[data-f="q"]', ''); await q('[data-a="dnVer"][data-v="c"]').click(); ok(await q('.ps-wf-g').count() === 0 && await q('.ps-tl-b').count() > 200, 'A colocar volta ao gráfico por dia');
     await p.fill('[data-f="q"]', 'zzzz'); ok(/sem compras/.test(await ler()), 'pesquisa sem resultados: ' + await ler());
     await p.fill('[data-f="q"]', 'AAPL'); await p.selectOption('[data-f="dnY"]', y); ok(!/undefined|NaN/.test(await p.$eval('[data-dn]', x => x.outerHTML)), 'pesquisa de uma ação: ' + await ler());
@@ -152,7 +183,8 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
     // waterfall: ano do plano, um ano passado (com a coluna do resultado) e valores compridos
     await p.click('[data-a="dnVer"][data-v="w"]'); const jan = async t => { await p.click('[data-dn] [data-a="ooInfo"]'); ok(await p.$eval('[data-oo-dlg]', d => d.scrollWidth <= d.clientWidth + 1), w + ' px, ' + t + ' sem deslocar para o lado'); await p.click('[data-oo-dlg] button[value="fechar"]'); };
     await ver('waterfall, mês'); await jan('janela do waterfall, mês'); await p.click('[data-dn] [data-tl-ler] [data-a="dnMes"]'); await ver('waterfall, ano'); await jan('janela do waterfall'); await p.selectOption('[data-f="dnY"]', '2022'); await ver('waterfall, 2022'); await jan('janela do waterfall, 2022');
-    await p.click('[data-a="ooCalcAb"]'); await p.fill('[data-oo="v"]', '1234.5'); await p.press('[data-oo="v"]', 'Tab'); await p.waitForTimeout(300); await ver('waterfall, valores compridos'); await jan('janela do waterfall, valores compridos'); await p.click('.ps-wf-g button[data-a="dnMes"][data-v="2"]'); await ver('waterfall, mês, valores compridos'); await p.context().close();
+    const zr = async t => { await p.click('[data-a="dnZero"]'); await ver('do zero, ' + t); await jan('janela do zero, ' + t); await p.click('[data-a="dnZero"]'); }; await zr('2022');
+    await p.click('[data-a="ooCalcAb"]'); await p.fill('[data-oo="v"]', '1234.5'); await p.press('[data-oo="v"]', 'Tab'); await p.waitForTimeout(300); await ver('waterfall, valores compridos'); await jan('janela do waterfall, valores compridos'); await zr('valores compridos'); await p.click('.ps-wf-g button[data-a="dnMes"][data-v="2"]'); await ver('waterfall, mês, valores compridos'); await p.context().close();
   }
   ok(!erros.length, 'sem erros de JavaScript: ' + erros.join(' | ')); console.log(parte + ': ' + (falhas ? falhas + ' FALHAS em ' : 'TUDO OK ') + n); await br.close(); process.exit(falhas ? 1 : 0);
 })().catch(e => { console.log('FALHA ' + e.message); process.exit(1); });

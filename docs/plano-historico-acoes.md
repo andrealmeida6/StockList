@@ -1123,3 +1123,13 @@ Pedido do André: ver no waterfall quanto está mesmo investido e quanto está n
 - **Cartões:** «Máximo investido num dia em (ano escolhido)» e «Máximo investido num dia de 2015 a 2026» (até ao último fecho), com a data. Seguem o ano, os filtros e a calculadora (`dnCartoes`, `dnMaxJa` em `site/app.js`).
 - **Com 1 USD por compra e os critérios da página:** em 2027 até 417 USD (2 de julho, com o prazo do ano mais lento); de 2015 a 2026 o máximo foi 215 USD (13 de outubro de 2022).
 - **Verificação:** `scripts/testar_dinheiro_dia.js` compara os cartões, as linhas, as barras e a tabela com o dia de mais compras abertas nas contas de `scripts/verificar_dinheiro_dia.py`, em seis combinações de critérios (0 diferenças).
+
+## Oportunidades: começar a 1 de janeiro (1/1/2027)
+
+Pedido do André: ver no waterfall o cenário de quem começa a 1 de janeiro de 2027, para saber o valor a colocar e a ter para colocar durante o ano.
+
+- **Botão «Começar a 1 de janeiro»** no waterfall (`U.dnZ`, `dnZero`, `dnDadosV` em `site/app.js`): ficam de fora as compras feitas antes desse dia. Serve para qualquer ano; as outras duas vistas não mudam.
+- **Dinheiro novo:** o que é preciso pôr do bolso em cada mês (ou sessão), porque o que as vendas já libertaram não chega para as compras. É o que o máximo investido sobe. O que uma venda liberta só conta a partir do dia seguinte.
+- **Cartões:** «Dinheiro a ter para o ano» (a soma do dinheiro novo, igual ao máximo investido num dia), «Dinheiro novo no primeiro mês» e o máximo de 2015 a 2026.
+- **2027, 1 USD por compra, preços de 29/12/2026, prazo do ano mais lento:** até 417 USD. Janeiro 165, fevereiro 127, março 9, abril 57, maio 0, junho 19, julho 40 (até dia 2) e nada depois. Se todas as ações estivessem abaixo da média de 200 sessões, 726 USD.
+- **Verificação:** `zero()` em `scripts/verificar_dinheiro_dia.py` faz a conta com uma carteira, dia a dia (o que falta pôr, o que volta das vendas); `scripts/testar_dinheiro_dia.js`, parte `zero`, compara os 13 anos em seis combinações de critérios, mês a mês e, na de origem, sessão a sessão (0 diferenças).
