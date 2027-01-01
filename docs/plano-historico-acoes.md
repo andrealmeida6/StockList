@@ -1133,3 +1133,14 @@ Pedido do André: ver no waterfall o cenário de quem começa a 1 de janeiro de 
 - **Cartões:** «Dinheiro a ter para o ano» (a soma do dinheiro novo, igual ao máximo investido num dia), «Dinheiro novo no primeiro mês» e o máximo de 2015 a 2026.
 - **2027, 1 USD por compra, preços de 29/12/2026, prazo do ano mais lento:** até 417 USD. Janeiro 165, fevereiro 127, março 9, abril 57, maio 0, junho 19, julho 40 (até dia 2) e nada depois. Se todas as ações estivessem abaixo da média de 200 sessões, 726 USD.
 - **Verificação:** `zero()` em `scripts/verificar_dinheiro_dia.py` faz a conta com uma carteira, dia a dia (o que falta pôr, o que volta das vendas); `scripts/testar_dinheiro_dia.js`, parte `zero`, compara os 13 anos em seis combinações de critérios, mês a mês e, na de origem, sessão a sessão (0 diferenças).
+
+## Oportunidades: o waterfall passa a ser o do dinheiro novo (1/1/2027)
+
+Pedido do André: retirar o gráfico «Investido» e fazer com que o waterfall reflita a tabela do dinheiro novo e do total investido em cada mês. Substitui as três secções anteriores sobre o waterfall no que for diferente.
+
+- **Vistas:** ficam «A colocar» e «Waterfall». O máximo investido ao mesmo tempo continua na frase e no «i» de «A colocar».
+- **Waterfall:** é sempre o de quem começa a 1 de janeiro do ano escolhido sem nada investido; saiu o botão «Começar a 1 de janeiro». Em cada mês, o dinheiro novo sobe do que já estava posto até ao total do ano; ao lado está o total investido no fim do mês e, por cima dele, o que está na mão. Com um mês aberto, o mesmo por sessão, também a partir do zero.
+- **Na mão:** passou a ser o dinheiro novo já posto menos o total investido (antes era o máximo do ano menos o total investido). É o que as vendas libertaram e ainda não voltou a ser usado, sem ganhos nem perdas.
+- **Compras e libertado:** estão na dica e na tabela do «i».
+- **2027, 1 USD por compra, preços de 29/12/2026:** 417 USD de dinheiro novo para 2 041 USD em compras.
+- **Verificação:** `zero()` em `scripts/verificar_dinheiro_dia.py` e a parte `cascata` de `scripts/testar_dinheiro_dia.js`: 13 anos em seis combinações de critérios, mês a mês e sessão a sessão, com os cartões, as linhas, o resumo e a posição das barras (0 diferenças).

@@ -731,7 +731,7 @@
      Até ao último fecho são as compras de OP; daí em diante, as próximas entradas de OA. «Investido»: as compras feitas e ainda por
      vender, contando o dia da compra e o da venda (como em ooMax). Nas que ainda não venderam conta-se o prazo do ano mais lento (o.k) e,
      nas que já o passaram, o limite de sessões. O ano é o da semana, como em «O que teria acontecido em cada ano». U.dnY ano, U.dnM mês (0 a 11)
-     ou null, U.dnV 'c' a colocar, 'i' investido. Verificação: scripts/verificar_dinheiro_dia.py */
+     ou null, U.dnV 'c' a colocar, 'w' waterfall. Verificação: scripts/verificar_dinheiro_dia.py */
   var dnProx = function (o) {
     if (dnProx.oa !== OA) { dnProx.oa = OA; dnProx.c = {}; dnProx.d = soma(deStr(OA.dados_ate), 1); }
     var q = o.w + '-' + o.d + '-' + o.y, i = o.y ? dataDe(o.y, 1, 1) : null, p = q in dnProx.c ? dnProx.c[q] : (dnProx.c[q] = dsProx(o, i && i > dnProx.d ? i : dnProx.d));
@@ -774,8 +774,8 @@
     return (dnAnos.r = { de: OP ? +OP.desde.slice(0, 4) : a, ate: Math.max(a, b), y: a });
   };
   var dnAnoV = function () { var T = dnAnos(); return U.dnY >= T.de && U.dnY <= T.ate ? U.dnY : T.y; };
-  /* no waterfall, com U.dnZ, só as compras desde 1 de janeiro do ano à vista: quem começa nesse dia sem nada investido */
-  var dnZero = function () { return !!U.dnZ && U.dnV === 'w'; }, dnDadosV = function () { return dnZero() ? dnDados(undefined, ooIdx(utc(dnAnoV(), 0, 1))) : dnDados(); };
+  /* no waterfall, só as compras desde 1 de janeiro do ano à vista: quem começa nesse dia sem nada investido */
+  var dnDadosV = function () { return U.dnV === 'w' ? dnDados(undefined, ooIdx(utc(dnAnoV(), 0, 1))) : dnDados(); };
   var dnTopo = function (v) { var p = Math.pow(10, Math.floor(Math.log10(v))), t = p; [1, 2, 4, 5, 6, 8, 10].some(function (k) { t = k * p; return t >= v - 1e-9; }); return t; };
   var dnDiaTx = function (x) { return fmt(x.dt, { day: 'numeric', month: 'short' }); };
   var dnTip = function (x) {
@@ -787,12 +787,12 @@
   var dnCab = function (T, y) {
     var w = U.dnV === 'w', anos = []; for (var a = T.ate; a >= T.de; a--) anos.push('<option' + (a === y ? ' selected' : '') + '>' + a + '</option>');
     var bt = function (v, tx, t) { return '<button type="button" data-a="dnVer" data-v="' + v + '" aria-pressed="' + (U.dnV === v) + '" title="' + t + '">' + tx + '</button>'; };
-    return '<div class="ps-tl-cab"><div><b>' + (w ? DNW_T : 'Dinheiro necessário em cada dia') + '</b>&nbsp;' + (w ? ooI('wf', DNW_T, 'O que entra em compras, o que as vendas libertam e o que fica investido. Clique para saber mais.') :
+    return '<div class="ps-tl-cab"><div><b>' + (w ? DNW_T : 'Dinheiro necessário em cada dia') + '</b>&nbsp;' + (w ? ooI('wf', DNW_T, 'O que é preciso pôr do bolso em cada mês, a começar a 1 de janeiro, e o que fica investido. Clique para saber mais.') :
       ooI('dn', 'Dinheiro necessário em cada dia', 'Quanto é preciso em cada sessão para fazer as compras desta página. Clique para saber mais.')) + '</div>' +
-      '<div class="ps-dn-c">' + (w ? '<button type="button" class="ps-btn ps-btn-s ps-wf-z" data-a="dnZero" aria-pressed="' + !!U.dnZ + '" title="' + y + ' sem as compras de antes de 1 de janeiro">Começar a 1 de janeiro</button>' : '') + '<select class="ps-sel" data-f="dnY" aria-label="Ano">' + anos.join('') + '</select><div class="ps-seg" role="group" aria-label="O que mostrar">' + bt('c', 'A colocar', 'Dinheiro a colocar em cada dia') + bt('i', 'Investido', 'Dinheiro investido ao mesmo tempo em cada dia') + bt('w', 'Waterfall', DNW_T) + '</div></div></div>';
+      '<div class="ps-dn-c"><select class="ps-sel" data-f="dnY" aria-label="Ano">' + anos.join('') + '</select><div class="ps-seg" role="group" aria-label="O que mostrar">' + bt('c', 'A colocar', 'Dinheiro a colocar em cada dia') + bt('w', 'Waterfall', DNW_T) + '</div></div></div>';
   };
   var dnHtml = function () {
-    var T = dnAnos(), y = U.dnY >= T.de && U.dnY <= T.ate ? U.dnY : T.y, m = U.dnM, inv = U.dnV === 'i', V = ESC.v, k = inv ? 'i' : 'c', A = dnAno(dnDados(), y, m), l = A.l, n = l.length;
+    var T = dnAnos(), y = dnAnoV(), m = U.dnM, V = ESC.v, k = 'c', A = dnAno(dnDados(), y, m), l = A.l, n = l.length;
     var mx = (A[k] ? A[k][k] : 0) * V, top = mx ? dnTopo(mx) : 1, por = A.i && A.i.q > dnSessoes()[0][0], h = ooIdx(hoje()), larg = (main.clientWidth || 1100) - 110, cw = larg / Math.max(n, 1);
     if (U.dnV === 'w') return dnCab(T, y) + dnCascata(T, y, m);
     var nx = dnNx, valores = m != null && l.every(function (x) { return nx(x[k] * V).length * 6.6 + 2 < cw; });
@@ -809,30 +809,30 @@
     return dnCab(T, y) +
       '<div class="ps-tl-ler" aria-live="polite" data-tl-ler>' + ler + '</div>' +
       '<div class="ps-dn-g"><div class="ps-dn-y" aria-hidden="true"><span>' + nx(top) + ' USD</span><span>' + nx(top / 2) + '</span><span>0</span></div>' +
-      '<div class="ps-dn-b"><div class="ps-tl-g' + (m == null ? '' : ' ps-dn-m') + '" role="group" aria-label="' + (inv ? 'Dinheiro investido ao mesmo tempo' : 'Dinheiro a colocar') + ' em cada sessão" style="grid-template-columns:repeat(' + Math.max(n, 1) + ',minmax(0,1fr))">' + barras + pe + '</div>' +
+      '<div class="ps-dn-b"><div class="ps-tl-g' + (m == null ? '' : ' ps-dn-m') + '" role="group" aria-label="Dinheiro a colocar em cada sessão" style="grid-template-columns:repeat(' + Math.max(n, 1) + ',minmax(0,1fr))">' + barras + pe + '</div>' +
       (m == null ? '' : '<div class="ps-dn-ms" role="group" aria-label="Meses">' + MESES_C.map(function (x, i) { return mes(i); }).join('') + '</div>') + '</div></div>';
   };
-  /* --- waterfall do dinheiro investido e do libertado (31/12/2026, pedido do André) --- as mesmas contas de dnDados. Um passo é um mês
-     ou, com um mês aberto, uma sessão: ini = o que vinha de trás, e = compras, s = compras que venderam, fim = ini + e - s, em número de
-     compras (vezes o valor por compra dá o dinheiro). O libertado é o que se tinha posto nessas compras; o resultado delas fica à parte,
-     em r (null se ainda não há vendas conhecidas). O dia da venda ainda conta em N.i: o que fica no fim do dia q é N.i[q + 1] - N.c[q + 1].
-     mx = o máximo investido num dia do ano: é o dinheiro que chega para tudo, por isso na mão está mx - fim.
-     Verificação: scripts/verificar_dinheiro_dia.py e scripts/testar_dinheiro_dia.js (cascata) */
-  var DNW_T = 'Dinheiro investido e libertado';
+  /* --- waterfall do dinheiro novo e do total investido (31/12/2026 e 1/1/2027, pedidos do André) --- de quem começa a 1 de janeiro do ano à
+     vista sem nada investido (dnDadosV). Um passo é um mês ou, com um mês aberto, uma sessão, em número de compras (vezes o valor por compra
+     dá o dinheiro): e = compras, s = compras que venderam (o dinheiro que libertam é o que se tinha posto nelas), fim = total investido no
+     fim, nv = dinheiro novo: o que o máximo investido sobe, porque o que as vendas de dias anteriores libertaram não chega para as compras;
+     pos = dinheiro novo desde 1 de janeiro, mao = pos - fim, r = resultado das vendas já feitas (null se não há). A soma do dinheiro novo é
+     mx, o máximo investido num dia. O dia da venda ainda conta em N.i: o que fica no fim do dia q é N.i[q + 1] - N.c[q + 1].
+     Verificação: zero() em scripts/verificar_dinheiro_dia.py e scripts/testar_dinheiro_dia.js (cascata) */
+  var DNW_T = 'Dinheiro novo e total investido';
   var dnPassos = function (N, y, m) {
-    var A = ooIdx(dataDe(y, 1, 1)), B = ooIdx(dataDe(y + 1, 1, 1)), h = dnSessoes()[0][0], ant = function (q) { return N.i[q] - N.c[q]; }, l = [];
-    var corte = function (k) { return k < 1 ? A : k > 11 ? B : ooIdx(utc(y, k, 1)); };
+    var A = ooIdx(dataDe(y, 1, 1)), B = ooIdx(dataDe(y + 1, 1, 1)), h = dnSessoes()[0][0], ant = function (q) { return N.i[q] - N.c[q]; }, l = [], topo = 0;
+    var corte = function (k) { return k < 1 ? A : k > 11 ? B : ooIdx(utc(y, k, 1)); }, a0 = corte(m == null ? 0 : m), b0 = corte(m == null ? 12 : m + 1);
+    var sobe = function (a, b) { var z = topo; for (var q = a; q < b; q++) topo = Math.max(topo, N.i[q]); return topo - z; };
     var junta = function (a, b, x) { x.a = a; x.b = b; x.ini = ant(a); x.fim = ant(b); x.e = x.s = 0; x.r = null; x.por = b - 1 > h; for (var q = a; q < b; q++) { var v = N.i[q] - ant(q + 1); x.e += N.c[q]; x.s += v; if (v && q <= h) x.r = (x.r || 0) + N.r[q]; } return x; };
-    if (m == null) for (var k = 0; k < 12; k++) l.push(junta(corte(k), corte(k + 1), { m: k, tx: dnMai(MESES_L[k]) + ' de ' + y }));
-    else for (var q = corte(m); q < corte(m + 1); q++) {
+    var t = junta(a0, b0, { l: l, m: m, y: y }); sobe(A, a0); t.antes = topo;
+    var passo = function (a, b, x) { junta(a, b, x); x.nv = sobe(a, b); x.pos = topo; x.mao = topo - x.fim; l.push(x); };
+    if (m == null) for (var k = 0; k < 12; k++) passo(corte(k), corte(k + 1), { m: k, tx: dnMai(MESES_L[k]) + ' de ' + y });
+    else for (var q = a0; q < b0; q++) {
       var dt = ooDt(q); if (isoDia(dt) > 5 || (fechada(dt) && !N.c[q] && N.i[q] === ant(q + 1))) continue;
-      l.push(junta(q, q + 1, { q: q, dt: dt, tx: dnMai(fmt(dt, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) }));
+      passo(q, q + 1, { q: q, dt: dt, tx: dnMai(fmt(dt, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) });
     }
-    var t = junta(corte(m == null ? 0 : m), corte(m == null ? 12 : m + 1), { l: l, m: m, y: y }); t.antes = t.a - 1 > h; t.dia = dnAno(N, y).i; t.mx = t.dia ? t.dia.i : 0;
-    
-    // nv = dinheiro novo: o que o máximo investido sobe em cada passo, porque o que as vendas já libertaram não chega para as compras
-    var topo = 0, sobe = function (a, b) { var z = topo; for (var q = a; q < b; q++) topo = Math.max(topo, N.i[q]); return topo - z; }; sobe(A, t.a);
-    l.forEach(function (x) { x.mao = t.mx - x.fim; x.nv = sobe(x.a, x.b); });
+    t.pos = topo; t.nv = topo - t.antes; t.dia = dnAno(N, y).i; t.mx = t.dia ? t.dia.i : 0;
     return t;
   };
   /* o dia com mais dinheiro investido desde o primeiro ano até ao último fecho */
@@ -840,15 +840,14 @@
     var h = dnSessoes()[0][0], r = null; for (var q = ooIdx(dataDe(de, 1, 1)); q <= h; q++) if (N.i[q] && (!r || N.i[q] > r.i)) r = { q: q, dt: ooDt(q), i: N.i[q] };
     return r;
   };
+  /* o dinheiro a ter para o ano, o que se põe no primeiro mês e o máximo que já esteve investido */
   var dnCartoes = function (P, T, y) {
-    var h = dnSessoes()[0][0], J = OP && y <= T.ate ? dnMaxJa(dnDados(), T.de) : null, ate = isoSemana(ooDt(h)).ano, por = P.dia && P.dia.q > h;
-    var c = function (k, tit, d, pre) { return '<div class="ps-kpi" data-wf-k="' + k + '"><span>' + tit + '</span><b>' + (d && d.i ? pre + ooU(d.i * ESC.v) : ooU(0)) + '</b><small>' + (d && d.i ? dnMai(fmt(d.dt, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) : 'Sem compras') + '</small></div>'; };
-    if (dnZero() && P.dia && P.dia.i) {                                                       // a começar do zero: o dinheiro a ter e o que se põe no primeiro mês
-      var M = P.m == null ? P.l : dnPassos(dnDadosV(), y, null).l, M1 = M.filter(function (x) { return x.nv; })[0], V = ESC.v, mais = P.mx - M1.nv, k = function (id, tit, v, tx) { return '<div class="ps-kpi" data-wf-k="' + id + '"><span>' + tit + '</span><b>' + (por ? 'até ' : '') + ooU(v * V) + '</b><small>' + tx + '</small></div>'; }, dia = fmt(P.dia.dt, { day: 'numeric', month: 'long' });
-      return '<div class="ps-kpis ps-wf-k k3">' + k('ter', 'Dinheiro a ter para ' + y, P.mx, 'Dia mais cheio: ' + dia) + k('novo', 'Dinheiro novo em ' + MESES_L[M1.m], M1.nv, mais ? 'Mais ' + ooU(mais * V) + ' até ' + dia : 'Chega para o ano todo') +
-        (J ? c('ja', 'Máximo investido num dia de ' + T.de + ' a ' + ate, J, '') : '') + '</div>';
-    }
-    return '<div class="ps-kpis ps-wf-k">' + c('ano', 'Máximo investido num dia em ' + y, P.dia, por ? 'até ' : '') + (J ? c('ja', 'Máximo investido num dia de ' + T.de + ' a ' + ate, J, '') : '') + '</div>';
+    var h = dnSessoes()[0][0], J = OP ? dnMaxJa(dnDados(), T.de) : null, V = ESC.v, D = P.mx ? P.dia : null, por = D && D.q > h, k = function (id, tit, v, tx) { return '<div class="ps-kpi" data-wf-k="' + id + '"><span>' + tit + '</span><b>' + v + '</b><small>' + tx + '</small></div>'; }, s = '';
+    if (D) {
+      var M = (P.m == null ? P : dnPassos(dnDadosV(), y, null)).l.filter(function (x) { return x.nv; })[0], mais = P.mx - M.nv, dia = fmt(D.dt, { day: 'numeric', month: 'long' }), ate = por ? 'até ' : '';
+      s = k('ter', 'Dinheiro a ter para ' + y, ate + ooU(P.mx * V), 'Dia mais cheio: ' + dia) + k('novo', 'Dinheiro novo em ' + MESES_L[M.m], ate + ooU(M.nv * V), mais ? 'Mais ' + ooU(mais * V) + ' até ' + dia : 'Chega para o ano todo');
+    } else s = k('ter', 'Dinheiro a ter para ' + y, ooU(0), 'Sem compras');
+    return '<div class="ps-kpis ps-wf-k">' + s + (J ? k('ja', 'Máximo investido num dia de ' + T.de + ' a ' + isoSemana(ooDt(h)).ano, ooU(J.i * V), dnMai(fmt(J.dt, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))) : '') + '</div>';
   };
   /* eixo: [de, até, passo], com números redondos e no máximo cinco intervalos */
   var dnEixo = function (a, b) {
@@ -858,46 +857,49 @@
   };
   var dnVezes = function (n, um, mais) { return num(n) + ' ' + (n === 1 ? um : mais); };
   /* um passo por extenso (leitores de ecrã) e na dica */
-  var dnPassoTx = function (x) { var V = ESC.v; return 'investido ' + ooU(x.e * V) + (dnZero() ? ', dinheiro novo ' + ooU(x.nv * V) : '') + ', libertado ' + ooU(x.s * V) + ', total investido ' + ooU(x.fim * V) + ', na mão ' + ooU(x.mao * V) + (x.r == null ? '' : ', resultado das vendas ' + usd2(x.r * V, true)); };
+  var dnPassoTx = function (x) { var V = ESC.v; return 'dinheiro novo ' + ooU(x.nv * V) + ', total investido ' + ooU(x.fim * V) + ', na mão ' + ooU(x.mao * V) + ', compras ' + ooU(x.e * V) + ', libertado ' + ooU(x.s * V) + (x.r == null ? '' : ', resultado das vendas ' + usd2(x.r * V, true)); };
   var dnPassoTip = function (x) {
-    var V = ESC.v, lin = function (c, v, t) { return '<div class="ps-tip-l"><i class="k r ' + c + '"></i><b>' + ooU(v * V) + '</b> <span>' + t + '</span></div>'; };
-    if (x.ponta) return '<div class="ps-tip-d">' + x.tx + '</div>' + lin('ps-wf-t', x.v, x.ponta) + lin('ps-wf-m', x.mao, 'na mão');
-    return '<div class="ps-tip-d">' + x.tx + '</div>' + lin('ps-wf-e', x.e, 'investido' + (x.e ? ' em ' + dnVezes(x.e, 'compra', 'compras') : '')) + (dnZero() ? lin('ps-wf-n', x.nv, 'de dinheiro novo') : '') + lin('ps-wf-s', x.s, 'libertado' + (x.s ? ' em ' + dnVezes(x.s, 'venda', 'vendas') : '')) + lin('ps-wf-t', x.fim, 'total investido') + lin('ps-wf-m', x.mao, 'na mão') +
-      (x.r == null ? '' : '<div class="ps-tip-x">Resultado das vendas' + (x.por ? ' até ' + dnDiaTx({ dt: ooDt(dnSessoes()[0][0]) }) : '') + ': <span class="' + ooCl(x.r) + '">' + usd2(x.r * V, true) + '</span></div>');
+    var V = ESC.v, lin = function (c, v, t) { return '<div class="ps-tip-l"><i class="k r ' + c + '"></i><b>' + ooU(v * V) + '</b> <span>' + t + '</span></div>'; }, mais = function (t) { return '<div class="ps-tip-x">' + t + '</div>'; }, cab = '<div class="ps-tip-d">' + x.tx + '</div>';
+    if (x.ponta) return cab + lin('ps-wf-x', x.v, x.ponta);
+    return cab + lin('ps-wf-e', x.nv, 'de dinheiro novo') + lin('ps-wf-t', x.fim, 'total investido') + lin('ps-wf-m', x.mao, 'na mão') +
+      (x.e ? mais(ooU(x.e * V) + ' em ' + dnVezes(x.e, 'compra', 'compras')) : '') + (x.s ? mais(ooU(x.s * V) + (x.s * V === 1 ? ' libertado' : ' libertados') + ' em ' + dnVezes(x.s, 'venda', 'vendas')) : '') +
+      (x.r == null ? '' : mais('Resultado das vendas' + (x.por ? ' até ' + dnDiaTx({ dt: ooDt(dnSessoes()[0][0]) }) : '') + ': <span class="' + ooCl(x.r) + '">' + usd2(x.r * V, true) + '</span>'));
   };
   var dnCascata = function (T, y, m) {
-    var P = dnPassos(dnDadosV(), y, m), zero = dnZero(), V = ESC.v, ano = m == null, l = P.l, n = l.length, L = [], pc = function (v) { return ((v * V - E[0]) / (E[1] - E[0]) * 100).toFixed(2) + '%'; };
-    var ni = l.reduce(function (z, x) { return Math.min(z, x.ini, x.fim); }, ano ? 0 : Infinity), nm = l.reduce(function (z, x) { return Math.max(z, x.ini + x.e); }, 0), E = dnEixo(ni * V, Math.max(nm, ni + 1) * V);
+    var P = dnPassos(dnDadosV(), y, m), V = ESC.v, ano = m == null, l = P.l, n = l.length, L = [], h = ooIdx(hoje()), E = dnEixo(0, Math.max(P.pos, 1) * V), pc = function (v) { return (v * V / E[1] * 100).toFixed(2) + '%'; };
     // a largura de cada ponta chega para o valor dela; os valores dos passos só aparecem se couberem todos
-    var lt = function (v) { return dnNx(v * V).length * 6.6 + 4; }, pi = ano && !P.ini ? 0 : Math.max(30, lt(P.ini)), pf = ano ? 0 : Math.max(30, lt(P.fim)), cw = ((main.clientWidth || 1100) - 116 - pi - pf) / Math.max(n, 1), val = l.every(function (x) { return Math.max(lt(x.e), lt(x.s), ano ? lt(x.fim) : 0) <= cw / (ano ? 3 : 2); }), h = ooIdx(hoje());
-    var u = function (c, v) { return '<u class="' + c + '" style="bottom:' + pc(v) + '"></u>'; }, bar = function (c, de, v) { return v ? '<i class="' + c + '" style="bottom:' + pc(de) + ';height:' + (v * V / (E[1] - E[0]) * 100).toFixed(2) + '%">' + (val ? '<em>' + dnNx(v * V) + '</em>' : '') + '</i>' : ''; };
-    // no ano, o total investido no fim de cada mês e, por cima dele, o que está na mão
-    var total = function (v, em) { return (P.mx > v ? '<i class="ps-wf-m" style="bottom:' + pc(v) + ';height:' + ((P.mx - v) * V / (E[1] - E[0]) * 100).toFixed(2) + '%"></i>' : '') + '<i class="ps-wf-t' + (v ? '' : ' zero') + '" style="bottom:0;height:' + pc(v) + '">' + (em ? '<em>' + dnNx(v * V) + '</em>' : '') + '</i>'; };
-    var ponta = function (col, v, tx, frase, lado) {                      // o ano parte do zero: barra; o mês é um pormenor da escala: só o nível
-      L.push({ tx: tx, ponta: frase, v: v, mao: P.mx - v });
-      return '<span class="ps-wf-b ps-wf-p" style="grid-column:' + col + '" data-wf="' + (L.length - 1) + '" role="img" aria-label="' + e(tx + ': ' + ooU(v * V) + ' ' + frase + ', na mão ' + ooU((P.mx - v) * V)) + '">' + u(lado, v) + (ano ? total(v, true) : '<i class="ps-wf-t nivel" style="bottom:' + pc(v) + '"><em>' + dnNx(v * V) + '</em></i>') + '</span>';
+    var lt = function (v) { return dnNx(v * V).length * 6.6 + 4; }, pi = P.antes ? Math.max(30, lt(P.antes)) : 0, pf = Math.max(30, lt(P.pos)), cw = ((main.clientWidth || 1100) - 116 - pi - pf) / Math.max(n, 1);
+    var valN = l.every(function (x) { return lt(x.nv) <= cw / 2; }), valT = valN && l.every(function (x) { return lt(x.fim) <= cw / 2; });
+    var u = function (c, v) { return '<u class="' + c + '" style="bottom:' + pc(v) + '"></u>'; }, bar = function (c, de, v, em) { return v ? '<i class="' + c + '" style="bottom:' + pc(de) + ';height:' + pc(v) + '">' + (em ? '<em>' + dnNx(v * V) + '</em>' : '') + '</i>' : ''; };
+    var b = '', pe = '', c0 = pi ? 2 : 1, ini = function (k) { return MESES_C[k].charAt(0).toUpperCase(); }, passo = Math.max(1, Math.ceil(17 / cw));
+    var ponta = function (col, v, tx, rot, frase, lado) {                  // o dinheiro novo somado: o de antes do mês, o do fim do mês ou o do ano
+      L.push({ tx: tx, ponta: frase, v: v }); pe += '<small style="grid-column:' + col + '">' + rot + '</small>';
+      b += '<span class="ps-wf-b ps-wf-p" style="grid-column:' + col + '" data-wf="' + (L.length - 1) + '" role="img" aria-label="' + e(tx + ': ' + ooU(v * V) + ' ' + frase) + '">' + u(lado, v) + (bar('ps-wf-x', 0, v, true) || '<i class="zero" style="bottom:0"><em>0</em></i>') + '</span>';
     };
-    var de = ano ? y - 1 : MESES_L[(m + 11) % 12], b = '', pe = '', c0 = pi ? 2 : 1, ini = function (k) { return MESES_C[k].charAt(0).toUpperCase(); }, passo = Math.max(1, Math.ceil(17 / cw));
-    if (pi) { b += ponta(1, P.ini, 'Início', 'investido, vem de ' + de, 'c'); pe += '<small style="grid-column:1">Início</small>'; }
+    if (pi) ponta(1, P.antes, 'Até ao fim de ' + MESES_L[m - 1], 'Início', 'de dinheiro novo', 'c');
     l.forEach(function (x, j) {
-      L.push(x); var g = ' data-wf="' + (L.length - 1) + '"', gc = ' style="grid-column:' + (c0 + j) + '"', d = (x.e || x.s ? u(x.e ? 'a' : 'd', x.ini) + (x.e && x.s ? u('b', x.ini + x.e) : '') + u(x.s ? 'c' : 'f', x.fim) : u('z', x.fim)) + bar('ps-wf-e', x.ini, x.e) + bar('ps-wf-s', x.fim, x.s) + (ano ? total(x.fim, val) : ''), r = e(x.tx + ': ' + dnPassoTx(x));
+      L.push(x); var g = ' data-wf="' + (L.length - 1) + '"', gc = ' style="grid-column:' + (c0 + j) + '"', r = e(x.tx + ': ' + dnPassoTx(x));
+      var d = (x.nv ? u('a', x.pos - x.nv) + u('c', x.pos) : u('z', x.pos)) + bar('ps-wf-e', x.pos - x.nv, x.nv, valN) + bar('ps-wf-m', x.fim, x.mao) + bar('ps-wf-t', 0, x.fim, valT);
       b += ano ? '<span class="ps-wf-b"' + gc + g + ' data-a="dnMes" data-v="' + x.m + '" aria-hidden="true">' + d + '</span>' : x.e ? '<button type="button" class="ps-wf-b"' + gc + g + ' data-a="dnDia" data-v="' + x.q + '" aria-haspopup="dialog" aria-label="' + r + '">' + d + '</button>' : '<span class="ps-wf-b"' + gc + g + ' role="img" aria-label="' + r + '">' + d + '</span>';
       pe += ano ? dnBotMes(x.m, null, 'grid-column:' + (c0 + j), g + ' aria-label="Ver ' + MESES_L[x.m] + ' dia a dia. ' + e(dnMai(dnPassoTx(x))) + '"', cw < 25 && (cw < 11 && j % 2 ? '&nbsp;' : ini(x.m))) : j % passo ? '' : '<small' + gc + (x.q === h ? ' class="hoje"' : '') + ' aria-hidden="true">' + x.dt.getUTCDate() + '</small>';
     });
-    if (!ano) { b += ponta(c0 + n, P.fim, 'Fim', 'ainda investido no fim do mês', 'a'); pe += '<small style="grid-column:' + (c0 + n) + '">Fim</small>'; }
+    ponta(c0 + n, P.pos, ano ? 'Total de ' + y : 'Até ao fim de ' + MESES_L[m], ano ? 'Total' : 'Fim', 'de dinheiro novo', 'a');
     dnCascata.l = L;
-    var y1 = [], ln = ''; for (var k = Math.round((E[1] - E[0]) / E[2]), q = k; q >= 0; q--) { y1.push('<span>' + dnNx(E[0] + q * E[2]) + (q === k ? ' USD' : '') + '</span>'); if (q || !ano) ln += '<s style="bottom:' + (q / k * 100).toFixed(2) + '%"></s>'; }
-    var ate = function (f, v) { return v ? 'com ' + (f ? 'até ' : '') + '<b>' + ooU(v * V) + '</b> investidos' : 'sem dinheiro investido'; };
-    var gt = 'grid-template-columns:' + (pi ? 'minmax(' + Math.ceil(pi) + 'px,.6fr) ' : '') + 'repeat(' + Math.max(n, 1) + ',minmax(0,1fr))' + (ano ? '' : ' minmax(' + Math.ceil(pf) + 'px,.6fr)');
-    // por baixo do gráfico, os dois saldos de cada passo; no telemóvel, os dos meses ficam ao alto e os das sessões só estão no «i»
-    var cabe = l.every(function (x) { return Math.max(lt(x.fim), lt(x.mao), zero ? lt(x.nv) : 0) <= cw; }), alto = !cabe && ano && cw - Math.max(0, lt(E[1] / V) - 30) / 12 >= 10.5, linha = function (k, tit, f) {
-      return '<div class="ps-wf-rt" aria-hidden="true">' + tit + '</div><div class="ps-wf-r' + (alto ? ' alto' : '') + '" data-wf-r="' + k + '" aria-hidden="true" style="' + gt + '">' + (pi ? '<span>' + dnNx(f({ fim: P.ini, mao: P.mx - P.ini, nv: 0 }) * V) + '</span>' : '') + l.map(function (x) { return '<span>' + dnNx(f(x) * V) + '</span>'; }).join('') + '</div>';
+    var y1 = [], ln = ''; for (var k = Math.round(E[1] / E[2]), q = k; q >= 0; q--) { y1.push('<span>' + dnNx(q * E[2]) + (q === k ? ' USD' : '') + '</span>'); if (q) ln += '<s style="bottom:' + (q / k * 100).toFixed(2) + '%"></s>'; }
+    var gt = 'grid-template-columns:' + (pi ? 'minmax(' + Math.ceil(pi) + 'px,.6fr) ' : '') + 'repeat(' + Math.max(n, 1) + ',minmax(0,1fr)) minmax(' + Math.ceil(pf) + 'px,.6fr)';
+    // por baixo do gráfico, os valores de cada passo; no telemóvel, os dos meses ficam ao alto e os das sessões só estão no «i»
+    var cabe = l.every(function (x) { return Math.max(lt(x.nv), lt(x.fim), lt(x.mao)) <= cw; }), alto = !cabe && ano && cw - Math.max(0, lt(E[1] / V) - 30) / 12 >= 10.5, linha = function (k, tit, f, antes, fim) {
+      var s = function (v) { return '<span>' + (v == null ? '' : dnNx(v * V)) + '</span>'; };
+      return '<div class="ps-wf-rt" aria-hidden="true">' + tit + '</div><div class="ps-wf-r' + (alto ? ' alto' : '') + '" data-wf-r="' + k + '" aria-hidden="true" style="' + gt + '">' + (pi ? s(antes) : '') + l.map(function (x) { return s(f(x)); }).join('') + s(fim) + '</div>';
     };
-    return dnCartoes(P, T, y) + '<div class="ps-tl-ler" aria-live="polite" data-tl-ler>' + (ano ? y : dnMai(MESES_L[m]) + ' de ' + y) + ': ' + (P.ini || P.e ? 'começa ' + ate(P.antes, P.ini) + ', investe <b>' + ooU(P.e * V) + '</b>, liberta <b>' + ooU(P.s * V) + '</b> e acaba ' + ate(P.por, P.fim) + (P.por && !P.fim ? ', se todas venderem no prazo' : '') : 'sem compras') +
+    var novo = (P.por ? 'até ' : '') + '<b>' + ooU(P.nv * V) + '</b> com dinheiro novo', volta = 'com o que as vendas libertaram';
+    return dnCartoes(P, T, y) + '<div class="ps-tl-ler" aria-live="polite" data-tl-ler>' + (ano ? y : dnMai(MESES_L[m]) + ' de ' + y) + ': ' + (P.e ? '<b>' + ooU(P.e * V) + '</b> em compras, ' + (!P.nv ? 'tudo ' + volta : P.nv === P.e ? 'tudo com dinheiro novo' : novo + ' e o resto ' + volta) : 'sem compras') +
       (ano ? '' : ' <button type="button" data-a="dnMes" data-v="">Ver todo o ano</button>') + '</div>' +
-      '<div class="ps-leg ps-wf-leg"><span><i class="r ps-wf-e"></i>Investido</span><span><i class="r ps-wf-s"></i>Libertado</span><span><i class="r ps-wf-t"></i>Total investido</span>' + (ano ? '<span><i class="r ps-wf-m"></i>Na mão</span>' : '') + '</div>' +
-      '<div class="ps-dn-g ps-wf"><div class="ps-dn-y" aria-hidden="true">' + y1.join('') + '</div><div class="ps-dn-b"><div class="ps-wf-g' + (ano ? ' ps-wf-a' : '') + '" role="group" aria-label="' + DNW_T + ' em cada ' + (ano ? 'mês' : 'sessão') + '" style="--bw:' + Math.max(3, Math.min(24, Math.round(cw / 2 - 2))) + 'px;' + gt + '">' +
-      '<div class="ps-wf-l" aria-hidden="true">' + ln + '</div>' + b + pe + '</div>' + '<div class="ps-tip" data-wf-tip hidden></div></div>' + ((cabe || alto) && P.mx ? (zero ? linha('n', 'Dinheiro novo', function (x) { return x.nv; }) : '') + linha('t', 'Total investido', function (x) { return x.fim; }) + linha('m', 'Na&nbsp;mão', function (x) { return x.mao; }) : '') + (ano ? '' : '<div class="ps-dn-ms" role="group" aria-label="Meses">' + MESES_C.map(function (x, i) { return dnBotMes(i, m, '', ' aria-label="Ver ' + MESES_L[i] + ' dia a dia"', (main.clientWidth || 1100) < 480 && ini(i)); }).join('') + '</div>') + '</div>';
+      '<div class="ps-leg ps-wf-leg"><span><i class="r ps-wf-e"></i>Dinheiro novo</span><span><i class="r ps-wf-t"></i>Total investido</span><span><i class="r ps-wf-m"></i>Na mão</span><span><i class="r ps-wf-x"></i>Total de dinheiro novo</span></div>' +
+      '<div class="ps-dn-g ps-wf"><div class="ps-dn-y" aria-hidden="true">' + y1.join('') + '</div><div class="ps-dn-b"><div class="ps-wf-g" role="group" aria-label="' + DNW_T + ' em cada ' + (ano ? 'mês' : 'sessão') + '" style="' + gt + '">' +
+      '<div class="ps-wf-l" aria-hidden="true">' + ln + '</div>' + b + pe + '</div><div class="ps-tip" data-wf-tip hidden></div></div>' +
+      ((cabe || alto) && P.mx ? linha('n', 'Dinheiro novo', function (x) { return x.nv; }, null, P.nv) + linha('t', 'Total investido', function (x) { return x.fim; }, P.ini) + linha('m', 'Na&nbsp;mão', function (x) { return x.mao; }, P.antes - P.ini) : '') +
+      (ano ? '' : '<div class="ps-dn-ms" role="group" aria-label="Meses">' + MESES_C.map(function (x, i) { return dnBotMes(i, m, '', ' aria-label="Ver ' + MESES_L[i] + ' dia a dia"', (main.clientWidth || 1100) < 480 && ini(i)); }).join('') + '</div>') + '</div>';
   };
   /* a dica do passo que está debaixo do rato ou com o foco, ao lado dele */
   var dnTipVer = function (b) {
@@ -909,22 +911,20 @@
   };
   /* janela do «i»: o que é cada coisa e os mesmos números numa tabela (os meses do ano ou, com um mês aberto, as sessões dele) */
   var dnCascataInfo = function (fim) {
-    var T = dnAnos(), y = U.dnY >= T.de && U.dnY <= T.ate ? U.dnY : T.y, m = U.dnM, N = dnDados(), zero = dnZero(), P = dnPassos(dnDadosV(), y, m), V = ESC.v, l = P.l, n = l.length || 1, fa = [], rs = l.some(function (x) { return x.r != null; }), nr = l.filter(function (x) { return x.a <= dnSessoes()[0][0]; }).length;
-    var tu = function (t) { return t.replace(' USD', dsPlL(' USD')); }, cm = zero && rs ? ' class="ps-wf-mm"' : '', d = function (v, k) { return '<td' + (k || '') + '>' + tu(v % 1 ? usd2(v * V) : ooU(v * V)) + '</td>'; };      // no telemóvel o USD está só no cabeçalho
-    var c = function (r) { return rs ? '<td' + (r == null ? '>—' : ' class="' + ooCl(r) + '">' + tu(usd2(r * V, true))) + '</td>' : ''; }, quando = m == null ? 'cada mês' : 'cada sessão';
-    var nv = l.reduce(function (z, x) { return z + x.nv; }, 0);
+    var T = dnAnos(), y = dnAnoV(), m = U.dnM, N = dnDados(), P = dnPassos(dnDadosV(), y, m), V = ESC.v, l = P.l, n = l.length || 1, fa = [], rs = l.some(function (x) { return x.r != null; }), nr = l.filter(function (x) { return x.a <= dnSessoes()[0][0]; }).length;
+    var tu = function (t) { return t.replace(' USD', dsPlL(' USD')); }, cm = rs ? ' class="ps-wf-mm"' : '', d = function (v, k) { return '<td' + (k || '') + '>' + tu(v % 1 ? usd2(v * V) : ooU(v * V)) + '</td>'; };      // no telemóvel o USD está só no cabeçalho
+    var c = function (r) { return rs ? '<td' + (r == null ? '>—' : ' class="' + ooCl(r) + '">' + tu(usd2(r * V, true))) + '</td>' : ''; }, quando = m == null ? 'cada mês' : 'cada sessão', th = function (t, k) { return '<th scope="col"' + (k || '') + '>' + t + '</th>'; };
     for (var a = T.de + 1, q; m == null && (q = ooIdx(dataDe(a, 1, 1))) <= dnSessoes()[0][0]; a++) fa.push(N.i[q] - N.c[q]);      // o que ficou por vender no fim de cada ano que já acabou
     return '<form method="dialog"><h3 id="oo-dlg-t">' + DNW_T + '</h3>' +
-      '<p><b>Investido:</b> as compras de ' + quando + ', com os critérios e os filtros da página, vezes o valor por compra (' + ooU(V) + ', na calculadora).</p>' +
-      (zero ? '<p><b>Dinheiro novo:</b> o que é preciso pôr do bolso, porque o que as vendas já libertaram não chega para as compras. Somado, é o dinheiro a ter para ' + y + ': ' + ooU(P.mx * V) + '.</p>' : '') +
+      '<p><b>Dinheiro novo:</b> o que é preciso pôr do bolso para as compras, depois de usar o que as vendas de dias anteriores libertaram. Começa a 1 de janeiro, sem nada investido. Somado, é o dinheiro a ter para ' + y + ': ' + ooU(P.mx * V) + '.</p>' +
+      '<p><b>Total investido:</b> as compras feitas e ainda por vender no fim de ' + quando + '.' + (P.por ? ' Daqui para a frente conta-se que cada compra demora tanto como no ano mais lento.' + (fa.length ? ' Algumas podem demorar mais: de ' + T.de + ' a ' + (T.de + fa.length - 1) + ' ficaram entre ' + ooU(Math.min.apply(null, fa) * V) + ' e ' + ooU(Math.max.apply(null, fa) * V) + ' investidos no fim do ano.' : '') : '') + '</p>' +
+      '<p><b>Na mão:</b> o dinheiro novo posto até aí menos o total investido, sem contar ganhos nem perdas.</p>' +
+      '<p><b>Compras:</b> as de ' + quando + ', com os critérios e os filtros da página, vezes o valor por compra (' + ooU(V) + ', na calculadora).</p>' +
       '<p><b>Libertado:</b> o dinheiro que se tinha posto nas compras que vendem ' + (m == null ? 'nesse mês' : 'nessa sessão') + '. O ganho ou a perda não entra aqui' + (rs ? ': está à parte, em «Resultado das vendas», já com dividendos e custos' : '') + '.</p>' +
-      '<p><b>Total investido:</b> o que vinha de trás, mais o investido, menos o libertado.' + (P.por ? ' Daqui para a frente conta-se que cada compra demora tanto como no ano mais lento.' + (fa.length ? ' Algumas podem demorar mais: de ' + T.de + ' a ' + (T.de + fa.length - 1) + ' ficaram entre ' + ooU(Math.min.apply(null, fa) * V) + ' e ' + ooU(Math.max.apply(null, fa) * V) + ' investidos no fim do ano.' : '') : '') + (m == null ? ' As barras somam o mês todo; o máximo num dia está no cartão.' : '') + '</p>' +
-      '<p><b>Na mão:</b> o máximo investido num dia de ' + y + ' (' + ooU(P.mx * V) + ') menos o total investido. É o que sobra a quem começa com o dinheiro para o dia mais cheio, sem contar ganhos nem perdas.</p>' +
       (ESC.med && P.por ? '<p>Nas próximas entradas contam as ações que hoje estão abaixo da média de 200 sessões. A lista muda com os preços até ao dia de cada compra.</p>' : '') +
-      '<table class="ps-sim ps-pl-t ps-dn-t" data-wf-t aria-label="' + DNW_T + ' em ' + quando + '"><thead><tr><th scope="col">' + (m == null ? y + dsPlC(', USD') : dsPlL(dnMai(MESES_L[m]) + ' de ' + y) + dsPlC(dnMai(MESES_C[m]) + ' ' + y + ', USD')) + '</th><th scope="col">Investido</th>' + (zero ? '<th scope="col">Dinheiro novo</th>' : '') + '<th scope="col">Libertado</th><th scope="col">Total investido</th><th scope="col"' + cm + '>Na mão</th>' + (rs ? '<th scope="col">Resultado das vendas</th>' : '') + '</tr></thead><tbody>' +
-      (zero ? '' : '<tr><th scope="row">Início</th><td></td><td></td>' + d(P.ini) + d(P.mx - P.ini) + (rs ? '<td></td>' : '') + '</tr>') +
-      l.map(function (x) { return '<tr><th scope="row">' + (m == null ? dsPlL(dnMai(MESES_L[x.m])) + dsPlC(dnMai(MESES_C[x.m])) : dsPlL(dnMai(fmt(x.dt, { weekday: 'short', day: 'numeric', month: 'short' }))) + dsPlC(x.dt.getUTCDate())) + '</th>' + d(x.e) + (zero ? d(x.nv) : '') + d(x.s) + d(x.fim) + d(x.mao, cm) + c(x.r) + '</tr>'; }).join('') + '</tbody>' +
-      '<tfoot><tr><th scope="row">Média</th>' + d(P.e / n) + (zero ? d(nv / n) : '') + d(P.s / n) + '<td></td><td' + cm + '></td>' + c(P.r == null ? null : P.r / nr) + '</tr><tr><th scope="row">Total</th>' + d(P.e) + (zero ? d(nv) : '') + d(P.s) + '<td></td><td' + cm + '></td>' + c(P.r) + '</tr></tfoot></table>' + fim;
+      '<table class="ps-sim ps-pl-t ps-dn-t" data-wf-t aria-label="' + DNW_T + ' em ' + quando + '"><thead><tr>' + th(m == null ? y + dsPlC(', USD') : dsPlL(dnMai(MESES_L[m]) + ' de ' + y) + dsPlC(dnMai(MESES_C[m]) + ' ' + y + ', USD')) + th('Dinheiro novo') + th('Total investido') + th('Na mão', cm) + th('Compras') + th('Libertado') + (rs ? th('Resultado das vendas') : '') + '</tr></thead><tbody>' +
+      l.map(function (x) { return '<tr><th scope="row">' + (m == null ? dsPlL(dnMai(MESES_L[x.m])) + dsPlC(dnMai(MESES_C[x.m])) : dsPlL(dnMai(fmt(x.dt, { weekday: 'short', day: 'numeric', month: 'short' }))) + dsPlC(x.dt.getUTCDate())) + '</th>' + d(x.nv) + d(x.fim) + d(x.mao, cm) + d(x.e) + d(x.s) + c(x.r) + '</tr>'; }).join('') + '</tbody>' +
+      '<tfoot><tr><th scope="row">Média</th>' + d(P.nv / n) + '<td></td><td' + cm + '></td>' + d(P.e / n) + d(P.s / n) + c(P.r == null ? null : P.r / nr) + '</tr><tr><th scope="row">Total</th>' + d(P.nv) + '<td></td><td' + cm + '></td>' + d(P.e) + d(P.s) + c(P.r) + '</tr></tfoot></table>' + fim;
   };
   /* volta a desenhar o gráfico; `foco` é o elemento que fica com o foco */
   var redesenharDn = function (foco) {
@@ -956,7 +956,7 @@
     }
     return '<form method="dialog"><h3 id="oo-dlg-t">Dinheiro necessário em cada dia</h3>' +
       '<p><b>A colocar:</b> as compras de cada sessão, com os critérios e os filtros da página, vezes o valor por compra (' + ooU(V) + ', na calculadora).</p>' +
-      '<p><b>Investido:</b> todas as compras feitas e ainda por vender nesse dia. Daqui para a frente conta-se que cada uma demora tanto como no ano mais lento; para trás são as datas em que venderam.</p>' +
+      '<p><b>Investido ao mesmo tempo:</b> todas as compras feitas e ainda por vender nesse dia. Daqui para a frente conta-se que cada uma demora tanto como no ano mais lento; para trás são as datas em que venderam.</p>' +
       (ESC.med ? '<p>Nas próximas entradas contam as ações que hoje estão abaixo da média de 200 sessões. A lista muda com os preços até ao dia de cada compra: «no máximo» é se todas estiverem abaixo dela nesse dia.</p>' : '') +
       '<table class="ps-sim ps-pl-t ps-dn-t" aria-label="Dinheiro necessário em cada ano"><thead><tr><th scope="col">Ano</th><th scope="col">Compras</th><th scope="col">Média por sessão</th><th scope="col">Dia com mais compras</th><th scope="col">Máximo investido ao mesmo tempo</th></tr></thead><tbody>' + tr + '</tbody></table>' + fim;
   };
@@ -3359,7 +3359,7 @@
       '<li><b>Ótimo de cada ação:</b> a sequência de situações do ano que mais rendeu no histórico. Em cada ano do passado escolhe-se só com os anos anteriores, a partir de ' + c.y + ' anos de histórico, tal como na página de cada ação. O do ano corrente fica fixo até o ano acabar.</li>' +
       '<li><b>Oportunidade:</b> das situações do ótimo de todas as ações, só as que no ano mais lento demoraram ' + ESC0.k + ' sessões ou mais, em ações com ' + ESC0.vol + ' M USD ou mais de volume por dia (mediana de 60 sessões) e com o último fecho abaixo da média de 200 sessões.</li>' +
       '<li><b>Dinheiro necessário em cada dia:</b> as compras de cada sessão vezes o valor por compra. O investido ao mesmo tempo conta as compras ainda por vender; nas que estão por vir, como se cada uma demorasse tanto como no ano mais lento.</li>' +
-      '<li><b>Dinheiro investido e libertado:</b> o que vinha de trás, mais as compras de cada mês, menos o que se tinha posto nas que venderam. O que está na mão é o máximo investido num dia desse ano menos o total investido. «Começar a 1 de janeiro» deixa de fora as compras de antes e mostra o dinheiro novo de cada mês: o que falta pôr depois de usar o que as vendas libertaram. O ganho ou a perda das vendas fica à parte.</li>' +
+      '<li><b>Dinheiro novo e total investido:</b> para quem começa a 1 de janeiro sem nada investido. O dinheiro novo é o que falta pôr para as compras de cada mês depois de usar o que as vendas de dias anteriores libertaram; somado, é o dinheiro a ter para o ano. O total investido são as compras ainda por vender no fim do mês, e na mão fica a diferença. O ganho ou a perda das vendas fica à parte.</li>' +
       '<li><b>Só ações sempre positivas:</b> opção que deixa só as ações com ganho em todos os anos em que houve compras com estes critérios. Nos anos passados conta só o que se sabia: ganho em todos os anos anteriores.</li>' +
       '<li><b>Resultado:</b> ' + usd2(ESC0.v) + ' em cada compra, com os dividendos recebidos e ' + pctN(ESC0.custo) + '% de custos por operação.</li></ul>' +
       '<h2>Dados</h2><p>Preços diários do Yahoo Finance desde 2010 para as ' + num(D.resumo.acoes_total) + ' ações ativas dos EUA do AllSTK.xlsx, guardados em Parquet no Supabase. ' +
@@ -4803,7 +4803,6 @@
     },
     ooInfo: function (v) { var d = main.querySelector('[data-oo-dlg]'); if (!d || !d.showModal) return; dicaVer(null); d.innerHTML = ooInfoHtml(v); d.showModal(); d.scrollTop = 0; },
     dnVer: function (v) { U.dnV = v; redesenharDn('[data-a="dnVer"][data-v="' + v + '"]'); },
-    dnZero: function () { U.dnZ = !U.dnZ; redesenharDn('[data-a="dnZero"]'); },
     dnMes: function (v) { U.dnM = v === '' || +v === U.dnM ? null : +v; redesenharDn('button[data-a="dnMes"][data-v="' + v + '"]'); },
     dnDia: function (v) { var d = main.querySelector('[data-oo-dlg]'); if (!d || !d.showModal) return; d.innerHTML = dnDiaHtml(+v); d.showModal(); d.scrollTop = 0; },
     per: function (v) {
