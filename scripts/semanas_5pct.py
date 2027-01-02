@@ -16,12 +16,11 @@ Em cada ano grava-se também o valor de entrada (open do dia), o valor de saída
 (high) das 5 sessões, a data desse máximo, o ganho máximo (saída ÷ entrada − 1) e a sessão em que
 o +5% foi atingido. Os preços são os do Yahoo, ajustados a desdobramentos (splits).
 
-Lê os Parquet anuais do bucket `stocklist` (anos/AAAA.parquet). Só lê: não escreve no Supabase.
+Lê um Parquet por ano com todas as ações (AAAA.parquet), feitos com: python scripts/ler_precos.py anos local/precos/acoes PASTA.
 
 Uso: python scripts/semanas_5pct.py [pasta_com_parquets] [saida.csv] [--json site/dados/oportunidades.json]
                                      [--passado site/dados/oportunidades_passado.json]
                                      [--historico site/dados/oportunidades_historico.json] [--estudo estudo_5anos.npz]
-Sem pasta (ou com "-"), descarrega os anos do Storage público para a memória.
 Com --json, grava também os dados do site (index.html): oportunidades, resultado de cada ano e nomes do AllSTK.xlsx.
 Com --passado, grava as oportunidades que existiam no último ano e o que aconteceu (ver passado()), e também se
 teriam passado com critérios mais largos: +GANHO_ALT (2,5%) nas mesmas SESSOES sessões, e +GANHO nas SESSOES_ALT (30)
@@ -35,7 +34,6 @@ diário, os dividendos e o market cap estimado de cada entrada comprada, num .np
 (procura dos critérios de saída ótimos, pedido do André, 15/12/2026). Ver estudo().
 """
 import datetime as dt
-import io
 import json
 import math
 import os
@@ -47,7 +45,6 @@ import pandas as pd
 import pyarrow.parquet as pq
 import requests
 
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://liaaiosykesmmfrvausv.supabase.co").rstrip("/")
 GANHO = float(os.environ.get("GANHO", 0.05))
 SESSOES = int(os.environ.get("SESSOES", 5))
 MIN_ANOS = int(os.environ.get("MIN_ANOS", 10))
@@ -61,16 +58,13 @@ DIAS = {1: "segunda", 2: "terça", 3: "quarta", 4: "quinta", 5: "sexta"}
 
 
 def ler(pasta):
+    if not pasta:
+        raise SystemExit("falta a pasta com os anos: python scripts/ler_precos.py anos local/precos/acoes PASTA")
     partes = []
     for ano in ANOS:
-        if pasta:
-            caminho = os.path.join(pasta, f"{ano}.parquet")
-            if os.path.exists(caminho):
-                partes.append(pq.read_table(caminho, columns=["symbol", "data", "open", "high", "low", "close"]).to_pandas())
-        else:
-            r = requests.get(f"{SUPABASE_URL}/storage/v1/object/public/stocklist/anos/{ano}.parquet", timeout=180)
-            if r.status_code == 200:
-                partes.append(pq.read_table(io.BytesIO(r.content), columns=["symbol", "data", "open", "high", "low", "close"]).to_pandas())
+        caminho = os.path.join(pasta, f"{ano}.parquet")
+        if os.path.exists(caminho):
+            partes.append(pq.read_table(caminho, columns=["symbol", "data", "open", "high", "low", "close"]).to_pandas())
     return pd.concat(partes, ignore_index=True)
 
 

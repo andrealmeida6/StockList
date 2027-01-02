@@ -1,7 +1,6 @@
 numpy
 openpyxl
 pandas
-psycopg[binary]
 pyarrow
 requests
 scipy

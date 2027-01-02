@@ -149,6 +149,6 @@ python scripts/joao_score.py parte 0 20 parte_0.json  # uma de 20 partes do univ
 python scripts/joao_score.py juntar partes            # site/dados/joao.json
 ```
 
-O universo corre no GitHub Actions (`.github/workflows/joao.yml`, a pedido ou quando o ficheiro muda): 20 partes em paralelo, cerca de 45 s de CPU por ação (121 origens com 10 000 trajetórias cada). Não usa secrets: lê o Storage público e não escreve no Supabase.
+O universo corre no GitHub Actions (`.github/workflows/joao.yml`, a pedido ou quando o ficheiro muda): 20 partes em paralelo, cerca de 45 s de CPU por ação (121 origens com 10 000 trajetórias cada). Desde 2/1/2027 os preços leem-se com `scripts/ler_precos.py` ou da pasta `local/precos` (`DADOS_LOCAIS`); o workflow está desligado.
 
 Teste do site: `node scripts/testar_joao.js <base> <pasta local | -> <joao.json | -> <símbolo> <pasta das imagens> [avaliar]`.

@@ -53,15 +53,10 @@ que põe a venda ao alvo das compras dessa manhã. Responde só com a última li
 ## Só da primeira vez
 
 1. Python 3.12, Git, Node e GitHub CLI: `winget install --id <ID> -e` com `Python.Python.3.12`, `Git.Git`, `OpenJS.NodeJS.LTS`, `GitHub.cli`. Depois, um terminal novo.
-2. `gh auth login` com uma conta que escreva em `andrealmeida6/StockList`, `gh auth setup-git` e, se o Git ainda não tiver nome e email, `git config --global user.name` e `user.email`.
+2. `gh auth login` com uma conta que escreva em `andrealmeida6/StockList` e `andrealmeida6/StockList-precos`, `gh auth setup-git` e, se o Git ainda não tiver nome e email, `git config --global user.name` e `user.email`.
 3. `git clone --depth 1 https://github.com/andrealmeida6/StockList.git`
-4. **É o André que faz, fora da conversa:** pôr as duas chaves do Supabase nesta máquina, no PowerShell. O Claude não as pede, não as lê e não as escreve.
-   ```powershell
-   foreach ($n in 'SUPABASE_DB_URL','SUPABASE_SECRET_KEY') { $s = Read-Host $n -AsSecureString; [Environment]::SetEnvironmentVariable($n, [Net.NetworkCredential]::new('', $s).Password, 'User') }
-   ```
-   São a ligação do Session pooler (Supabase, projeto CCP, Connect) e a chave secreta `sb_secret_...` (Settings, API keys).
 
-Sem o ponto 4 também funciona: usa os preços da última carga agendada do GitHub. Com as chaves, a máquina passa a carregar os preços e o programa desliga essa carga.
+Não são precisas chaves do Supabase (desde 2/1/2027). Na primeira corrida o programa traz uma cópia do repositório dos preços (cerca de 250 MB) para `local/precos-site`.
 
 ## Decisões do André
 

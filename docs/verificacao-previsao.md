@@ -240,8 +240,8 @@ O `site/dados/previsao.json` foi regenerado a 04/12/2026 com o código final, no
 
 ```
 pip install -r scripts/requirements.txt
-# dados de uma ação: acoes/<T>.parquet no Storage público (só leitura)
-curl -o dados/KO.parquet https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/KO.parquet
+# dados de uma ação, dos preços publicados (só leitura)
+cd scripts && python -c "import ler_precos, pyarrow.parquet as pq; pq.write_table(ler_precos.serie('KO'), '../dados/KO.parquet')" && cd ..
 ORIGEM=2026-11-16 python scripts/verificar_previsao.py dados res.json KO AAPL TSLA AXTI CAPR XXII MTRI BEN ATLC   # ≈ 3 min por ação
 node scripts/verificar_js.js site/levy.js res.json
 python scripts/validar_levy_ref.py dados ref.json KO AAPL TSLA && node scripts/validar_levy.js ref.json

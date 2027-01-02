@@ -35,7 +35,7 @@ uma mistura de normais (Poisson no Merton, nós de Gauss na Gama do VG, como em 
                      dos resultados não se sobrepõem e não é precisa correção HAC.
 
 A última sessão de cada ação fica de fora: a carga pode tê-la apanhado com a bolsa aberta.
-Lê acoes/<T>.parquet do Storage público (sem credenciais). Não escreve no Supabase.
+Lê os preços publicados (ler_precos.py).
 
 Uso:
   python scripts/score_previsao.py parte <i> <n> <saida.json>     parte i (0..n−1) das ações de site/dados/previsao.json
@@ -53,15 +53,14 @@ import glob  # noqa: E402
 import json  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
-import urllib.request  # noqa: E402
 
 import numpy as np  # noqa: E402
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)                                # previsao_5pct e levy, também nos processos filhos
+import ler_precos  # noqa: E402
 RAIZ = os.path.dirname(AQUI)
-STORAGE = "https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/"
-# DADOS_LOCAIS (22/12/2026): pasta com acoes/<T>.parquet (artefacto "parquets" do precos.yml); com ela não lê o Storage
+# DADOS_LOCAIS (22/12/2026): pasta de uma carga, com acoes/<T>.parquet (local/precos no diario.py); com ela não lê nada da internet
 LOCAL = os.path.join(os.environ["DADOS_LOCAIS"], "acoes") if os.environ.get("DADOS_LOCAIS") else ""
 ANOS = float(os.environ.get("ANOS_SCORE", 5))
 PASSO = int(os.environ.get("PASSO_SCORE", 10))
@@ -161,23 +160,12 @@ def serie(sym):
     import io
     import numpy as np
     import pyarrow.parquet as pq
-    url = STORAGE + urllib.request.quote(sym) + ".parquet"
-    if LOCAL:                                    # cópia do artefacto "parquets" do precos.yml: não usa o egress do Supabase
-        c = os.path.join(LOCAL, sym + ".parquet")
-        if not os.path.exists(c):
-            raise FileNotFoundError(f"{sym}: sem cópia local em {LOCAL}")
-        with open(c, "rb") as f:
-            dados = f.read()
-    for tentativa in range(0 if LOCAL else 4):
-        try:
-            with urllib.request.urlopen(url, timeout=60) as r:
-                dados = r.read()
-            break
-        except Exception:
-            if tentativa == 3:
-                raise
-            time.sleep(2 + 3 * tentativa)
-    df = pq.read_table(io.BytesIO(dados), columns=["data", "open", "high", "low", "close"]).to_pandas()
+    if LOCAL:                                    # a pasta acoes/ de uma carga (local/precos no diario.py)
+        with open(os.path.join(LOCAL, sym + ".parquet"), "rb") as f:
+            t = pq.read_table(io.BytesIO(f.read()))
+    else:
+        t = ler_precos.serie(sym)
+    df = t.select(["data", "open", "high", "low", "close"]).to_pandas()
     df = df.dropna(subset=["open", "high", "low", "close"])
     df = df[(df["open"] > 0) & (df["high"] > 0) & (df["low"] > 0) & (df["close"] > 0)].sort_values("data")
     return df["data"].astype(str).to_numpy(), df["high"].to_numpy("f8"), df["close"].to_numpy("f8")

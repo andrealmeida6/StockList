@@ -1,17 +1,17 @@
 """Lista de ações para a pesquisa do site: site/dados/simbolos.json.
 
-Junta o AllSTK.xlsx (nome, indústria, bolsa, market cap) com o estado da última carga em
-stocklist.cargas (primeira e última data, número de dias). Só entram as ações com estado "OK",
-isto é, as que têm o ficheiro acoes/<símbolo>.parquet no Storage do Supabase.
+Junta o AllSTK.xlsx (nome, indústria, bolsa, market cap) com a primeira e a última data e o número de dias de cada ficheiro
+da última carga. Só entram as ações que têm preços.
 
-Uso:
-  python scripts/simbolos_site.py                    # lê stocklist.cargas com SUPABASE_DB_URL (só leitura)
-  python scripts/simbolos_site.py cargas.json        # ou de um JSON [[symbol, estado, primeira, ultima, linhas], ...]
+Uso: python scripts/simbolos_site.py local/precos/acoes
 """
 import datetime as dt
+import io
 import json
 import os
 import sys
+
+import pyarrow.parquet as pq
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from semanas_5pct import nomes_allstk  # noqa: E402
@@ -19,26 +19,23 @@ from semanas_5pct import nomes_allstk  # noqa: E402
 SAIDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site", "dados", "simbolos.json")
 
 
-def ler_cargas(caminho=None):
-    if caminho:
-        with open(caminho, encoding="utf-8") as f:
-            return [tuple(x) for x in json.load(f)]
-    import psycopg
-    with psycopg.connect(os.environ["SUPABASE_DB_URL"]) as con, con.cursor() as cur:
-        cur.execute("select symbol, estado, primeira_data::text, ultima_data::text, linhas from stocklist.cargas")
-        return cur.fetchall()
+def ler_cargas(pasta):
+    for n in sorted(os.listdir(pasta)):
+        with open(os.path.join(pasta, n), "rb") as f:
+            d = pq.read_table(io.BytesIO(f.read()), columns=["data"])["data"]
+        yield n[:-8], str(d[0]), str(d[-1]), len(d)
 
 
 def main():
     nomes = nomes_allstk()
     acoes = []
-    for sym, estado, ini, fim, linhas in ler_cargas(sys.argv[1] if len(sys.argv) > 1 else None):
-        if str(estado).upper() != "OK" or sym not in nomes:
+    for sym, ini, fim, linhas in ler_cargas(sys.argv[1]):
+        if sym not in nomes:
             continue
         nome, ind, mc, bolsa = nomes[sym]
         acoes.append([sym, nome or sym, ind or "", bolsa or "", mc, ini, fim, linhas])
     acoes.sort(key=lambda a: -(a[4] or 0))
-    dados = {"gerado": dt.date.today().isoformat(), "fonte": "AllSTK.xlsx + stocklist.cargas (estado OK)",
+    dados = {"gerado": dt.date.today().isoformat(), "fonte": "AllSTK.xlsx e a última carga de preços",
              "colunas": ["simbolo", "nome", "industria", "bolsa", "market_cap", "primeira_data", "ultima_data", "dias"],
              "acoes": acoes}
     os.makedirs(os.path.dirname(SAIDA), exist_ok=True)

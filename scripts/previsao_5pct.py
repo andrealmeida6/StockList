@@ -26,7 +26,7 @@ Modos:
   previsao  probabilidades de hoje para todas as ações -> site/dados/previsao.json
 
 Uso: python scripts/previsao_5pct.py backtest|previsao <pasta_parquets_anuais> [saida] [backtest_json]
-Só lê os Parquet anuais (anos/AAAA.parquet). Não escreve no Supabase.
+Só lê os Parquet anuais (anos/AAAA.parquet).
 """
 import os
 

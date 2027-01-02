@@ -1,17 +1,15 @@
 """Confere scripts/joao.py com as bibliotecas statsmodels e arch (pip install statsmodels arch).
 Uso: python scripts/validar_joao.py KO AAPL TSLA
-Cada linha mostra o valor do joao.py e, a seguir a "sm" ou "arch", o da biblioteca. Lê o Storage público.
+Cada linha mostra o valor do joao.py e, a seguir a "sm" ou "arch", o da biblioteca. Lê os preços publicados (ler_precos.py).
 """
 import sys, json, time, warnings
 import numpy as np, pandas as pd
-import io, os, urllib.request
+import os
 AQUI = os.path.dirname(os.path.abspath(__file__)); RAIZ = os.path.dirname(AQUI)
-STORAGE = "https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/"
 def ler(sym):
-    with urllib.request.urlopen(STORAGE + urllib.request.quote(sym) + ".parquet", timeout=60) as r:
-        return pd.read_parquet(io.BytesIO(r.read()))
+    return ler_precos.serie(sym).to_pandas()
 sys.path.insert(0, AQUI)
-import joao
+import joao, ler_precos
 warnings.filterwarnings("ignore")
 from statsmodels.tsa.stattools import adfuller, kpss, coint
 from statsmodels.stats.diagnostic import acorr_ljungbox, het_arch

@@ -7,7 +7,7 @@ Gama, uma referência independente da quadratura do JS. Depois corre-se `node sc
 
 Uso:
   python scripts/validar_levy_ref.py <pasta com acoes/<T>.parquet ou -> ref.json AAPL KO TSLA ...
-  (com "-", descarrega os acoes/<T>.parquet do Storage público do Supabase; só lê)
+  (com "-", lê os preços publicados, ler_precos.py)
 
 Resultado a 04/12/2026 (9 ações: KO AAPL TSLA AXTI CAPR XXII MTRI BEN ATLC, com os mesmos 8 arranques no Merton e
 4 no VG nos dois lados): a função objetivo coincide (|Δ ln L| < 3e−11), a PIDE com os mesmos parâmetros coincide até
@@ -16,7 +16,6 @@ retornos repetidos (CAPR 0,037, MTRI 0,081): aí o Nelder–Mead do JS chega ao 
 um retorno observado) e o L-BFGS-B do Python fica junto dele (ver docs/verificacao-previsao.md).
 A 02/12/2026, antes destas correções, o Python ficava às vezes abaixo (MTRI no VG 5,28; BEN e ATLC no Merton ≈ 1,1).
 """
-import io
 import json
 import math
 import os
@@ -29,17 +28,14 @@ from scipy import integrate, stats
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import levy  # noqa: E402
+import ler_precos  # noqa: E402
 
-URL = os.environ.get("SUPABASE_URL", "https://liaaiosykesmmfrvausv.supabase.co").rstrip("/")
 NIVEIS = np.log1p(np.round(np.arange(0, 0.2001, 0.01), 4))
 
 
 def ler(pasta, s):
     if pasta == "-":
-        import requests
-        r = requests.get(f"{URL}/storage/v1/object/public/stocklist/acoes/{s}.parquet", timeout=60)
-        r.raise_for_status()
-        return pq.read_table(io.BytesIO(r.content)).to_pandas()
+        return ler_precos.serie(s).to_pandas()
     return pq.read_table(os.path.join(pasta, f"{s}.parquet")).to_pandas()
 
 

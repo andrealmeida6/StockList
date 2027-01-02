@@ -2,7 +2,7 @@
    app.js - StockList (GitHub Pages)
 
    Site estático com navegação por hash simples (#inicio, #pesquisa, #oportunidades, #previsao, #acao-XXX, #metodo, #referencias).
-   A página de cada ação lê a série do Parquet público do Supabase e refaz a previsão no browser (site/levy.js).
+   A página de cada ação lê a série do repositório público StockList-precos e refaz a previsão no browser (site/levy.js).
    Lê site/dados/otimo_acoes.json, gerado por scripts/otimo_acoes.js: o ótimo de cada ação, com a regra da página da ação.
    O calendário mapeia cada dia (semana ISO + dia da semana) para as situações do ótimo com entrada nesse dia.
    ============================================================================ */
@@ -1888,7 +1888,7 @@
     }
     desenharControlos(); prever();
   };
-  window.STOCKLIST_TESTE = { descritiva: function (sym) { return carregarSerie(sym).then(descritiva); } };   // para os testes automáticos
+  window.STOCKLIST_TESTE = { serie: function (sym) { return carregarSerie(sym); }, descritiva: function (sym) { return carregarSerie(sym).then(descritiva); } };   // para os testes automáticos
 
   var calibracao = function (cal) {
     var W = 360, H = 260, pe = 38, pb = 30, pt = 12, pd = 12;
@@ -3362,7 +3362,7 @@
       '<li><b>Dinheiro novo e total investido:</b> para quem começa a 1 de janeiro sem nada investido. O dinheiro novo é o que falta pôr para as compras de cada mês depois de usar o que as vendas de dias anteriores libertaram; somado, é o dinheiro a ter para o ano. O total investido são as compras ainda por vender no fim do mês, e na mão fica a diferença. O ganho ou a perda das vendas fica à parte.</li>' +
       '<li><b>Só ações sempre positivas:</b> opção que deixa só as ações com ganho em todos os anos em que houve compras com estes critérios. Nos anos passados conta só o que se sabia: ganho em todos os anos anteriores.</li>' +
       '<li><b>Resultado:</b> ' + usd2(ESC0.v) + ' em cada compra, com os dividendos recebidos e ' + pctN(ESC0.custo) + '% de custos por operação.</li></ul>' +
-      '<h2>Dados</h2><p>Preços diários do Yahoo Finance desde 2010 para as ' + num(D.resumo.acoes_total) + ' ações ativas dos EUA do AllSTK.xlsx, guardados em Parquet no Supabase. ' +
+      '<h2>Dados</h2><p>Preços diários do Yahoo Finance desde 2010 para as ' + num(D.resumo.acoes_total) + ' ações ativas dos EUA do AllSTK.xlsx, guardados num repositório público do GitHub. ' +
       'Atualizado a ' + e(fmt(deStr(D.gerado))) + ' com cotações até ' + e(fmt(deStr(D.dados_ate))) + '. Os preços (open e high) estão ajustados a desdobramentos, não a dividendos.</p>' +
       (PV ? '<h2>Previsão (modelo de Lévy)</h2><p>Segue o artigo de J. Cruz e D. Ševčovič sobre equações integro-diferenciais (PIDE) com processos de Lévy. Para cada ação:</p><ul>' +
         '<li>calibram-se por máxima verosimilhança, nos últimos ' + PV.janela + ' retornos diários, dois modelos de Lévy: Merton (difusão com saltos normais) e Variance Gamma (só saltos, de atividade infinita, secção 3.2 de Cruz, Grossinho, Ševčovič e Udeani, 2022), ambos com medidas de Lévy admissíveis;</li>' +
@@ -3398,10 +3398,11 @@
   };
 
   /* --- pesquisa, série de preços e previsão contra o real ------------------------
-     A série de cada ação lê-se no browser, do Parquet público do Supabase (acoes/<símbolo>.parquet,
-     zstd + byte_stream_split), com o hyparquet e o fzstd guardados em site/vendor/.
+     A série de cada ação lê-se no browser, do repositório público StockList-precos (scripts/publicar_precos.py): o histórico em
+     Parquet (zstd + byte_stream_split, com o hyparquet e o fzstd guardados em site/vendor/) e os dias seguintes em JSON.
      Os cálculos da previsão estão em site/levy.js e correm num Web Worker. */
-  var ARMAZEM = 'https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/';
+  /* o primeiro é o GitHub Pages, no mesmo endereço do site; o segundo só se usa se o primeiro falhar */
+  var ARMAZEM = ['https://andrealmeida6.github.io/StockList-precos/', 'https://raw.githubusercontent.com/andrealmeida6/StockList-precos/main/'];
   var REPO = 'https://github.com/andrealmeida6/StockList/blob/main/';
   var SIMB = null, SIMB_I = {}, SIMB_P = null, SERIES = {}, LIBS = null, GER = 0, EST = null, ANTERIOR = 'pesquisa';
   var PROBS = [0.05, 0.25, 0.5, 0.75, 0.95], CONTEXTO = 40, HORIZONTES = [10, 20, 60];
@@ -3461,19 +3462,50 @@
     }
     return LIBS;
   };
+  var lerPrecos = function (caminho, tipo, modo) {
+    var ler = function (i) {
+      var c = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (c) c.abort(); }, i ? 30000 : 10000);
+      return fetch(ARMAZEM[i] + caminho, { cache: modo || 'default', signal: c ? c.signal : undefined }).then(function (r) {
+        if (!r.ok) throw new Error(r.status === 404 ? 'não há ficheiro de preços para esta ação' : 'HTTP ' + r.status);
+        return r[tipo]();
+      }).then(function (x) { clearTimeout(t); return x; }, function (err) {
+        clearTimeout(t); if (i + 1 < ARMAZEM.length) return ler(i + 1);
+        throw err.name === 'AbortError' || err.name === 'TypeError' ? new Error('sem ligação aos preços') : err;
+      });
+    };
+    return ler(0);
+  };
+  /* junta os dias recentes ao histórico, como juntar() em scripts/ler_precos.py; null se os dois ficheiros não encaixam */
+  var juntarRecentes = function (linhas, R) {
+    var iso = function (x) { return x.data instanceof Date ? x.data.toISOString().slice(0, 10) : String(x.data).slice(0, 10); };
+    var b = R.base, i = linhas.length - 1, r32 = function (x) { return x == null ? null : Math.fround(x); };
+    while (i >= 0 && iso(linhas[i]) > b[0]) i--;
+    if (i < 0 || iso(linhas[i]) !== b[0]) return null;
+    var razao = function (a, d) { var q = a && d ? Math.fround(a) / d : 1; return Math.abs(q - 1) > 1e-6 ? q : 1; };
+    var f = razao(b[1], linhas[i].close), g = razao(b[2], linhas[i].adj_close), vez = function (x, q) { return x == null ? x : x * q; };
+    var L = linhas.slice(0, i + 1);
+    if (f !== 1 || g !== 1) L.forEach(function (x) {
+      x.adj_close = vez(x.adj_close, g);
+      if (f !== 1) { x.open = vez(x.open, f); x.high = vez(x.high, f); x.low = vez(x.low, f); x.close = vez(x.close, f); if (x.volume != null) x.volume = Math.round(Number(x.volume) / f); }
+    });
+    R.data.forEach(function (d, k) { L.push({ data: new Date(d), open: r32(R.open[k]), high: r32(R.high[k]), low: r32(R.low[k]), close: r32(R.close[k]), adj_close: r32(R.adj_close[k]), volume: R.volume[k] }); });
+    return L;
+  };
   var carregarSerie = function (sym) {
     if (!SERIES[sym]) {
-      var ficheiro = fetch(ARMAZEM + 'acoes/' + encodeURIComponent(sym) + '.parquet').then(function (r) {
-        if (!r.ok) throw new Error(r.status === 400 || r.status === 404 ? 'não há ficheiro de preços para esta ação' : 'HTTP ' + r.status);
-        return r.arrayBuffer();
-      });
-      SERIES[sym] = Promise.all([bibliotecas(), ficheiro]).then(function (res) {
-        var hp = res[0][0], fz = res[0][1];
-        return hp.parquetReadObjects({ file: res[1], compressors: { ZSTD: function (input, n) { return fz.decompress(input, new Uint8Array(n)); } } });
-      }).then(function (linhas) {
+      var fs = encodeURIComponent(sym), hist = 'acoes/p_' + fs + '.parquet', rec = 'recentes/r_' + fs + '.json';
+      var libs = bibliotecas(), abrir = function (buf) {
+        return libs.then(function (res) { return res[0].parquetReadObjects({ file: buf, compressors: { ZSTD: function (input, n) { return res[1].decompress(input, new Uint8Array(n)); } } }); });
+      };
+      var ler = function (modo) {
+        return Promise.all([lerPrecos(hist, 'arrayBuffer', modo).then(abrir), lerPrecos(rec, 'json', modo)]).then(function (x) { return juntarRecentes(x[0], x[1]); });
+      };
+      // um dos dois pode vir da memória do browser, de antes da última atualização: nesse caso leem-se outra vez
+      SERIES[sym] = ler().then(function (L) { return L || ler('reload'); }).then(function (linhas) {
+        if (!linhas) throw new Error('os preços estão a ser atualizados, tente daqui a uns minutos');
         // como ler() em previsao_5pct.py: só dias com open, high, low e close positivos
         var ok = linhas.filter(function (x) { return x.open > 0 && x.high > 0 && x.low > 0 && x.close > 0; });
-        var n = ok.length, S = { n: n, d: new Array(n), o: new Float64Array(n), h: new Float64Array(n), l: new Float64Array(n), c: new Float64Array(n), a: new Float64Array(n), v: new Float64Array(n), ficheiro: 'acoes/' + sym + '.parquet', linhas: linhas.length };
+        var n = ok.length, S = { n: n, d: new Array(n), o: new Float64Array(n), h: new Float64Array(n), l: new Float64Array(n), c: new Float64Array(n), a: new Float64Array(n), v: new Float64Array(n), ficheiro: hist, linhas: linhas.length };
         // como analisar() em semanas_5pct.py: para a estatística descritiva bastam open e high positivos
         var ds = function (x) { return x.data instanceof Date ? x.data.toISOString().slice(0, 10) : String(x.data).slice(0, 10); };
         var oh = linhas.filter(function (x) { return x.open > 0 && x.high > 0; }).map(function (x) { return [ds(x), x.open, x.high]; })
@@ -4202,7 +4234,7 @@
   };
   var calcJSON = function () {
     var E = EST, S = E.S, P = E.P, R = resultados(), o = P.origem;
-    var j = { acao: E.sym, origem: S.d[o], fecho_origem: S.c[o], ficheiro: ARMAZEM + S.ficheiro, gerado: new Date().toISOString(), medida: P.modo === 'rn' ? 'neutra ao risco, r = 0' : 'historica (deriva estimada)',
+    var j = { acao: E.sym, origem: S.d[o], fecho_origem: S.c[o], ficheiro: ARMAZEM[0] + S.ficheiro, gerado: new Date().toISOString(), medida: P.modo === 'rn' ? 'neutra ao risco, r = 0' : 'historica (deriva estimada)',
       datas: S.d.slice(o - 250, o + 1), fechos: Array.prototype.slice.call(S.c, o - 250, o + 1), retornos: R.cal.r, resumo: R.cal.resumo,
       merton: R.cal.merton, vg: R.cal.vg, deriva: { merton: R.dist.wM, vg: R.dist.wV }, quantis_p: PROBS,
       distribuicao: R.dist.dias.map(function (x) { var i = o + x.k; return { k: x.k, data: i < S.n ? S.d[i] : null, real: i < S.n ? S.c[i] : null, merton: x.merton, vg: x.vg, media: x.media }; }),

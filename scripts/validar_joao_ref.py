@@ -4,13 +4,11 @@ Uso: python scripts/validar_joao_ref.py joao_ref.json && node scripts/validar_jo
 # casos de referência para comparar o joao.js com o joao.py
 import sys, json
 import numpy as np, pandas as pd
-import io, os, urllib.request
+import os
 AQUI = os.path.dirname(os.path.abspath(__file__)); RAIZ = os.path.dirname(AQUI)
-STORAGE = "https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/"
 def ler(sym):
-    with urllib.request.urlopen(STORAGE + urllib.request.quote(sym) + ".parquet", timeout=60) as r:
-        return pd.read_parquet(io.BytesIO(r.read()))
-sys.path.insert(0, AQUI); import joao
+    return ler_precos.serie(sym).to_pandas()
+sys.path.insert(0, AQUI); import joao, ler_precos
 idx = json.load(open(os.path.join(RAIZ, 'site', 'dados', 'indice_mercado.json'))); im = pd.Series(np.log(idx['v']), index=idx['d'])
 casos = [('KO', '2026-08-14'), ('TSLA', '2026-08-14'), ('AAPL', '2024-03-15'), ('NVDA', '2015-05-22'), ('JPM', '2025-10-29'), ('JPM', '2025-05-30'), ('XOM', '2020-02-14')]
 out = []

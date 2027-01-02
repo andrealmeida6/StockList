@@ -2,6 +2,8 @@
 
 Objetivo: guardar o histórico diário (Open, High, Low, Close, Adj Close, Volume) desde 2010 das ações ativas dos EUA, atualizado sozinho. Serve o Power BI ([powerbi/stk_v2.pbix](../powerbi/stk_v2.pbix)) e um site.
 
+> **Desde 2/1/2027 os preços não estão no Supabase**, estão no repositório `andrealmeida6/StockList-precos`. Tudo o que abaixo fala do Supabase, do Storage, do `precos.yml` e das chaves é história; vale a secção «Preços fora do Supabase (2/1/2027)», no fim.
+
 ## Estado a 19/12/2026 (ler primeiro)
 
 - **Como se trabalha:** tudo vai para o `main`, que o GitHub Pages publica (https://andrealmeida6.github.io/StockList/, login `andreborges`). Nas sessões do Claude Code, um clone pequeno ou uma worktree do `origin/main` no scratchpad, commit e push para o `main`. O trabalho pesado corre no Actions; os artefactos do Actions não se descarregam na cloud do Claude Code (o host do Azure não está na rede), por isso as junções correm também no Actions.
@@ -1144,3 +1146,19 @@ Pedido do André: retirar o gráfico «Investido» e fazer com que o waterfall r
 - **Compras e libertado:** estão na dica e na tabela do «i».
 - **2027, 1 USD por compra, preços de 29/12/2026:** 417 USD de dinheiro novo para 2 041 USD em compras.
 - **Verificação:** `zero()` em `scripts/verificar_dinheiro_dia.py` e a parte `cascata` de `scripts/testar_dinheiro_dia.js`: 13 anos em seis combinações de critérios, mês a mês e sessão a sessão, com os cartões, as linhas, o resumo e a posição das barras (0 diferenças).
+
+## Preços fora do Supabase (2/1/2027)
+
+A 2/1/2027 o Supabase respondeu 402 (`exceed_egress_quota`) a todos os pedidos: o plano gratuito dá 5 GB de tráfego por mês à organização inteira. As páginas das ações ficaram sem preços. Decisão do André: pôr os dados no GitHub e deixar o Supabase, sem perder velocidade.
+
+- **Onde:** repositório público `andrealmeida6/StockList-precos`, publicado pelo GitHub Pages em `https://andrealmeida6.github.io/StockList-precos/` (o mesmo endereço do site, sem pedidos a outro domínio).
+- **Dois ficheiros por ação:** `acoes/p_<SÍMBOLO>.parquet` (histórico) e `recentes/r_<SÍMBOLO>.json` (dias seguintes). O `p_` e o `r_` existem porque o Windows não aceita um ficheiro chamado `CON`.
+- **Porque não um só JSON:** todas as ações dão 751 MB em JSON e o GitHub não aceita ficheiros acima de 100 MB. Por ação, o Parquet e o JSON comprimido pesam quase o mesmo (TSLA: 83 e 73 KB).
+- **O histórico quase não muda:** de 28/12 a 2/1, em 157 ações, nenhum preço passado mudou; só o volume da última sessão, em 33. Por isso o histórico fica 10 sessões atrás e só se volta a escrever se um preço ou um volume passado mudar, ou quando os recentes passam de 250 sessões (as ações espalhadas por 50 dias). Um dividendo não o altera: a `base` dos recentes traz o fecho e o fecho ajustado de hoje do último dia do histórico, e a razão aplica-se ao resto. O mesmo serve para um desdobramento, se o browser ainda tiver o histórico antigo.
+- **Repositório com um só commit**, substituído com `push --force` em cada atualização, para não crescer.
+- **Site (`carregarSerie`):** pede os dois ficheiros ao mesmo tempo; se o GitHub Pages falhar ou demorar mais de 10 segundos, usa raw.githubusercontent.com; se os dois ficheiros não encaixarem (a meio de uma atualização), lê-os outra vez.
+- **Carga (`precos.py`, no `diario.py`):** só Yahoo e disco. Mantém-se a regra de nunca trocar uma série longa por uma curta; com um erro do Yahoo numa ação fica a série publicada; com mais de 5% de erros não se publica nada. Antes de gravar, cada par de ficheiros é lido de volta e tem de dar a série carregada.
+- **Ordem:** ótimo calculado e conferido, depois os preços, depois espera que o site dos preços os mostre (até 12 minutos) e só então as Oportunidades e a Previsão.
+- **Deixou de existir:** `precos.yml`, `baixar_anos.py`, as tabelas `precos_recentes`, `cargas` e `execucoes` e os ficheiros por ano. Estes últimos fazem-se com `python scripts/ler_precos.py anos local/precos/acoes PASTA`. O Power BI não os usava.
+- **Testes:** `scripts/testar_precos.py` (25 casos, sem rede) e `scripts/testar_precos_pagina.py` com `.js` (o site contra o Python, e com os endereços em baixo).
+

@@ -26,15 +26,16 @@ import json
 import os
 import sys
 import time
-import urllib.request
 
 ACOES = ["AAPL", "NVDA", "GOOGL", "MSFT", "AMZN", "TSM", "TSLA", "AVGO", "LLY", "BRK-B",
          "WMT", "JPM", "MU", "V", "AMD", "XOM", "JNJ", "MA", "ASML", "COST"]
 ATE = "2026-12-21"                                      # última sessão completa
 os.environ.setdefault("TESTE_DIAS", "1860")             # recalibração a cada 21 sessões e todas as origens desde nov. 2021
 import numpy as np  # noqa: E402
+import pyarrow.parquet as pq  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ler_precos  # noqa: E402
 import semana5_treino as S5  # noqa: E402
 from numba import njit  # noqa: E402
 
@@ -51,7 +52,6 @@ PASTA = ""
 
 
 def ler(sym):
-    import pyarrow.parquet as pq
     d = pq.read_table(os.path.join(PASTA, sym + ".parquet")).to_pandas().dropna().sort_values("data")
     dias = np.array(d["data"].to_numpy(), dtype="datetime64[D]").astype("int64")
     k = (dias <= dia(ATE)) & (d[["open", "high", "low", "close"]] > 0).all(axis=1).to_numpy()
@@ -72,8 +72,7 @@ def dados(pasta, simbolos):
     for s in simbolos:
         f = os.path.join(pasta, s + ".parquet")
         if not os.path.exists(f):
-            with urllib.request.urlopen(S5.STORAGE + s + ".parquet", timeout=60) as r, open(f, "wb") as g:
-                g.write(r.read())
+            pq.write_table(ler_precos.serie(s), f)
     S5.serie = serie_local
     for s in simbolos:
         if not os.path.exists(os.path.join(pasta, s + ".npz")):

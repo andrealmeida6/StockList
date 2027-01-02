@@ -29,7 +29,7 @@ Em vez de só aplicar os modelos dos artigos, treina-se um modelo e testa-se num
     (menor é melhor) e skill = 1 − Brier ÷ Brier da frequência, com erro-padrão por ação (cluster). Mostra-se também
     o score do modelo treinado na base de treino: se for muito melhor do que no teste, decorou o passado.
 
-Lê acoes/<T>.parquet do Storage público (sem credenciais). Não escreve no Supabase.
+Lê os preços publicados (ler_precos.py).
 
 Uso:
   python scripts/semana5_treino.py parte <i> <n> <saida.npz>     parte i (0..n−1) das ações de site/dados/previsao.json
@@ -47,19 +47,17 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 
 import datetime as dt  # noqa: E402
 import glob  # noqa: E402
-import io  # noqa: E402
 import json  # noqa: E402
 import math  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
-import urllib.request  # noqa: E402
 
 import numpy as np  # noqa: E402
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
+import ler_precos  # noqa: E402
 RAIZ = os.path.dirname(AQUI)
-STORAGE = "https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/"
 TESTE_DIAS = int(os.environ.get("TESTE_DIAS", 730))          # teste: os últimos 2 anos
 RECAL = int(os.environ.get("RECAL", 21))                       # no teste
 RECAL_TREINO = int(os.environ.get("RECAL_TREINO", 126))        # no treino (todo o histórico): a cada semestre
@@ -75,7 +73,7 @@ LEVY = ["merton", "vg", "merton_deriva", "vg_deriva"]   # _deriva: deriva estima
 #   normal: movimento browniano com a volatilidade e a deriva dos 250 retornos (o "Normal" do Amanhã ±5%), fórmula fechada;
 #   garch:  GJR-GARCH(1,1) com t de Student da Análise João (scripts/joao.py), ajustado nos JANELA_G retornos até t, com a
 #           volatilidade condicional atualizada em cada sessão e simulação por bootstrap dos resíduos padronizados (S_G
-#           trajetórias). Só a ação, sem o índice de mercado (não está no Storage por ação). A simulação vê os fechos e o
+#           trajetórias). Só a ação, sem o índice de mercado (não há um ficheiro dele por ação). A simulação vê os fechos e o
 #           critério o máximo do dia: a barreira desce 0,5826 σ (correção de Broadie–Glasserman para o toque contínuo).
 PMOD = LEVY + ["normal", "garch"]
 JANELA_G = 500
@@ -105,18 +103,7 @@ def ifreq(c, e):
 
 
 def serie(sym):
-    import pyarrow.parquet as pq
-    url = STORAGE + urllib.request.quote(sym) + ".parquet"
-    for k in range(4):
-        try:
-            with urllib.request.urlopen(url, timeout=60) as r:
-                dados = r.read()
-            break
-        except Exception:
-            if k == 3:
-                raise
-            time.sleep(2 + 3 * k)
-    df = pq.read_table(io.BytesIO(dados), columns=["data", "open", "high", "low", "close", "volume"]).to_pandas()
+    df = ler_precos.serie(sym).select(["data", "open", "high", "low", "close", "volume"]).to_pandas()
     df = df.dropna(subset=["open", "high", "low", "close"])
     df = df[(df["open"] > 0) & (df["high"] > 0) & (df["low"] > 0) & (df["close"] > 0)].sort_values("data")
     dias = np.array(df["data"].to_numpy(), dtype="datetime64[D]").astype("int64")   # dias desde 1970-01-01

@@ -42,14 +42,14 @@ uso: python verificar_plano_acao.py SIMB [GMIN=1] [ANOS=10] [CUSTO%=0.2] [PRAZO=
 No ambiente, os outros valores da calculadora da página (28/12/2026), com os de origem: MARGEM=50 (% da subida que serve de alvo), TETO=3 (alvo
 máximo, %), INICIO=5 (anos de histórico antes do primeiro ano de «fora»), LIMITE=126 (sessões) e DESCE=0.1 (% por sessão) para a saída pelo tempo,
 PRAZOMIN=21 (sessões), VOLUME=500 (M USD), VEZ=5 (sessões das vezes), SOBREPOR=0 para o mesmo dinheiro passar de uma compra para a seguinte (1 de origem). O prazo da procura nunca passa do limite."""
-import sys, io, os, json, math, bisect, statistics, urllib.request, datetime as dt
+import sys, io, os, json, math, bisect, statistics, datetime as dt
 import pyarrow.parquet as pq
+import ler_precos
 s = sys.argv[1]; GM, A, CU, KM = [f(sys.argv[i]) if len(sys.argv) > i else d for i, f, d in ((2, float, 1), (3, int, 10), (4, float, .2), (5, int, 63))]
 SOMA = os.environ.get('SOBREPOR', '1') == '1'
 NS = 260; cu = CU / 100; G2 = round(GM * 2); amb = lambda n, v, f=float: f(os.environ.get(n, v))
 MARGEM, TETO, LIMITE, DESCE, INICIO, VEZ = amb('MARGEM', 50) / 100, max(amb('TETO', 3), GM), amb('LIMITE', 126, int), amb('DESCE', 0.1), amb('INICIO', 5, int), amb('VEZ', 5, int); T2 = round(TETO * 2); KM = min(KM, LIMITE); PRAZOMIN = amb('PRAZOMIN', 21, int); VOLUME = amb('VOLUME', 500) * 1e6
-fx = os.environ.get('PARQUET') or 'https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s
-t = pq.read_table(io.BytesIO(open(fx, 'rb').read() if os.path.exists(fx) else urllib.request.urlopen(fx).read())).to_pydict()
+fx = os.environ.get('PARQUET'); t = (pq.read_table(io.BytesIO(open(fx, 'rb').read())) if fx else ler_precos.serie(s)).to_pydict()
 if os.environ.get('ATE'): fica = [i for i, x in enumerate(t['data']) if str(x)[:10] <= os.environ['ATE']]; t = {c: [v[i] for i in fica] for c, v in t.items()}
 HOJE = dt.date.fromisoformat(os.environ['HOJE']) if os.environ.get('HOJE') else dt.date.today()
 n0 = len(t['data']); dia = lambda i: dt.date.fromisoformat(str(t['data'][i])[:10]); p = lambda c, i: t[c][i] or 0

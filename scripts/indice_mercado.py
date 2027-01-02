@@ -11,38 +11,30 @@ Limitações, para quem valida: (1) o universo são as ações ativas hoje (vié
 capitalização de hoje; (2) os fechos são os da carga (Yahoo), sem dividendos reinvestidos; (3) pesos iguais, não
 capitalização. Serve de referência de mercado para a cointegração e o beta, não como índice investível.
 
-Lê anos/AAAA.parquet do Storage público (um ano de cada vez, pouca memória). Não escreve no Supabase.
+Lê um Parquet por ano com todas as ações (um ano de cada vez, pouca memória), feitos com: python scripts/ler_precos.py anos local/precos/acoes PASTA.
 Uso: python scripts/indice_mercado.py [site/dados/indice_mercado.json] [pasta_dos_anos]
 Sem pasta_dos_anos descarrega cada ano para a memória. Variáveis: N_INDICE (1000), LIM_RET (0.5), MIN_ACOES (300).
 """
 import datetime as dt
-import io
 import json
 import os
 import sys
-import urllib.request
 
 import numpy as np
 import pyarrow.parquet as pq
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)
-STORAGE = "https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/anos/"
 N_INDICE = int(os.environ.get("N_INDICE", 1000))
 LIM_RET = float(os.environ.get("LIM_RET", 0.5))
 MIN_ACOES = int(os.environ.get("MIN_ACOES", 300))
 
 
 def ler_ano(ano, pasta):
-    if pasta:
-        c = os.path.join(pasta, f"{ano}.parquet")
-        return pq.read_table(c, columns=["symbol", "data", "close"]) if os.path.exists(c) else None
-    try:
-        with urllib.request.urlopen(STORAGE + f"{ano}.parquet", timeout=300) as r:
-            return pq.read_table(io.BytesIO(r.read()), columns=["symbol", "data", "close"])
-    except Exception as e:
-        print(f"{ano}: {e}")
-        return None
+    if not pasta:
+        raise SystemExit("falta a pasta com os anos: python scripts/ler_precos.py anos local/precos/acoes PASTA")
+    c = os.path.join(pasta, f"{ano}.parquet")
+    return pq.read_table(c, columns=["symbol", "data", "close"]) if os.path.exists(c) else None
 
 
 def main():

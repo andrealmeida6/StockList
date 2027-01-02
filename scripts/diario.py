@@ -7,19 +7,19 @@
 Pode repetir-se à vontade: não volta a descarregar preços que já estão em dia e só faz commit se os dados mudaram. Escreve
 no ecrã meia dúzia de linhas; o resto fica em local/diario.log. A última linha é sempre "FIM: ..." ou "ERRO: ...".
 
-Preços: com SUPABASE_DB_URL e SUPABASE_SECRET_KEY nas variáveis de ambiente do utilizador, corre o precos.py (Yahoo e
-Supabase, com os travões de sempre) e, se correr bem, desliga a carga agendada do GitHub. Sem elas, usa a última carga que
-o GitHub fez (artefacto "parquets", guardado 5 dias). A pasta local/ fica fora do git.
+Preços (desde 2/1/2027, sem Supabase e sem chaves): o precos.py descarrega tudo do Yahoo para local/precos e, depois de o
+ótimo estar conferido, o publicar_precos.py põe os dias novos no repositório andrealmeida6/StockList-precos, de onde o site os
+lê. A cópia desse repositório fica em local/precos-site. A pasta local/ fica fora do git.
 """
-import argparse, datetime as dt, importlib.util, json, os, shutil, subprocess, sys, time, zipfile
+import argparse, datetime as dt, importlib.util, json, os, shutil, subprocess, sys, time
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REPO, WIN = "andrealmeida6/StockList", os.name == "nt"
+WIN = os.name == "nt"
 LOCAL = os.path.join(RAIZ, "local")
 LOG = os.path.join(LOCAL, "diario.log")
+PRECOS = os.path.join(LOCAL, "precos-site")
 SITE = ["site/dados/otimo_acoes.json", "site/dados/otimo_acoes_ops.json"]
 PREV = ["site/dados/previsao_lucro.json", "scripts/previsao_lucro_TSLA.csv"]
-CHAVES = ["SUPABASE_DB_URL", "SUPABASE_SECRET_KEY"]
 FIXAS = ["TSLA", "KO", "NVR", "PLUG", "F", "AAPL", "NVDA"]
 
 
@@ -48,6 +48,11 @@ def corre(cmd, env=None, saida=None, falha=True):
     return r.returncode
 
 
+def ultima():
+    with open(LOG, encoding="utf-8") as f:
+        return f.read().strip().split("\n")[-1]
+
+
 def le(cmd):
     r = subprocess.run(cmd, cwd=RAIZ, capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
@@ -55,20 +60,6 @@ def le(cmd):
             f.write("\n$ " + " ".join(cmd) + "\n" + r.stderr)
         raise Falha(" ".join(cmd[:4]))
     return r.stdout.strip()
-
-
-def chaves():
-    """As duas chaves do Supabase; no Windows lê também as do utilizador criadas depois de o terminal abrir. Nunca se escrevem."""
-    v = {k: os.environ.get(k, "") for k in CHAVES}
-    if WIN and not all(v.values()):
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as h:
-            for k in CHAVES:
-                try:
-                    v[k] = v[k] or winreg.QueryValueEx(h, k)[0]
-                except FileNotFoundError:
-                    pass
-    return v if all(v.values()) else None
 
 
 def ultimo_fecho(agora):
@@ -89,46 +80,28 @@ def precos(agora):
     """Deixa os ficheiros de preços em local/precos/acoes e devolve essa pasta."""
     pasta, nova, marca = (os.path.join(LOCAL, x) for x in ("precos", "precos_novos", "carga.txt"))
     tem = open(marca, encoding="utf-8").read().split() if os.path.exists(marca) and os.path.isdir(longo(pasta)) else []
-    k = chaves()
+    if tem and tem[0] == "yahoo" and dt.datetime.fromisoformat(tem[1]) >= ultimo_fecho(agora):
+        diz("Preços: já estão em dia")
+        return pasta
+    if agora.weekday() < 5 and 13 <= agora.hour < 21:
+        raise Falha("a bolsa está aberta; correr depois das 21:00 UTC")
     if os.path.isdir(longo(nova)):
         shutil.rmtree(longo(nova))
-    if k:
-        if tem and tem[0] == "local" and dt.datetime.fromisoformat(tem[1]) >= ultimo_fecho(agora):
-            diz("Preços: já estão em dia")
-            return pasta
-        if agora.weekday() < 5 and 13 <= agora.hour < 21:
-            raise Falha("a bolsa está aberta; correr depois das 21:00 UTC")
-        diz("Preços: a descarregar (≈ 35 min)")
-        corre([sys.executable, "scripts/precos.py", "--modo", "completo"], env=dict(k, COPIA_LOCAL=longo(nova)))
-        trocar(nova, pasta)
-        origem = "local " + agora.isoformat()
-        if "active" in le(["gh", "workflow", "list", "-R", REPO, "--json", "path,state", "--jq", '.[] | select(.path | endswith("/precos.yml")) | .state']):
-            corre(["gh", "workflow", "disable", "precos.yml", "-R", REPO])
-            diz("Carga agendada do GitHub desligada: os preços passam a vir desta máquina")
-    else:
-        x = le(["gh", "api", f"repos/{REPO}/actions/artifacts?name=parquets&per_page=1", "--jq", '.artifacts[0] | select(.expired == false) | "\\(.id) \\(.created_at)"']).split()
-        if not x:
-            raise Falha("não há preços: faltam as chaves do Supabase nesta máquina e o GitHub já não tem uma carga guardada")
-        if tem and tem[0] == "github" and tem[1] == x[0]:
-            diz("Preços: a carga de " + x[1][:10] + " já cá está")
-            return pasta
-        diz("Preços: a usar a carga do GitHub de " + x[1][:10])
-        z = os.path.join(LOCAL, "parquets.zip")
-        with open(z, "wb") as f:
-            corre(["gh", "api", f"repos/{REPO}/actions/artifacts/{x[0]}/zip"], saida=f)
-        with zipfile.ZipFile(z) as f:
-            for n in f.namelist():
-                if n.startswith("acoes/") and n.endswith(".parquet") and n.count("/") == 1:
-                    d = os.path.join(longo(nova), "acoes", os.path.basename(n))
-                    os.makedirs(os.path.dirname(d), exist_ok=True)
-                    with f.open(n) as a, open(d, "wb") as b:
-                        shutil.copyfileobj(a, b)
-        os.remove(z)
-        trocar(nova, pasta)
-        origem = "github " + x[0]
+    corre([sys.executable, "scripts/publicar_precos.py", "abrir", PRECOS])
+    diz("Preços: a descarregar (≈ 35 min)")
+    corre([sys.executable, "scripts/precos.py", longo(nova), "--anterior", PRECOS])
+    trocar(nova, pasta)
     with open(marca, "w", encoding="utf-8") as f:
-        f.write(origem)
+        f.write("yahoo " + agora.isoformat())
     return pasta
+
+
+def publicar_precos(pasta):
+    """Os dias novos para o repositório que o site lê; só depois de o ótimo estar conferido, e antes de o publicar."""
+    if os.path.exists(os.path.join(longo(pasta), "lista.txt")):      # uma carga do precos.py de antes de 2/1/2027 não a tem
+        corre([sys.executable, "scripts/publicar_precos.py", "abrir", PRECOS])
+        corre([sys.executable, "scripts/publicar_precos.py", "publicar", longo(pasta), PRECOS])
+        diz(ultima())
 
 
 def conteudo(ficheiro):
@@ -203,9 +176,9 @@ def agendar():
 
 
 def preparar(git):
-    falta = [p for p in (["node", "git", "gh"] if git else ["node"]) if not shutil.which(p)]
+    falta = [p for p in (["node", "git"] if git else ["node"]) if not shutil.which(p)]
     if falta:
-        ids = {"node": "OpenJS.NodeJS.LTS", "git": "Git.Git", "gh": "GitHub.cli"}
+        ids = {"node": "OpenJS.NodeJS.LTS", "git": "Git.Git"}
         raise Falha("falta instalar: " + "; ".join("winget install --id " + ids[p] + " -e" for p in falta) + " (e abrir um terminal novo)")
     v = le(["node", "--version"])
     if int(v.lstrip("v").split(".")[0]) < 22:
@@ -218,7 +191,7 @@ def preparar(git):
         corre(["git", "pull", "--rebase"])
         if open(__file__, "rb").read() != eu:                # veio uma versão nova deste programa: continua com ela
             sys.exit(subprocess.run([sys.executable, os.path.abspath(__file__)] + sys.argv[1:], cwd=RAIZ).returncode)
-    if any(importlib.util.find_spec(m) is None for m in ("pyarrow", "numpy", "pandas", "psycopg", "requests", "openpyxl", "scipy")):
+    if any(importlib.util.find_spec(m) is None for m in ("pyarrow", "numpy", "pandas", "requests", "openpyxl", "scipy")):
         diz("A instalar os módulos de Python")
         corre([sys.executable, "-m", "pip", "install", "-q", "-r", "scripts/requirements.txt"])
 
@@ -255,6 +228,7 @@ def main():
             mudou = previsao(os.path.join(pasta, "acoes")) or mudou
         except Falha as e:                                   # o ótimo publica-se na mesma
             erro = e
+        publicar_precos(pasta)
         if mudou:
             publicar(ate)
         elif le(["git", "rev-list", "--count", "@{u}..HEAD"]) != "0":      # ficou por enviar de uma corrida anterior

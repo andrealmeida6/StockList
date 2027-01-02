@@ -15,6 +15,7 @@ uso: python verificar_semana5_acao.py [--modelo M --pmin X] [--crit C --regra g1
      python verificar_semana5_acao.py --otimo site/dados/otimo_2026.json [--local PASTA --bins PASTA] SIMB [SIMB ...]"""
 import sys, json, io, urllib.request, struct
 import numpy as np, pyarrow.parquet as pq
+import ler_precos
 S5 = json.load(urllib.request.urlopen('https://andrealmeida6.github.io/StockList/site/dados/semana5.json'))
 args = sys.argv[1:]; modelo = pmin = regra = None; crit_so = None
 meses = None   # 23/12/2026: --meses AAAA-MM:AAAA-MM (o período da linha do tempo da calculadora; a seguir a --regra)
@@ -45,7 +46,7 @@ for s in args:
         crit_so, regra, meses = X['c'], [X['g1'], X['n1'], X['g2'], X['nmax'], X['stop']], [otimo['ano'] + '-01', otimo['ano'] + '-12']
     B = ler_bin(s) if modelo else None
     mi = S5['modelos'].index(modelo) if modelo else -1
-    t = pq.read_table('%s/%s.parquet' % (local, s)) if local else pq.read_table(io.BytesIO(urllib.request.urlopen('https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s).read()))
+    t = pq.read_table('%s/%s.parquet' % (local, s)) if local else ler_precos.serie(s)
     t = t.to_pydict()
     ok = [i for i in range(len(t['close'])) if all((t[c][i] or 0) > 0 for c in ('open', 'high', 'low', 'close'))]
     d = [str(t['data'][i])[:10] for i in ok]

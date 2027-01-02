@@ -11,9 +11,10 @@ No ambiente, os valores da calculadora da página (28/12/2026), com os de origem
 Só contam os anos anteriores ao ano do plano (31/12/2026: o plano de cada ano fica fixo até o ano acabar). ANO=o «ano» da saída de
 verificar_plano_acao.py; por omissão, o ano ISO do primeiro dia em que ainda se pode entrar (com HOJE=AAAA-MM-DD, como se fosse esse dia)
 ou, a partir de 1 de dezembro, o seguinte."""
-import sys, io, os, json, urllib.request, datetime as dt, pyarrow.parquet as pq
+import sys, io, os, json, datetime as dt, pyarrow.parquet as pq
+import ler_precos
 s = sys.argv[1]; COL = (1, 2, 3, 5, 10, 15, 20, 30, 45, 63); CEN, GMIN, ANOS, CU = [float(os.environ.get(n, v)) for n, v in (('CEN', 75), ('GMIN', 1), ('ANOS', 10), ('CUSTO', .2))]; CU /= 100; EPS = 5e-7             # folga para o arredondamento dos preços (float32)
-fx = os.environ.get('PARQUET'); t = pq.read_table(io.BytesIO(open(fx, 'rb').read() if fx else urllib.request.urlopen('https://liaaiosykesmmfrvausv.supabase.co/storage/v1/object/public/stocklist/acoes/%s.parquet' % s).read())).to_pylist()
+fx = os.environ.get('PARQUET'); t = (pq.read_table(io.BytesIO(open(fx, 'rb').read())) if fx else ler_precos.serie(s)).to_pylist()
 for r in t: r['d'] = dt.date.fromisoformat(str(r['data'])[:10])
 t.sort(key=lambda r: r['d']); V = [r for r in t if all((r[c] or 0) > 0 for c in ('open', 'high', 'low', 'close'))]; div = {}
 for a, b in zip(V, V[1:]):                                          # dividendo por ação na data ex-dividendo, tirado do adj_close
