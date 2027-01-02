@@ -1010,13 +1010,13 @@ Pedido do André, primeiro só na TSLA: o separador «Aplicação previsão» co
 
 ## Aplicação previsão da TSLA: abrir ou não abrir em cada dia (31/12/2026)
 
-Pedido do André, só para a TSLA: uma previsão que dê pelo menos o dobro da Estatística descritiva, com ganho no maior número de anos, com várias compras abertas ao mesmo tempo. Aprovado por ele para substituir os modelos antigos no separador «Aplicação previsão».
+Pedido do André, só para a TSLA: uma previsão que dê pelo menos o dobro da Estatística descritiva, com ganho no maior número de anos, com várias compras abertas ao mesmo tempo. Aprovado por ele para substituir os modelos antigos no separador «Aplicação previsão». **Desde 2/1/2027 há um só modelo em todos os anos: ver a secção no fim; a regra de cada ano e o resultado desta secção ficam como registo.**
 
 **Regra**
 
 - **Quando compra:** na abertura, sempre que o sinal do fecho anterior está entre os valores mais altos das 250 sessões anteriores. Todas as sessões contam, 1 USD em cada compra, mesmo com outras abertas.
 - **Quando vende:** a mesma saída da Estatística descritiva: alvo até ao prazo; depois a ordem passa para o preço de compra e baixa 0,1% por sessão; fecho da 126.ª sessão. Custos de 0,2%.
-- **Regra de cada ano:** escolhida só com os anos anteriores entre 20 sinais, 5 lugares mínimos, alvos até 3% e 11 prazos. Primeiro conta a parte dos anos com ganho, depois o ganho por USD investido, com 10 compras ou mais por ano e 2 anos ou mais. Está em `REGRAS`, em `scripts/previsao_lucro.py`.
+- **Regra de cada ano:** escolhida só com os anos anteriores entre 20 sinais, 5 lugares mínimos, alvos até 3% e 11 prazos. Primeiro conta a parte dos anos com ganho, depois o ganho por USD investido, com 10 compras ou mais por ano e 2 anos ou mais.
 
 | Anos | Sinal | Lugar mínimo | Alvo e prazo |
 | --- | --- | --- | --- |
@@ -1051,7 +1051,6 @@ Pedido do André, só para a TSLA: uma previsão que dê pelo menos o dobro da E
 - `scripts/previsao_lucro_TSLA.csv` guarda, para cada fecho, o que os modelos deram e a decisão. O que já lá está não é refeito nem muda: a página mostra sempre o que disse em cada dia.
 - `scripts/verificar_previsao_lucro.py` refaz as vendas e os resultados à parte antes de publicar. Se não bater certo, a previsão fica como estava, o ótimo publica-se na mesma e a corrida acaba em `ERRO`.
 - `python scripts/previsao_lucro.py PASTA --conferir` refaz todas as decisões e compara.
-- **No fim de 2027:** escolher a regra de 2028. Sem isso, continua a de 2027.
 - **Testes:** `scripts/testar_previsao_lucro.js` (`dados`, `larguras`, `outras`).
 
 ## Oportunidades: dinheiro necessário em cada dia (31/12/2026)
@@ -1163,3 +1162,28 @@ A 2/1/2027 o Supabase respondeu 402 (`exceed_egress_quota`) a todos os pedidos: 
 - **Testes:** `scripts/testar_precos.py` (25 casos, sem rede) e `scripts/testar_precos_pagina.py` com `.js` (o site contra o Python, e com os endereços em baixo).
 - **Primeira publicação (2/1/2027):** dados até 29/12/2026, a data das Oportunidades publicadas. Em 116 ações (110 ao acaso, TSLA, KO, NVDA e AAPL, e as com desdobramento em dezembro), as 3 671 compras calculadas com os ficheiros novos são as mesmas do site; só muda a última casa decimal em 10 planos. A WHLR tem o volume antigo a zero porque o Yahoo o arredonda depois de tantos agrupamentos.
 - **Falta:** a primeira corrida do `diario.py` na outra máquina, que traz 30 e 31/12. Só depois dela se pode propor apagar o que resta no Supabase.
+
+## Previsão da TSLA: um só modelo em todos os anos (2/1/2027)
+
+Pedido do André: um só modelo, para haver consistência de ano para ano, e um «i» que explique matematicamente o que isso significa. Aprovado com a condição de ser mesmo positivo.
+
+- **Modelo:** a «Probabilidade de lucro» (regressão logística com 20 variáveis de 14 sinais, descrita em «Aplicação previsão da TSLA»), lugar mínimo de 85% nas 250 sessões anteriores, alvo de 3% até à 63.ª sessão e a mesma venda. Igual de 2015 em diante: `REGRA`, em `scripts/previsao_lucro.py`.
+- **O que muda de um ano para o outro:** só os pesos das variáveis, calculados no início do ano com as compras cujas 126 sessões já tinham acabado (687 para 2015, 3 453 para 2026).
+
+| 2015 a 2026, 1 USD por compra, custos de 0,2% | Uma regra por ano | Um só modelo |
+| --- | --- | --- |
+| Compras | 678 | 655 |
+| Resultado | +12,04 USD | +17,27 USD |
+| Por compra | +1,78% | +2,64% |
+| Por USD investido e ano | +53% | +66% |
+| Anos com ganho | 12 de 12 | 12 de 12 |
+| Pior ano | +0,56 USD | +0,34 USD (2017, 12 compras) |
+| Pior compra | −26,8% | −13,8% |
+| Compras abertas ao mesmo tempo, no máximo | 20 | 25 |
+
+- **Contra comprar em todas as sessões,** com a mesma venda: +2,64% contra +1,29% por compra, e melhor em cada um dos 12 anos. Está na janela do «i», ano a ano.
+- **O que não está provado:** o modelo, o lugar, o alvo e o prazo foram escolhidos a olhar para estes anos; só os pesos não conhecem o ano em que se aplicam. «12 anos em 12» sai ao acaso em 24% dos sorteios com preços de direção sorteada; a ordem dos dias, não (AUC 65 contra 53, nunca em 200 sorteios). Em 100 ações que não entraram na escolha, a mesma receita deu +0,98% por compra contra +0,76% em qualquer dia: prevê, mas com uma vantagem muito menor do que na TSLA.
+- **Página:** saiu a coluna «Sinal» e a frase da regra de cada ano; entrou o «i» em «Histórico» e em «O que teria acontecido em cada ano» (`luModelo` em `site/app.js`): a fórmula, como se calculam os pesos, quando abre, a conta do último fecho parcela a parcela e o resultado de cada ano.
+- **Dados:** em `site/dados/previsao_lucro.json`, `regras` deu lugar a `regra`, `anos` (compras com que aprendeu, data da última, resultado médio de comprar em todas as sessões, sessões) e `conta` (a constante e as 14 parcelas do último fecho). As probabilidades passaram a seis casas.
+- **Último fecho:** refaz-se até haver a sessão seguinte, porque os valores do dia ainda podem ser acertados. Os anteriores não mudam.
+- **Verificação:** `scripts/verificar_previsao_lucro.py` também confere a decisão de cada fecho, a conta do último e os números de cada ano; `scripts/verificar_previsao_modelo.py` refaz tudo com outro código (outras bibliotecas e outro método para os pesos): 3 019 fechos e 655 compras iguais.

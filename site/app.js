@@ -1949,7 +1949,7 @@
   };
   var celOt26 = function (sym) {
     var o = OT26I[sym], a = LU && LU.acoes[sym], l = a ? a.ops.filter(function (x) { return x.y === +(OT26 ? OT26.ano : a.ano); }) : [];
-    if (l.length) { var r = luSoma(l); return '<td data-l="Lucro em ' + (OT26 ? OT26.ano : a.ano) + ' com o ótimo" class="dir"' + dn(r) + ' title="' + e('Resultado do ano com a previsão da página da ação: 1 USD por compra, com ' + pctN(LU_CUSTO) + '% de custos e a regra escolhida só com os anos anteriores') + '"><span class="ps-pv-a"><b class="' + (r > 0 ? 'ps-pos' : 'ps-neg') + '">' + usd2(r, true) + '</b><small>' + pOp(r, l.length) + ', ' + num(l.length) + ' operaç' + (l.length === 1 ? 'ão' : 'ões') + '</small></span></td>'; }
+    if (l.length) { var r = luSoma(l); return '<td data-l="Lucro em ' + (OT26 ? OT26.ano : a.ano) + ' com o ótimo" class="dir"' + dn(r) + ' title="' + e('Resultado do ano com a previsão da página da ação: 1 USD por compra, com ' + pctN(LU_CUSTO) + '% de custos e o mesmo modelo em todos os anos') + '"><span class="ps-pv-a"><b class="' + (r > 0 ? 'ps-pos' : 'ps-neg') + '">' + usd2(r, true) + '</b><small>' + pOp(r, l.length) + ', ' + num(l.length) + ' operaç' + (l.length === 1 ? 'ão' : 'ões') + '</small></span></td>'; }
     if (!o) return '<td data-l="Lucro em ' + (OT26 ? OT26.ano : '2026') + ' com o ótimo" class="dir" title="' + e(ot26Sem(sym)) + '">—</td>';
     var bom = o.r > 1e-9, t = 'Ótimo da Aplicação previsão de ' + fmt(deStr(OT26.de)) + ' a ' + fmt(deStr(OT26.ate)) + ' (1 USD por compra, sem custos): ' + ot26Regra(o) + '. ' +
       usd2(o.r, true) + ' em ' + num(o.n) + ' operaç' + (o.n === 1 ? 'ão' : 'ões') + ' (' + pOp(o.r, o.n) + ' por operação), dos quais dividendos ' + usd2(o.d, true) + '. Escolhido depois de ver o resultado: otimista.' + (bom ? '' : ' Nenhuma combinação dá lucro neste período.');
@@ -2564,10 +2564,12 @@
       'Score: quanto o modelo acertou mais (ou menos) do que a frequência desta ação nos 2 anos de teste' + (nt ? ' (' + num(nt) + ' casos; aconteceu +' + g + '% em ' + s5mil(A.taxa[ci]) + ' e −' + g + '% em ' + s5mil(A.taxa[ci + 1]) + ')' : '') + '. ★ melhor em todas as ações; ver <a href="#previsao-semana">Previsão → 5 sessões (±5%)</a>.</p>' + s5InfoHtml(A, g, C, sk, bA, M);
   };
   /* --- Aplicação previsão da TSLA (31/12/2026, pedido do André): em cada fecho, a probabilidade de uma compra na abertura seguinte acabar
-     com lucro, os sinais que pesaram, as compras abertas e o que teria acontecido em cada ano. Substitui, só nestas ações, os modelos
+     com lucro, os sinais que pesaram, as compras abertas e o que teria acontecido em cada ano, com um só modelo. Substitui, só nestas ações, os modelos
      antigos deste separador. As contas são todas de scripts/previsao_lucro.py (site/dados/previsao_lucro.json); aqui só se mostram e somam.
      ops: [compra, preço, alvo %, prazo, venda ou null, preço da venda ou último fecho, como fechou (1 alvo, 2 pelo tempo, 3 no limite,
-     0 aberta), sessões, resultado com custos]; abertas: [compra, ordem de venda na próxima sessão, alvo até, fecha o mais tardar] */
+     0 aberta), sessões, resultado com custos]; abertas: [compra, ordem de venda na próxima sessão, alvo até, fecha o mais tardar]
+     regra: [lugar mínimo, alvo %, prazo], igual em todos os anos; anos: {ano: [compras com que aprendeu, data da última, resultado médio de
+     comprar em todas as sessões, sessões]}; conta: [constante, {sinal: peso x valor}] do último fecho */
   var LU_ACOES = { TSLA: 1 }, LU = null, LU_PR = null, LU_LIM = 126, LU_DESCE = 0.1, LU_CUSTO = 0.2, LU_TOPO = 6;
   var luTem = function () { return !!(EST && LU_ACOES[EST.sym]); };
   var luLer = function (j) {
@@ -2580,7 +2582,6 @@
     return LU_PR;
   };
   var luA = function () { return LU && LU.acoes[EST.sym]; };
-  var LU_SINAL = { ewma: ['Agitação dos últimos dias', 'a agitação dos últimos dias está'], merton_garch: ['Merton e GARCH', 'a probabilidade de subir 5% em 5 sessões, do Merton com o GARCH, está'], lucro: ['Probabilidade de lucro', 'a probabilidade de lucro está'] };
   /* sinais: nome, o que mede, como se escreve (p: percentagem com sinal, q: percentagem, d: dia da semana) */
   var LU_S = {
     calma: ['Agitação dos últimos 5 dias', 'Quanto o preço mexeu por dia nas últimas 5 sessões, face às últimas 20.', 'q'],
@@ -2605,13 +2606,13 @@
   var luCls = function (v) { return v > 0 ? 'ps-pos' : v < 0 ? 'ps-neg' : ''; };
   var luData = function (s) { return e(fmt(deStr(s))).replace(/\/(\d{4})$/, dsPlL('/$1')); };
   var luSoma = function (l) { return l.reduce(function (p, o) { return p + o.r; }, 0); };
-  var luCompra = function (R) { return LU_SINAL[R[0]][1] + ' entre os ' + pctN((1 - R[1]) * 100) + '% de valores mais altos das 250 sessões anteriores'; };
-  var LU_DICA = { regra: 'Quando compra, quando vende e como se escolhe a regra de cada ano. Clique para saber mais.', sinais: 'O que mede cada sinal e como se lê o efeito. Clique para saber mais.', abertas: 'Quando e a que preço fecha cada compra. Clique para saber mais.' };
+  var luCompra = function (R) { return 'a probabilidade de lucro está entre os ' + pctN((1 - R[0]) * 100) + '% de valores mais altos das 250 sessões anteriores'; };
+  var LU_DICA = { regra: 'Quando compra e quando vende. Clique para saber mais.', modelo: 'A conta do modelo, o que é igual em todos os anos e o que muda. Clique para saber mais.', sinais: 'O que mede cada sinal e como se lê o efeito. Clique para saber mais.', abertas: 'Quando e a que preço fecha cada compra. Clique para saber mais.' };
   var luI = function (k, rot) { return '&nbsp;<button type="button" class="ps-ds-i" data-a="luInfo" data-v="' + k + '" data-dica="' + e(LU_DICA[k]) + '" aria-label="' + e(rot + ': ' + LU_DICA[k]) + '" aria-haspopup="dialog">i</button>'; };
   /* por ano ISO da compra, como em toda a página */
   var luAnos = function (A) {
     var G = {}; A.ops.forEach(function (o) { (G[o.y] = G[o.y] || []).push(o); });
-    return Object.keys(A.regras).map(Number).filter(function (y) { return y <= A.ops[A.ops.length - 1].y; }).map(function (y) {
+    return Object.keys(A.anos).map(Number).filter(function (y) { return y <= A.ops[A.ops.length - 1].y; }).map(function (y) {
       var l = G[y] || [], c = [0, 0, 0, 0]; l.forEach(function (o) { c[o.t]++; });
       return { y: y, ops: l, n: l.length, c: c, r: luSoma(l), mx: Math.max.apply(null, [0].concat(l.map(function (a) { return A.ops.filter(function (b) { return b.d <= a.d && (!b.fd || b.fd >= a.d); }).length; }))) };
     });
@@ -2619,20 +2620,19 @@
   var luKpis = function (A) {
     var F = luAnos(A), f = A.ops.filter(function (o) { return o.t; }), g = f.filter(function (o) { return o.r > 0; }).length, r = luSoma(A.ops), ok = F.filter(function (a) { return a.r > 0; }).length, pior = Math.min.apply(null, F.map(function (a) { return a.r; }));
     var kpi = function (t, v, s) { return '<div class="ps-kpi"><span>' + t + '</span><b>' + v + '</b><small>' + s + '</small></div>'; };
-    return kpi('Histórico', F[0].y + ' – ' + F[F.length - 1].y, F.length + ' anos, cada um com a regra escolhida só com os anteriores') +
+    return kpi('Histórico', F[0].y + ' – ' + F[F.length - 1].y, F.length + ' anos, todos com o mesmo modelo' + luI('modelo', 'Um só modelo')) +
       kpi('Anos com ganho', ok + ' de ' + F.length, 'no mais fraco, ' + luUsd(pior, true)) +
       kpi('Compras com ganho', num(g) + ' de ' + num(f.length), pp(g / f.length) + ' das que já fecharam, com 1,00 USD em cada uma') +
       kpi('Resultado', luUsd(r, true), pct(r / A.ops.length, 2) + ' por compra, com ' + pctN(LU_CUSTO) + '% de custos');
   };
   var luHoje = function (A) {
-    var h = isoStr(hoje()), d = deStr(A.sessao), dia = DIAS[isoDia(d)] + ', ' + fmt(d), R = A.regras[A.ano], sim = !!A.compra;
+    var h = isoStr(hoje()), d = deStr(A.sessao), dia = DIAS[isoDia(d)] + ', ' + fmt(d), sim = !!A.compra;
     return '<div class="ps-ds-sem' + (sim ? ' ha' : '') + '" data-lu-hoje="' + A.compra + '"><h3>' + (A.sessao > h ? 'Próxima sessão: ' : A.sessao === h ? 'Hoje: ' : 'Sessão de ') + e(dia) + luI('regra', 'Previsão') + '</h3>' +
-      '<p><b' + (sim ? ' class="ps-pos"' : '') + '>' + (sim ? 'Abrir' : 'Não abrir') + '.</b> ' + (A.prob == null ? '' : 'Uma compra na abertura tem ' + luP(A.prob) + ' de probabilidade de acabar com lucro. Para abrir ' + (sim ? 'eram' : 'são') + ' precisos ' + luP(A.exigida) + '.') + (sim ? ' Vende a +' + pctN(R[2]) + '%.' : '') + '</p>' +
-      (A.prob == null ? '' : '<div class="ps-lu-m" role="img" aria-label="Probabilidade ' + luP(A.prob) + ', para abrir ' + luP(A.exigida) + '"><i class="' + (sim ? 'sim' : '') + '" style="width:' + (A.prob * 100).toFixed(1) + '%"></i><b style="left:' + (A.exigida * 100).toFixed(1) + '%"></b></div>' +
-        '<div class="ps-lu-l" aria-hidden="true"><span>Probabilidade ' + luP(A.prob) + '</span><span>Para abrir ' + luP(A.exigida) + '</span></div>') + '</div>';
+      '<p><b' + (sim ? ' class="ps-pos"' : '') + '>' + (sim ? 'Abrir' : 'Não abrir') + '.</b> Uma compra na abertura tem ' + luP(A.prob) + ' de probabilidade de acabar com lucro. Para abrir ' + (sim ? 'eram' : 'são') + ' precisos ' + luP(A.exigida) + '.' + (sim ? ' Vende a +' + pctN(A.regra[1]) + '%.' : '') + '</p>' +
+      '<div class="ps-lu-m" role="img" aria-label="Probabilidade ' + luP(A.prob) + ', para abrir ' + luP(A.exigida) + '"><i class="' + (sim ? 'sim' : '') + '" style="width:' + (A.prob * 100).toFixed(1) + '%"></i><b style="left:' + (A.exigida * 100).toFixed(1) + '%"></b></div>' +
+        '<div class="ps-lu-l" aria-hidden="true"><span>Probabilidade ' + luP(A.prob) + '</span><span>Para abrir ' + luP(A.exigida) + '</span></div></div>';
   };
   var luSinais = function (A) {
-    if (!A.sinais) return '';
     var mx = Math.max.apply(null, A.sinais.map(function (s) { return Math.abs(s[3]); })), l = EST.luS ? A.sinais : A.sinais.slice(0, LU_TOPO);
     return '<div class="ps-pl-cab ps-lu-c"><h3>Sinais que pesaram' + luI('sinais', 'Sinais') + '</h3><button type="button" class="ps-btn ps-btn-s" data-a="luSinais" aria-expanded="' + !!EST.luS + '">' + (EST.luS ? 'Ver só os principais' : 'Ver todos') + '</button></div>' +
       '<table class="ps-sim ps-pl-t ps-lu-s" data-lu-sin><thead><tr><th scope="col">Sinal</th><th scope="col">Último fecho</th><th scope="col" title="O valor do meio das 250 sessões anteriores">Normal</th><th scope="col" title="Quantos pontos a probabilidade subiu ou desceu por este sinal não estar no valor normal">Efeito</th></tr></thead><tbody>' +
@@ -2647,7 +2647,7 @@
       A.abertas.slice().reverse().map(function (a) { var o = I[a[0]], l = A.fecho / o.o - 1; return '<tr><th scope="row">' + luData(a[0]) + '</th><td>' + K.usd(o.o) + '</td><td>' + K.usd(a[1]) + '</td><td class="ps-pl-x">' + K.usd(A.fecho) + '</td><td class="' + luCls(l) + '">' + pct(l) + '</td><td>' + luData(a[2]) + '</td><td class="ps-pl-x">' + luData(a[3]) + '</td></tr>'; }).join('') + '</tbody></table>';
   };
   /* linha do tempo: uma barra por semana, como na estatística descritiva; a altura é o número de compras */
-  var luVer = function (A) { var min = +Object.keys(A.regras)[0], max = A.ops[A.ops.length - 1].y, y = EST.luY || [max, max]; return { min: min, max: max, de: Math.max(min, Math.min(max, y[0])), ate: Math.max(min, Math.min(max, y[1])) }; };
+  var luVer = function (A) { var min = +Object.keys(A.anos)[0], max = A.ops[A.ops.length - 1].y, y = EST.luY || [max, max]; return { min: min, max: max, de: Math.max(min, Math.min(max, y[0])), ate: Math.max(min, Math.min(max, y[1])) }; };
   var luMapa = function (A) {
     var V = luVer(A), G = {}, mx = 1, col = 0, barras = '', meses = [], anos = '', n = 0, r = 0, varios = V.ate > V.de;
     A.ops.forEach(function (o) { var k = o.y + '-' + o.w; (G[k] = G[k] || []).push(o); mx = Math.max(mx, G[k].length); });
@@ -2683,41 +2683,62 @@
     return o.t === 1 ? L('chegou na ') + o.n + '.ª' + L(' sessão') : o.t === 2 ? L('vendida na ') + o.n + '.ª' + L(' sessão') + '<span class="ps-pl-pr" title="' + e(luTempo(o)) + '">pelo tempo</span>' : o.t === 3 ? L('vendida ao fecho da ') + o.n + '.ª' + L(' sessão') : 'ainda aberta' + L(', há ' + dsSes(o.n));
   };
   var luOps = function (A, a) {
-    var K = dsPlCel, R = A.regras[a.y];
-    return '<tr class="ps-pl-det"><td colspan="6"><p class="ps-pl-r">Em ' + a.y + ' compra quando ' + luCompra(R) + '. Alvo de +' + pctN(R[2]) + '% até à ' + R[3] + '.ª sessão.</p>' +
-      '<div class="ps-ds-ops" tabindex="0" role="region" aria-label="Compras de ' + a.y + '"><table class="ps-ds-opt" data-lu-ops="' + a.y + '"><thead><tr><td>Compra</td><td>Preço' + dsPlL(' de compra') + '</td><td>Venda</td><td class="ps-pl-x" title="Venda menos compra, sem custos">Lucro por ação</td><td title="Venda menos compra, em percentagem do preço de compra, sem custos">' + dsPlL('Lucro em %') + dsPlC('Lucro') + '</td><td>O que aconteceu</td></tr></thead><tbody>' +
+    var K = dsPlCel;
+    return '<tr class="ps-pl-det"><td colspan="5"><div class="ps-ds-ops" tabindex="0" role="region" aria-label="Compras de ' + a.y + '"><table class="ps-ds-opt" data-lu-ops="' + a.y + '"><thead><tr><td>Compra</td><td>Preço' + dsPlL(' de compra') + '</td><td>Venda</td><td class="ps-pl-x" title="Venda menos compra, sem custos">Lucro por ação</td><td title="Venda menos compra, em percentagem do preço de compra, sem custos">' + dsPlL('Lucro em %') + dsPlC('Lucro') + '</td><td>O que aconteceu</td></tr></thead><tbody>' +
       a.ops.slice().reverse().map(function (o) { return '<tr class="' + (o.t && o.r < 0 ? 'nao' : '') + (EST.luW === o.y + '-' + o.w ? ' on' : '') + '" data-lu-w="' + o.y + '-' + o.w + '"><td>' + luData(o.d) + '</td><td>' + K.usd(o.o) + '</td><td>' + K.usd(o.v) + '</td>' + K.lucs({ o: o.o, v: o.v, l: o.v / o.o - 1 }) + '<td>' + luFim(o) + '</td></tr>'; }).join('') +
       '</tbody></table></div><p class="ps-pl-r">Resultado do ano com 1,00 USD em cada compra, com ' + pctN(LU_CUSTO) + '% de custos em cada uma: <b class="' + luCls(a.r) + '">' + luUsd(a.r, true) + '</b>. No máximo estiveram ' + usd2(a.mx) + ' em aberto ao mesmo tempo.</p></td></tr>';
   };
   var luTabela = function (A) {
     var F = luAnos(A), r = luSoma(A.ops), so = function (f) { return F.reduce(function (p, a) { return p + (a.n ? f(a) : 0); }, 0); };
-    return '<table class="ps-sim ps-pl-t" data-lu-anos aria-labelledby="lu-ha"><thead><tr><th scope="col">Ano</th><th scope="col" class="ps-pl-x" title="O sinal que decide a compra nesse ano">Sinal</th><th scope="col">' + dsPlL('Chegaram ao alvo') + dsPlC('No alvo') + '</th><th scope="col" class="ps-pl-x" title="As que não chegaram ao alvo dentro do prazo">Pelo tempo</th><th scope="col" title="A soma do ganho de todas as compras do ano, com 1,00 USD em cada uma">' + dsPlL('Resultado do ano') + dsPlC('Resultado') + '</th><th scope="col" title="O resultado do ano a dividir pelas compras">Por compra</th></tr></thead><tbody>' +
+    return '<table class="ps-sim ps-pl-t" data-lu-anos aria-labelledby="lu-ha"><thead><tr><th scope="col">Ano</th><th scope="col">' + dsPlL('Chegaram ao alvo') + dsPlC('No alvo') + '</th><th scope="col" class="ps-pl-x" title="As que não chegaram ao alvo dentro do prazo">Pelo tempo</th><th scope="col" title="A soma do ganho de todas as compras do ano, com 1,00 USD em cada uma">' + dsPlL('Resultado do ano') + dsPlC('Resultado') + '</th><th scope="col" title="O resultado do ano a dividir pelas compras">Por compra</th></tr></thead><tbody>' +
       F.slice().reverse().map(function (a) {
-        var ab = EST.luAno === a.y; if (!a.n) return '<tr><th scope="row">' + a.y + '</th><td class="ps-pl-x">' + LU_SINAL[A.regras[a.y][0]][0] + '</td><td class="ps-pl-se">sem compras</td><td class="ps-pl-x">—</td><td>—</td><td>—</td></tr>';
-        return '<tr><th scope="row"><button type="button" class="ps-ds-abb" data-a="luAno" data-v="' + a.y + '" aria-expanded="' + ab + '" title="' + (ab ? 'Fechar' : 'Ver as compras deste ano') + '">' + a.y + '</button></th><td class="ps-pl-x">' + LU_SINAL[A.regras[a.y][0]][0] + '</td><td>' + a.c[1] + dsPlL(' de ') + dsPlC('/') + a.n + '</td><td class="ps-pl-x">' + (a.c[2] + a.c[3] || '—') + '</td><td class="' + luCls(a.r) + '"><b>' + luUsd(a.r) + '</b></td><td class="' + luCls(a.r) + '">' + pct(a.r / a.n, 2) + '</td></tr>' + (ab ? luOps(A, a) : '');
-      }).join('') + '</tbody><tfoot><tr><th scope="row" title="A soma dos anos a dividir pelo número de anos">Média' + dsPlL(' por ano') + '</th><td class="ps-pl-x"></td><td></td><td class="ps-pl-x"></td><td class="' + luCls(r) + '"><b>' + luUsd(r / F.length) + '</b></td><td class="' + luCls(r) + '">' + pct(r / A.ops.length, 2) + '</td></tr>' +
-      '<tr><th scope="row" title="A soma de todos os anos">Total</th><td class="ps-pl-x"></td><td>' + num(so(function (a) { return a.c[1]; })) + dsPlL(' de ') + dsPlC('/') + num(A.ops.length) + '</td><td class="ps-pl-x">' + num(so(function (a) { return a.c[2] + a.c[3]; })) + '</td><td class="' + luCls(r) + '"><b>' + luUsd(r) + '</b></td><td class="' + luCls(r) + '">' + pct(r / A.ops.length, 2) + '</td></tr></tfoot></table>';
+        var ab = EST.luAno === a.y; if (!a.n) return '<tr><th scope="row">' + a.y + '</th><td class="ps-pl-se">sem compras</td><td class="ps-pl-x">—</td><td>—</td><td>—</td></tr>';
+        return '<tr><th scope="row"><button type="button" class="ps-ds-abb" data-a="luAno" data-v="' + a.y + '" aria-expanded="' + ab + '" title="' + (ab ? 'Fechar' : 'Ver as compras deste ano') + '">' + a.y + '</button></th><td>' + a.c[1] + dsPlL(' de ') + dsPlC('/') + a.n + '</td><td class="ps-pl-x">' + (a.c[2] + a.c[3] || '—') + '</td><td class="' + luCls(a.r) + '"><b>' + luUsd(a.r) + '</b></td><td class="' + luCls(a.r) + '">' + pct(a.r / a.n, 2) + '</td></tr>' + (ab ? luOps(A, a) : '');
+      }).join('') + '</tbody><tfoot><tr><th scope="row" title="A soma dos anos a dividir pelo número de anos">Média' + dsPlL(' por ano') + '</th><td></td><td class="ps-pl-x"></td><td class="' + luCls(r) + '"><b>' + luUsd(r / F.length) + '</b></td><td class="' + luCls(r) + '">' + pct(r / A.ops.length, 2) + '</td></tr>' +
+      '<tr><th scope="row" title="A soma de todos os anos">Total</th><td>' + num(so(function (a) { return a.c[1]; })) + dsPlL(' de ') + dsPlC('/') + num(A.ops.length) + '</td><td class="ps-pl-x">' + num(so(function (a) { return a.c[2] + a.c[3]; })) + '</td><td class="' + luCls(r) + '"><b>' + luUsd(r) + '</b></td><td class="' + luCls(r) + '">' + pct(r / A.ops.length, 2) + '</td></tr></tfoot></table>';
+  };
+  /* a matemática do modelo único (2/1/2027, pedido do André): a fórmula, os pesos, o que é igual em todos os anos, a conta do último fecho e cada ano */
+  var luModelo = function (A) {
+    var R = A.regra, F = luAnos(A).filter(function (a) { return a.n; }), y0 = F[0].y, y1 = F[F.length - 1].y, h = function (t) { return '<h3 class="ps-s5-dlg-h">' + t + '</h3>'; }, f = function (t) { return '<p class="ps-s5-dlg-f">' + t + '</p>'; }, s = function (x) { return '<sub>' + x + '</sub>'; };
+    var n4 = function (x) { return x.toFixed(4).replace('-', '−').replace('.', ','); }, r4 = function (x) { return Math.round(x * 1e4) / 1e4; }, K = Object.keys(A.conta[1]).sort(function (a, b) { return Math.abs(A.conta[1][b]) - Math.abs(A.conta[1][a]); });
+    var S = r4(K.reduce(function (p, k) { return p + A.conta[1][k]; }, A.conta[0])), topo = K.slice(0, 5), resto = S - r4(A.conta[0]) - topo.reduce(function (p, k) { return p + r4(A.conta[1][k]); }, 0), lin = function (t, v, d) { return '<tr' + (d ? ' title="' + e(d) + '"' : '') + '><th scope="row">' + t + '</th><td>' + v + '</td></tr>'; };
+    var q = F.reduce(function (p, a) { return [p[0] + A.anos[a.y][2] * A.anos[a.y][3], p[1] + A.anos[a.y][3]]; }, [0, 0]), cel = function (v) { return '<td class="' + luCls(v) + '">' + pct(v, 2) + '</td>'; };
+    return '<p>De ' + y0 + ' a ' + y1 + ' a conta é sempre a mesma: os mesmos ' + K.length + ' sinais, a mesma fórmula, o mesmo nível para abrir e a mesma venda. Só o peso de cada sinal se calcula de novo no início de cada ano, com compras que já tinham fechado.</p>' +
+      h('A fórmula') + f('S = b + w' + s(1) + ' × z' + s(1) + ' + w' + s(2) + ' × z' + s(2) + ' + … + w' + s(20) + ' × z' + s(20)) + f('P = 1 / (1 + e<sup>−S</sup>)') +
+      '<ul><li><b>P:</b> a probabilidade de a compra acabar com lucro. Com S = 0 é 50%; quanto maior for S, mais perto fica de 100%.</li><li><b>z:</b> o valor do sinal nesse fecho, menos a média, a dividir pelo desvio-padrão, entre −4 e 4. Os ' + K.length + ' sinais dão 20 valores, porque alguns contam de mais do que uma maneira.</li><li><b>w:</b> o peso de cada valor. <b>b:</b> a constante.</li></ul>' +
+      h('Como se calculam os pesos') + '<p>São os que dão o menor erro nas compras dos anos anteriores, uma em cada sessão:</p>' + f('Erro = −Σ [ y × ln P + (1 − y) × ln (1 − P) ] + 0,025 × n × Σ w<sup>2</sup>') +
+      '<ul><li><b>y:</b> 1 se a compra deu lucro, 0 se não deu, com a venda a +3% até à 21.ª sessão e depois igual à da página.</li><li><b>n:</b> o número de compras. A última parte não deixa um sinal pesar muito só por sorte.</li></ul>' +
+      h('Quando abre') + f('P ≥ P' + s(pctN(R[0] * 100))) +
+      '<p><b>P' + s(pctN(R[0] * 100)) + ':</b> o valor abaixo do qual ficaram ' + pctN(R[0] * 100) + '% dos P das 250 sessões anteriores. Este nível, o alvo de +' + pctN(R[1]) + '% e o prazo de ' + R[2] + ' sessões são iguais em todos os anos. Foram escolhidos a olhar para o conjunto dos anos; os pesos de cada ano não conhecem esse ano.</p>' +
+      h('A conta do fecho de ' + e(fmt(deStr(A.dados_ate)))) + '<table class="ps-sim ps-pl-t ps-lu-k" data-lu-conta><thead><tr><th scope="col">Parcela</th><th scope="col" title="O peso a multiplicar pelo valor do sinal">w × z</th></tr></thead><tbody>' + lin('Constante (b)', n4(A.conta[0])) +
+      topo.map(function (k) { return lin(LU_S[k][0], n4(A.conta[1][k]), LU_S[k][1]); }).join('') + lin('Os outros ' + (K.length - topo.length) + ' sinais', n4(resto)) + '</tbody><tfoot><tr><th scope="row">S</th><td>' + n4(S) + '</td></tr></tfoot></table>' +
+      f('P = 1 / (1 + e<sup>' + n4(-S) + '</sup>) = ' + luP(A.prob)) + '<p>Para abrir ' + (A.compra ? 'eram' : 'são') + ' precisos ' + luP(A.exigida) + ': <b>' + (A.compra ? 'abrir' : 'não abrir') + '</b>.</p>' +
+      h('O mesmo modelo em cada ano') + '<p>O lucro por compra nos dias que o modelo escolheu e o de comprar em todas as sessões, com a mesma venda e os mesmos custos.</p>' +
+      '<table class="ps-sim ps-pl-t ps-lu-k" data-lu-mod><thead><tr><th scope="col">Ano</th><th scope="col" title="As compras dos anos anteriores com que se calcularam os pesos">Aprendeu' + dsPlL(' com') + '</th><th scope="col">' + dsPlL('Dias escolhidos') + dsPlC('Escolhidos') + '</th><th scope="col">' + dsPlL('Todos os dias') + dsPlC('Todos') + '</th></tr></thead><tbody>' +
+      F.slice().reverse().map(function (a) { var x = A.anos[a.y]; return '<tr><th scope="row">' + a.y + '</th><td title="A última a ' + e(fmt(deStr(x[1]))) + '">' + num(x[0]) + dsPlL(' compras') + '</td>' + cel(a.r / a.n) + cel(x[2]) + '</tr>'; }).join('') +
+      '</tbody><tfoot><tr><th scope="row">Total</th><td></td>' + cel(luSoma(A.ops) / A.ops.length) + cel(q[0] / q[1]) + '</tr></tfoot></table>';
   };
   var luInfoHtml = function (k) {
-    var A = luA(), R = A.regras[A.ano], u = function (v) { return preco(v) + ' USD'; }, d = function (s) { return e(fmt(deStr(s))); }, tit = function (t) { return '<form method="dialog"><h3 id="lu-dlg-t">' + t + '</h3>'; }, fim = '<div class="ps-s5-dlg-a"><button class="ps-btn ps-btn-s" value="fechar">Fechar</button></div></form>';
-    var ult = A.ops.filter(function (o) { return o.t === 1; }).pop(), vende = 'a +' + pctN(R[2]) + '%, na primeira sessão em que o máximo lá chega, até à ' + R[3] + '.ª sessão. Se não chegar, a ordem de venda passa para o preço de compra e baixa ' + pctN(LU_DESCE) + '% por sessão, até a ação lá chegar. Ao fim de ' + LU_LIM + ' sessões (6 meses), vende ao fecho.';
+    var A = luA(), R = A.regra, u = function (v) { return preco(v) + ' USD'; }, d = function (s) { return e(fmt(deStr(s))); }, tit = function (t) { return '<form method="dialog"><h3 id="lu-dlg-t">' + t + '</h3>'; }, fim = '<div class="ps-s5-dlg-a"><button class="ps-btn ps-btn-s" value="fechar">Fechar</button></div></form>';
+    var ult = A.ops.filter(function (o) { return o.t === 1; }).pop(), vende = 'a +' + pctN(R[1]) + '%, na primeira sessão em que o máximo lá chega, até à ' + R[2] + '.ª sessão. Se não chegar, a ordem de venda passa para o preço de compra e baixa ' + pctN(LU_DESCE) + '% por sessão, até a ação lá chegar. Ao fim de ' + LU_LIM + ' sessões (6 meses), vende ao fecho.';
     if (k === 'sinais') return tit('O que dizem os sinais') + '<p><b>Normal:</b> o valor do meio das 250 sessões anteriores.</p><p><b>Efeito:</b> quantos pontos a probabilidade subiu ou desceu por esse sinal não estar no valor normal. O peso de cada sinal foi aprendido com as compras dos anos anteriores e muda uma vez por ano.</p>' +
       '<table class="ps-dc-t ps-lu-t" aria-labelledby="lu-dlg-t"><thead><tr><th scope="col">Sinal</th><th scope="col">O que mede</th></tr></thead><tbody>' + Object.keys(LU_S).map(function (s) { return '<tr><th scope="row">' + LU_S[s][0] + '</th><td>' + LU_S[s][1] + '</td></tr>'; }).join('') + '</tbody></table>' +
       '<p><b>Mercado:</b> a média de 17 ações grandes com histórico longo, como a Apple, a Microsoft, a Coca-Cola e a Exxon.</p>' + fim;
+    if (k === 'modelo') return tit('O que significa ter um só modelo') + luModelo(A) + fim;
     if (k === 'abertas') return tit('Quando fecha uma compra') + '<p><b>Venda:</b> ' + vende + '</p><p><b>Ordem de venda:</b> o preço a que a venda está posta na próxima sessão.</p><p><b>Alvo até:</b> a última sessão com a venda no alvo.</p><p><b>Fecha o mais tardar:</b> a ' + LU_LIM + '.ª sessão depois da compra.</p>' + fim;
     return tit('Como funciona a previsão') +
       '<p><b>Probabilidade de lucro:</b> no fecho de cada dia, um modelo junta 14 sinais e calcula a probabilidade de uma compra na abertura seguinte acabar com lucro. Aprendeu com as compras possíveis em todos os dias dos anos anteriores: quais deram lucro e que sinais havia na véspera.</p>' +
       '<p><b>Quando compra:</b> quando ' + luCompra(R) + '. Por isso o valor preciso para abrir muda de dia para dia. Coloca 1,00 USD em cada compra, mesmo com outras abertas.</p>' +
       '<p><b>Quando vende:</b> ' + vende + '</p>' +
-      '<p><b>Em cada ano:</b> o sinal, o alvo e o prazo foram escolhidos só com os anos anteriores: primeiro os que deram ganho em mais anos e, entre esses, os que renderam mais por USD investido. Em ' + A.ano + ' não mudam até ao fim do ano.' + (A.regras[A.ano + 1] ? ' A regra de ' + (A.ano + 1) + ' já está escolhida: ' + (String(A.regras[A.ano + 1]) === String(R) ? 'é a mesma, com o peso dos sinais calculado de novo.' : LU_SINAL[A.regras[A.ano + 1][0]][0] + ', +' + pctN(A.regras[A.ano + 1][2]) + '% até à ' + A.regras[A.ano + 1][3] + '.ª sessão.') : '') + '</p>' +
+      '<p><b>Em cada ano:</b> o modelo é sempre o mesmo. No início do ano só se calcula de novo o peso de cada sinal.</p>' +
       (ult ? '<h3 class="ps-s5-dlg-h">Exemplo com ' + e(EST.sym) + '</h3><p>A ' + d(ult.d) + ' comprou na abertura, a <b>' + u(ult.o) + '</b>. Com o alvo de +' + pctN(ult.g) + '%, vendeu a <b>' + u(ult.v) + '</b> ' + (ult.n === 1 ? 'nesse mesmo dia' : 'a ' + d(ult.fd) + ', na ' + ult.n + '.ª sessão') + '.</p>' : '') + fim;
   };
   var luHtml = function (A) {
     return '<div data-lu><div class="ps-card-head"><h2><span class="ps-ic">' + ICONES.alvo + '</span>O que diz a previsão</h2><span class="ps-small ps-mut">Dados até ' + e(fmt(deStr(A.dados_ate))) + '</span></div>' +
       '<div class="ps-card-body"><div class="ps-kpis" data-lu-kpis>' + luKpis(A) + '</div>' + luHoje(A) +
-      (A.sinais ? '<section class="ps-ds-pl" data-lu-p="sinais">' + luSinais(A) + '</section>' : '') +
+      '<section class="ps-ds-pl" data-lu-p="sinais">' + luSinais(A) + '</section>' +
       '<section class="ps-ds-pl">' + luAbertas(A) + '</section>' +
-      '<section class="ps-ds-pl"><h3 id="lu-ha">O que teria acontecido em cada ano' + luI('regra', 'Regra de cada ano') + '</h3><div class="ps-tl ps-dtl" data-lu-p="mapa">' + luMapa(A) + '</div><div data-lu-p="tabela">' + luTabela(A) + '</div></section></div>' +
+      '<section class="ps-ds-pl"><h3 id="lu-ha">O que teria acontecido em cada ano' + luI('modelo', 'Um só modelo') + '</h3><div class="ps-tl ps-dtl" data-lu-p="mapa">' + luMapa(A) + '</div><div data-lu-p="tabela">' + luTabela(A) + '</div></section></div>' +
       '<dialog class="ps-s5-dlg" data-lu-dlg aria-labelledby="lu-dlg-t"></dialog></div>';
   };
   /* redesenha só uma parte e devolve o foco ao botão usado */

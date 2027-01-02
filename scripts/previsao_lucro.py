@@ -5,15 +5,14 @@
     python scripts/previsao_lucro.py PASTA --conferir      refaz todas as decisões e diz se alguma é diferente da que está gravada
 
 Só faz os dias que faltam. scripts/previsao_lucro_TSLA.csv guarda, para cada fecho, o que os modelos deram e se mandava comprar: o que já
-lá está não volta a ser calculado nem muda. Sem esse ficheiro refaz tudo desde o início (≈ 12 minutos). O estudo está em
+lá está não volta a ser calculado nem muda, menos o último fecho, que ainda não deu compra (os valores desse dia podem ser acertados). Sem esse ficheiro refaz tudo desde o início (≈ 12 minutos). O estudo está em
 docs/plano-historico-acoes.md.
 
-Cada ano tem a sua regra (REGRAS), escolhida só com os anos anteriores: o sinal, o lugar mínimo do valor de hoje entre as 250 sessões
-anteriores, o alvo e o prazo. Compra em todas as sessões em que o sinal cumpre, 1 USD de cada vez, mesmo com outras abertas. Venda, igual à da
-Estatística descritiva: alvo até ao prazo; depois a ordem passa para o preço de compra e baixa 0,1% por sessão; ao fim de 126 sessões, o fecho.
-
-Sinais: ewma (agitação dos últimos dias), merton_garch (Merton com a volatilidade do GARCH, probabilidade de +5% em 5 sessões) e lucro
-(regressão logística com 20 variáveis, treinada no início de cada ano só com as compras cujas 126 sessões já tinham acabado).
+Um só modelo em todos os anos (2/1/2027, pedido do André; antes cada ano tinha a sua regra): uma regressão logística com 20 variáveis dá a
+probabilidade de a compra acabar com lucro; compra quando o valor de hoje está no lugar 85% ou acima entre as 250 sessões anteriores, 1 USD
+de cada vez, mesmo com outras abertas. Venda, igual à da Estatística descritiva: alvo de 3% até à 63.ª sessão; depois a ordem passa para o
+preço de compra e baixa 0,1% por sessão; ao fim de 126 sessões, o fecho. De um ano para o outro só mudam os pesos das variáveis, calculados no
+início do ano só com as compras cujas 126 sessões já tinham acabado.
 """
 import csv, datetime as dt, json, math, os, sys
 
@@ -28,17 +27,13 @@ SIMB, INICIO = "TSLA", dt.date(2010, 6, 29)
 BASE = os.path.join(AQUI, f"previsao_lucro_{SIMB}.csv")
 SAIDA = os.path.join(os.path.dirname(AQUI), "site", "dados", "previsao_lucro.json")
 MERCADO = "AAPL MSFT NVDA AMZN GOOGL KO JPM XOM WMT AMD NFLX BA DIS PFE INTC F AZO".split()      # a média destas ações faz de mercado
-# ano: (sinal, lugar mínimo, alvo em %, prazo em sessões). Um ano sem regra usa a do último; escolher a de 2028 no fim de 2027.
-REGRAS = {2015: ("ewma", .75, 2, 42), 2016: ("ewma", .75, 2, 42), 2017: ("merton_garch", .85, 2, 10), 2018: ("merton_garch", .85, 3, 10),
-          2019: ("merton_garch", .85, 3, 10), 2020: ("merton_garch", .85, 3, 15), 2021: ("merton_garch", .85, 3, 15), 2022: ("merton_garch", .85, 3, 15),
-          2023: ("merton_garch", .85, 3, 10), 2024: ("merton_garch", .85, 3, 10), 2025: ("merton_garch", .85, 3, 10),
-          2026: ("lucro", .85, 3, 63), 2027: ("lucro", .85, 3, 63)}
+ANO1, REGRA = 2015, (.85, 3, 63)                              # primeiro ano; lugar mínimo, alvo em %, prazo em sessões: iguais em todos os anos
 LIMITE, DESCE, CUSTO = 126, .001, .002
 LUGAR, LUGAR_MIN = 250, 60                                    # o lugar mede-se nas 250 sessões anteriores (no mínimo 60)
 JANELA, JANELA_G, RECAL, INI = 250, 500, 21, 320              # retornos de cada calibração, de 21 em 21 sessões, a partir da 320.ª
 KS, G5, BG, S_G, HM = 5, .05, .5826, 2000, 30                 # +5% em 5 sessões; Broadie-Glasserman; simulações do GARCH; horizonte
-TREINO = (.03, 21)                                            # o que o sinal «lucro» aprende: compra com alvo de 3% em 21 sessões, com esta venda
-MODELOS = ["merton", "vg", "garch", "merton_har", "merton_garch"]
+TREINO = (.03, 21)                                            # o que o modelo aprende: compra com alvo de 3% em 21 sessões, com esta venda
+MODELOS = ["merton", "vg", "garch", "merton_har"]
 COLUNAS = ["fecho"] + MODELOS + ["prob", "exigida", "compra"]
 
 
@@ -150,15 +145,6 @@ def har(A):
     return s
 
 
-def ewma(A):
-    e, v = np.full(A.N, np.nan), np.var(A.lr[1:61])
-    for i in range(1, A.N):
-        v = .94 * v + .06 * A.lr[i] ** 2
-        if i >= 60:
-            e[i] = math.sqrt(v)
-    return e
-
-
 # ---------------------------------------------------------------- modelos: probabilidade de +5% em 5 sessões
 def bloco(lr, t0, origens, sH):
     """probabilidades nas origens de um bloco de 21 sessões que começa em t0; lr[i]: retorno do fecho i ao fecho i+1. Merton e VG
@@ -194,7 +180,7 @@ def bloco(lr, t0, origens, sH):
     x, sg = math.log(1 + G5), float(np.std(r))
     pg = (mx.reshape(no, S_G) >= (x - BG * np.sqrt(s2))[:, None]).mean(1).astype("f4").astype("f8")
     u = np.full(no, x)
-    return np.column_stack([le(Cm, u), le(Cv, u), pg, le(Cm, x * sg / sH[org]), le(Cm, x * sg / np.sqrt(s2))])
+    return np.column_stack([le(Cm, u), le(Cv, u), pg, le(Cm, x * sg / sH[org])])
 
 
 def modelos(A, sH, feitas):
@@ -212,7 +198,7 @@ def modelos(A, sH, feitas):
     return P
 
 
-# ---------------------------------------------------------------- o sinal «lucro»
+# ---------------------------------------------------------------- a probabilidade de lucro
 def variaveis(A, sH, P, mk):
     """as 20 variáveis em cada fecho, com nome, e o que delas se mostra na página"""
     s5, s20, s250 = dp(A.lr, 5, 5), dp(A.lr, 20, 20), dp(A.lr, 250, 120)
@@ -240,11 +226,16 @@ def variaveis(A, sH, P, mk):
     return V, M
 
 
-def treina(A, F, ano):
-    """pesos do modelo de um ano: só entram compras cujas 126 sessões acabaram antes da primeira sessão desse ano"""
+def exemplos(A, F, ano):
+    """fechos com que um ano aprende: só os de compras cujas 126 sessões acabaram antes da primeira sessão desse ano"""
     anos = np.array([d.isocalendar()[0] for d in A.dt])
     ini = int(np.argmax(anos >= ano)) if anos[-1] >= ano else A.N
-    t = np.array([t for t in range(A.N) if t + LIMITE < ini and np.isfinite(F[t]).all()])
+    return np.array([t for t in range(A.N) if t + LIMITE < ini and np.isfinite(F[t]).all()])
+
+
+def treina(A, F, ano):
+    """pesos do modelo de um ano"""
+    t = exemplos(A, F, ano)
     y = np.array([A.vende(i + 1, *TREINO)[1] / A.o[i + 1] - 1 - CUSTO > 0 for i in t], float)
     mu, s = F[t].mean(0), F[t].std(0) + 1e-9
     Z, w = np.c_[np.ones(len(t)), np.clip((F[t] - mu) / s, -4, 4)], np.zeros(F.shape[1] + 1)
@@ -265,10 +256,6 @@ def lugar(s, t):
 
 
 # ---------------------------------------------------------------- tudo junto
-def regra(ano):
-    return REGRAS[min(max(ano, min(REGRAS)), max(REGRAS))]
-
-
 def le_base():
     if not os.path.exists(BASE):
         return []
@@ -282,7 +269,7 @@ def calcula(pasta, refazer=False):
         raise Erro(f"o histórico de {SIMB} começa em {A.dt[0]} e não em {INICIO}: as calibrações deixavam de ser as mesmas")
     if sum(m.dt[-1] >= A.dt[-1] for m in Ms) < len(Ms) - 3:
         raise Erro(f"há mais de 3 ações do mercado sem preços até {A.dt[-1]}")
-    velhas = le_base()
+    velhas = [x for x in le_base() if x["fecho"] != A.dt[-1]]                 # o último fecho faz-se sempre de novo
     feitas = {x["fecho"]: np.array([float(x[k]) for k in MODELOS]) for x in velhas}
     decidido = {} if refazer else {x["fecho"]: x for x in velhas if x["compra"]}
     sH = har(A)
@@ -290,7 +277,7 @@ def calcula(pasta, refazer=False):
     R = [dict(zip(m.dt, m.lr)) for m in Ms]
     mk = np.nan_to_num(np.nanmean(np.array([[r.get(d, np.nan) for d in A.dt] for r in R]), 0))
     V, M = variaveis(A, sH, P, mk)
-    F, S = np.column_stack(list(V.values())), {"ewma": ewma(A), "merton_garch": P[:, 4]}
+    F = np.column_stack(list(V.values()))
     pesos, linhas = {}, []
 
     def nota(ano):
@@ -304,43 +291,46 @@ def calcula(pasta, refazer=False):
             continue
         ano = sessao(A.dt, t + 1).isocalendar()[0]
         x = dict(fecho=A.dt[t], prob="", exigida="", compra="", **{k: f"{v:.7f}" for k, v in zip(MODELOS, P[t])})
-        if ano >= min(REGRAS):
-            sinal, q, _, _ = regra(ano)
-            s = nota(ano)[2] if sinal == "lucro" else S[sinal]
+        if ano >= ANO1:
+            s, q = nota(ano)[2], REGRA[0]
             l, a = lugar(s, t)
-            x["compra"] = str(int(l >= q))
-            if sinal == "lucro":
-                x["prob"], x["exigida"] = f"{expit(s[t]):.4f}", f"{expit(a[math.ceil(q * len(a) - 1e-9) - 1]):.4f}"
+            x["compra"], x["prob"], x["exigida"] = str(int(l >= q)), f"{expit(s[t]):.6f}", f"{expit(a[math.ceil(q * len(a) - 1e-9) - 1]):.6f}"
         linhas.append(x)
-    return A, linhas, V, M, nota
+    return A, linhas, V, M, F, nota
 
 
-def pagina(A, linhas, V, M, nota):
+def pagina(A, linhas, V, M, F, nota):
     """o que o site mostra"""
-    u, prox = A.N - 1, sessao(A.dt, A.N)
+    (_, g, m), u, prox = REGRA, A.N - 1, sessao(A.dt, A.N)
     ano, ops, abertas = prox.isocalendar()[0], [], []
     for x in linhas:
         if x["compra"] != "1" or x["fecho"] == A.dt[-1]:
             continue
         j = A.dt.index(x["fecho"]) + 1
-        _, _, g, m = regra(A.dt[j].isocalendar()[0])
         i, pv, como, n = A.vende(j, g / 100, m)
         ops.append([str(A.dt[j]), round(A.o[j], 4), g, m, str(A.dt[i]) if i is not None else None, round(pv, 4), como, n, round(pv / A.o[j] - 1 - CUSTO, 6)])
         if como == 0:
             ordem = A.o[j] * (1 + g / 100 if n < m else 1 - DESCE * (n - m))
             abertas.append([str(A.dt[j]), round(ordem, 4), str(sessao(A.dt, j + m - 1)), str(sessao(A.dt, j + LIMITE - 1))])
-    r = dict(dados_ate=str(A.dt[-1]), fecho=round(A.c[-1], 4), sessao=str(prox), ano=ano, compra=int(linhas[-1]["compra"]),
-             regras={str(y): list(regra(y)) for y in range(min(REGRAS), max(max(REGRAS), ano) + 1)}, abertas=abertas, ops=ops)
-    if regra(ano)[0] == "lucro":
-        w, Z, s = nota(ano)
-        nomes = list(V)
-        antes = np.median(Z[max(0, u - LUGAR):u], 0)
-        dif, s0 = (Z[u] - antes) * w[1:], w[0] + antes @ w[1:]              # efeito de cada variável face ao valor normal do último ano
-        p, p0 = expit(s[u]), expit(s0)
-        k = (p - p0) / (s[u] - s0) if abs(s[u] - s0) > 1e-9 else p * (1 - p)
-        sinais = [[c, round(float(v[u]), 5), None if c == "dia" else round(float(np.nanmedian(v[max(0, u - LUGAR):u])), 5), round(float(k * sum(dif[nomes.index(n)] for n in ns)), 5)] for c, (v, ns) in M.items()]
-        r.update(prob=float(linhas[-1]["prob"]), exigida=float(linhas[-1]["exigida"]), normal=round(float(p0), 4), sinais=sorted(sinais, key=lambda z: -abs(z[3])))
-    return r
+    # cada ano: com quantas compras aprendeu, a data da última e o resultado médio de comprar em todas as sessões desse ano (e quantas são)
+    dias, anos = {}, {}
+    for t in range(INI, u):
+        dias.setdefault(A.dt[t + 1].isocalendar()[0], []).append(A.vende(t + 1, g / 100, m)[1] / A.o[t + 1] - 1 - CUSTO)
+    for y in range(ANO1, ano + 1):
+        e = exemplos(A, F, y)
+        anos[str(y)] = [len(e), str(A.dt[e[-1] + 1]), round(float(np.mean(dias[y])), 6) if y in dias else None, len(dias.get(y, []))]
+    w, Z, s = nota(ano)
+    nomes = list(V)
+    antes = np.median(Z[max(0, u - LUGAR):u], 0)
+    dif, s0 = (Z[u] - antes) * w[1:], w[0] + antes @ w[1:]                  # efeito de cada variável face ao valor normal do último ano
+    p, p0 = expit(s[u]), expit(s0)
+    k = (p - p0) / (s[u] - s0) if abs(s[u] - s0) > 1e-9 else p * (1 - p)
+    soma = lambda x, ns: round(float(sum(x[nomes.index(n)] for n in ns)), 5)
+    sinais = [[c, round(float(v[u]), 5), None if c == "dia" else round(float(np.nanmedian(v[max(0, u - LUGAR):u])), 5), soma(k * dif, ns)] for c, (v, ns) in M.items()]
+    return dict(dados_ate=str(A.dt[-1]), fecho=round(A.c[-1], 4), sessao=str(prox), ano=ano, compra=int(linhas[-1]["compra"]), regra=list(REGRA), anos=anos,
+                prob=float(linhas[-1]["prob"]), exigida=float(linhas[-1]["exigida"]), normal=round(float(p0), 6), sinais=sorted(sinais, key=lambda z: -abs(z[3])),
+                # a conta do último fecho: a constante e, por sinal, a soma de peso x valor; tudo junto é S, e a probabilidade é 1 / (1 + e^-S)
+                conta=[round(float(w[0]), 5), {c: soma(Z[u] * w[1:], ns) for c, (_, ns) in M.items()}], abertas=abertas, ops=ops)
 
 
 def grava(caminho, texto):
@@ -371,8 +361,8 @@ def main():
         dif = [str(x["fecho"]) for x in novas if x["fecho"] in velhas and any(x[k] != velhas[x["fecho"]][k] for k in ("compra", "prob", "exigida"))]
         print(f"{len(novas)} fechos, {len(dif)} diferentes" + (": " + ", ".join(dif[-10:]) if dif else ""))
         sys.exit(1 if dif else 0)
-    A, linhas, V, M, nota = calcula(a[0])
-    r = pagina(A, linhas, V, M, nota)
+    A, linhas, *resto = calcula(a[0])
+    r = pagina(A, linhas, *resto)
     saida, base = a[1] if len(a) > 1 else SAIDA, BASE
     if "--ensaio" in sys.argv:
         saida, base = os.path.join(a[1], "previsao_lucro.json"), os.path.join(a[1], os.path.basename(BASE))

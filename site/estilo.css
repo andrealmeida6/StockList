@@ -1125,6 +1125,7 @@ table+.ps-pl-cab,.ps-pl-n2+.ps-pl-cab{margin-top:28px}
 .ps-pl-t[data-lu-anos]>tbody>tr>td{white-space:nowrap}.ps-pl-t[data-lu-anos]>tbody>tr.ps-pl-det>td{white-space:normal}
 .ps-pl-det .ps-ds-opt tr.on td{background:var(--info-50)}.ps-pl-det .ps-ds-opt tr.on td:first-child{box-shadow:inset 3px 0 0 var(--info)}
 @media(max-width:800px){.ps-lu-e{display:none}.ps-lu-v{min-width:0}.ps-lu-s th:last-child,.ps-lu-s td:last-child{width:auto}}
+.ps-lu-k td{white-space:nowrap}.ps-s5-dlg .ps-lu-k th:first-child{white-space:normal}.ps-s5-dlg-f sub,.ps-s5-dlg-f sup{font-size:.72em;line-height:0}
 /* 31/12/2026: Oportunidades, dinheiro necessário em cada dia */
 .ps-dn .ps-tl-cab{align-items:center}
 .ps-dn-c{display:flex;align-items:center;gap:8px}
