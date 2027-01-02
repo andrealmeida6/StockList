@@ -8,7 +8,7 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
   const b = await chromium.launch({ args: ['--disable-gpu', '--js-flags=--max-old-space-size=384', '--disable-dev-shm-usage'] });
   const ctx = await b.newContext({ viewport: { width: w, height: 900 }, locale: 'pt-PT' }); await ctx.addInitScript(() => localStorage.setItem('stocklist.sessao', 'jose.cruz'));
   if (pasta !== '-') await ctx.route(u => u.href.startsWith(base), r => { const u = new URL(r.request().url()).href.slice(base.length).split(/[?#]/)[0] || 'index.html', f = path.join(pasta, u); return /^(index\.html|site\/[^/]+\.(js|css))$/.test(u) && fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: u.endsWith('.js') ? 'application/javascript' : u.endsWith('.css') ? 'text/css' : 'text/html' }) : r.continue(); });
-  if (cortes) await ctx.route(u => /\/acoes\/[^/]+\.parquet/.test(u.href), r => { const f = path.join(cortes, decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop())); return fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: 'application/octet-stream', headers: { 'access-control-allow-origin': '*' } }) : r.continue(); });
+  if (cortes) await require('./cortes.js')(ctx, cortes);
   const p = await ctx.newPage(); p.on('pageerror', e => erros.push(e.message));
   if (dia) await p.clock.setFixedTime(new Date(dia + 'T12:00:00Z'));
   await p.goto(base + '#acao-' + sym); await p.waitForSelector('[data-pl]', { timeout: 40000 });

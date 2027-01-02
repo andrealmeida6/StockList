@@ -14,7 +14,7 @@ const lerPy = f => JSON.parse(fs.readFileSync(f, 'utf8').trim().split('\n').pop(
     await ctx.route(u => u.href === base || u.href === base + 'index.html', f('index.html', 'text/html'));
     await ctx.route('**/site/app.js*', f('site/app.js', 'application/javascript')); await ctx.route('**/site/estilo.css*', f('site/estilo.css', 'text/css'));
   }
-  if (cortes) await ctx.route(u => /\/acoes\/[^/]+\.parquet/.test(u.href), r => { const f = path.join(cortes, decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop())); return fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: 'application/octet-stream', headers: { 'access-control-allow-origin': '*' } }) : r.continue(); });
+  if (cortes) await require('./cortes.js')(ctx, cortes);
   const p = await ctx.newPage(), erros = []; p.on('pageerror', x => erros.push(String(x)));
   if (dia) await p.clock.setFixedTime(new Date(dia + 'T12:00:00Z'));
   const t0 = Date.now(); await p.goto(base + '#acao-' + sym); await p.waitForSelector('[data-pl]', { timeout: 40000 }); console.log('     pronto em ' + (Date.now() - t0) + ' ms');

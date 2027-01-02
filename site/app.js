@@ -5044,6 +5044,9 @@
     if (quem) { quem.textContent = INICIAIS[sessao] || sessao.slice(0, 2).toUpperCase(); quem.title = sessao; }
     if (D) { render(); return; }
     main.innerHTML = '<div class="ps-pag"><div class="ps-card ps-vazio">A carregar…</div></div>';
+    // a lista de ações e, na página de uma ação, os preços pedem-se já, ao mesmo tempo do que os resultados
+    var nada = function () {}, ac = /^#\/?acao\/([^~]+)/.exec(decodeURIComponent(location.hash));
+    carregarSimbolos().catch(nada); if (ac) carregarSerie(ac[1].toUpperCase()).catch(nada);
     var ler = function (u) { return fetch(u, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); };
     Promise.all([ler('site/dados/otimo_acoes.json'), ler('site/dados/previsao.json').catch(function () { return null; }), ler('site/dados/score_previsao.json').catch(function () { return null; }), ler('site/dados/joao.json').catch(function () { return null; }), ler('site/dados/otimo_2026.json').catch(function () { return null; }), ler('site/dados/sinais.json').catch(function () { return null; }), luCarregar().catch(function () { return null; })]).then(function (res) {
       OA = res[0]; D = { acoes: {}, resumo: { acoes_total: OA.total }, criterios: { ganho: 0.05, sessoes: 5 }, gerado: OA.gerado, dados_ate: OA.dados_ate }; PV = res[1]; SC = res[2] && res[2].acoes && Object.keys(res[2].acoes).length ? res[2] : null;   // o ficheiro vazio quer dizer que ainda não correu

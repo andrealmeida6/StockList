@@ -131,7 +131,7 @@ def abrir(repo):
             raise Falha("git clone dos preços")
 
 
-def esperar(repo, minutos=12):
+def esperar(repo, minutos=float(os.environ.get("ESPERA_MIN", 12))):
     """Espera que o site dos preços mostre o que se enviou, para o StockList não ser publicado antes dos preços."""
     c, fim = caminhos("TSLA")[1], time.time() + minutos * 60
     quero = ler(os.path.join(repo, *c.split("/")))
